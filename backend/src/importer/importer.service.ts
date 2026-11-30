@@ -4,9 +4,9 @@ import { PrismaService } from '../common/prisma.service';
 import { TorrentsService } from '../torrents/torrents.service';
 import { AdminService } from '../admin/admin.service';
 import { ImportConfig, ImportSecrets, openSecrets, sealSecrets } from './importer.types';
-import { Qbit, QbitTorrent } from './qbit.client';
-import { ClientKind, CLIENT_KINDS, TorrentClient } from './torrent-clients';
-import { FtpConnectError, fallbackNfo, hasNfo, nfoFor, probeFor } from './release-files';
+import { QbitTorrent } from './qbit.client';
+import { ClientKind, CLIENT_KINDS, CLIENT_LABEL, NeedsFileAccess, TorrentClient, makeClient } from './torrent-clients';
+import { FtpConnectError, fallbackNfo, hasNfo, nfoFor, probeFor, readFileViaFtp } from './release-files';
 import { LANGUAGE_TAGS, normalizeLanguage } from '../common/utils/language';
 import { detectReleaseMeta, hasMediainfoAudio } from './release-meta';
 import { MetadataService, titleKey } from '../metadata/metadata.service';
@@ -57,13 +57,33 @@ export class ImporterService {
 
   constructor(private prisma: PrismaService, private torrents: TorrentsService, private admin: AdminService, private metadata: MetadataService, private bot: SupportBotService, private notifications: NotificationsService) {}
 
+  /** Le client torrent de la source (qBittorrent par défaut, ou ruTorrent / Transmission). */
+  private clientOf(cfg: ImportConfig, secrets: ImportSecrets): TorrentClient {
+    return makeClient(cfg.client, cfg.qbit.url, cfg.qbit.username, secrets.qbitPassword);
+  }
+
+  private labelOf(cfg: ImportConfig): string { return CLIENT_LABEL[cfg.client ?? 'qbittorrent'] ?? 'qBittorrent'; }
+
+  /** Le .torrent d'origine : donné par le client, ou lu sur le FTP de la seedbox quand le client (ruTorrent, Transmission) ne sait pas l'exporter. */
+  private async exportFile(q: TorrentClient, cfg: ImportConfig, secrets: ImportSecrets, sourceId: string, t: QbitTorrent): Promise<Buffer> {
+    let buf: Buffer;
+    try { buf = await q.exportTorrent(t.hash); }
+    catch (e) {
+      if (!(e instanceof NeedsFileAccess)) throw e;
+      if (!cfg.ftp) throw new Error(`${this.labelOf(cfg)} ne donne pas le fichier .torrent : configure le FTP de la seedbox pour que le site le lise (${e.hint.name})`);
+      buf = await readFileViaFtp(cfg, secrets, sourceId, e.hint);
+    }
+    if (!buf.length || buf[0] !== 0x64) throw new Error("le fichier exporté n'est pas un .torrent");
+    return buf;
+  }
+
   // ------------------------------------------------------------------ configuration
 
   /** Valide et nettoie les réglages envoyés par le formulaire. */
   normalize(raw: any): ImportConfig {
     const q = raw?.qbit ?? {};
     const url = str(q.url, 300);
-    if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new BadRequestException("Adresse de l'interface web de qBittorrent invalide (ex. https://qbittorrent.exemple.com)");
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new BadRequestException("Adresse de l'interface web du client torrent invalide (ex. https://qbittorrent.exemple.com, https://exemple.com/rutorrent)");
     const kind = String(raw?.client ?? 'qbittorrent');
     if (!CLIENT_KINDS.includes(kind as ClientKind)) throw new BadRequestException('Client torrent inconnu (qBittorrent, Transmission ou ruTorrent)');
     const cfg: ImportConfig = {
@@ -249,10 +269,11 @@ export class ImporterService {
   }
 
   /** Libellé de catégorie du flux RSS pour chaque release (l'article dont le titre contient le nom de la release). */
-  private async feedLabels(q: Qbit, cfg: ImportConfig, list: QbitTorrent[]): Promise<Map<string, string>> {
+  private async feedLabels(q: TorrentClient, cfg: ImportConfig, list: QbitTorrent[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     if (cfg.readFeedCategory === false || list.length === 0) return out;
     let articles: { title: string; description: string; torrentURL: string }[] = [];
+    if (!q.rssArticles) return out; // seul qBittorrent expose ses flux RSS
     try { articles = await q.rssArticles(); } catch { return out; }
     if (articles.length === 0) return out;
     const flat = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -473,7 +494,7 @@ export class ImporterService {
       const robot = await this.bot.ensureBot();
       const uploaderId = robot.id;
       if (src.uploaderId !== robot.id) await this.prisma.importSource.update({ where: { id }, data: { uploaderId: robot.id } }).catch(() => undefined);
-      const q = new Qbit(cfg.qbit.url, cfg.qbit.username, secrets.qbitPassword);
+      const q = this.clientOf(cfg, secrets);
       await q.login();
       await this.seedPass(src.id, uploaderId, cfg, q, dryRun, ev);
 
@@ -512,8 +533,7 @@ export class ImporterService {
 
         let buf: Buffer; let nfo = '';
         try {
-          buf = await q.exportTorrent(t.hash);
-          if (!buf.length || buf[0] !== 0x64) throw new Error("le fichier exporté n'est pas un .torrent");
+          buf = await this.exportFile(q, cfg, secrets, id, t);
           nfo = await nfoFor(cfg, secrets, id, t);
         } catch (e: any) {
           await ev('ERROR', `${t.name} — ${e.message}`);
@@ -546,8 +566,8 @@ export class ImporterService {
     }
   }
 
-  /** Envoie une release (déjà exportée, NFO prêt) : upload, approbation, mémoire, étiquette qBittorrent. Vrai si elle est partie. */
-  private async publish(sourceId: string, uploaderId: string, cfg: ImportConfig, q: Qbit, t: QbitTorrent, buf: Buffer, nfo: string, chosen: Chosen, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>, onTemporaryError?: (msg: string) => Promise<void>): Promise<boolean> {
+  /** Envoie une release (déjà exportée, NFO prêt) : upload, approbation, mémoire, étiquette dans le client. Vrai si elle est partie. */
+  private async publish(sourceId: string, uploaderId: string, cfg: ImportConfig, q: TorrentClient, t: QbitTorrent, buf: Buffer, nfo: string, chosen: Chosen, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>, onTemporaryError?: (msg: string) => Promise<void>): Promise<boolean> {
     const where = { sourceId_key: { sourceId, key: t.hash } };
     try {
       const meta = detectReleaseMeta(t.name, nfo, { assumeLanguage: true }); // langue (VFQ en priorité), résolution, source, codec, saison / épisode...
@@ -598,7 +618,7 @@ export class ImporterService {
    * d'erreur est écrit dans le journal, les administrateurs reçoivent une notification, et la release est étiquetée dans ce qBittorrent
    * (étiquette « interference-seeduction » par défaut ; sa catégorie n'est changée que si tu l'as demandé : ça peut déplacer les fichiers).
    */
-  private async recordConflict(sourceId: string, cfg: ImportConfig, q: Qbit, t: QbitTorrent, why: string, clash: { id: string; name: string; uploader: string | null } | null, dryRun: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>) {
+  private async recordConflict(sourceId: string, cfg: ImportConfig, q: TorrentClient, t: QbitTorrent, why: string, clash: { id: string; name: string; uploader: string | null } | null, dryRun: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>) {
     const reason = `Interférence : ${why}`;
     if (dryRun) { await ev('ERROR', `⚠ ${t.name} — ${reason} : ne serait pas envoyé`); return; }
     const detail = { existingId: clash?.id ?? null, existingName: clash?.name ?? null, existingUploader: clash?.uploader ?? null, qbitCategory: t.category, size: t.size };
@@ -611,7 +631,7 @@ export class ImporterService {
     try {
       await q.addTags(t.hash, cfg.qbit.conflictTag || 'interference-seeduction');
       if (cfg.qbit.conflictCategory) await q.setCategory(t.hash, cfg.qbit.conflictCategory);
-    } catch (e: any) { await ev('WARN', `${t.name} — étiquette d'interférence non posée dans qBittorrent : ${e?.message ?? e}`); }
+    } catch (e: any) { await ev('WARN', `${t.name} — étiquette d'interférence non posée dans ${this.labelOf(cfg)} : ${e?.message ?? e}`); }
     const source = await this.prisma.importSource.findUnique({ where: { id: sourceId }, select: { name: true } });
     const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] as any }, parentId: null, status: 'ACTIVE' }, select: { id: true } });
     await Promise.all(admins.map((a) => this.notifications.notify({ userId: a.id, type: 'SYSTEM', title: "⚠ Interférence à l'import", body: `${source?.name ?? 'Une source'} : ${t.name} — ${why}`, link: '/admin' }).catch(() => undefined)));
@@ -643,7 +663,7 @@ export class ImporterService {
   }
 
   /** Releases validées à la main (« À vérifier » > Importer) : elles partent avec la catégorie et la fiche choisies, sans attendre la limite par passe. */
-  private async readyPass(sourceId: string, uploaderId: string, cfg: ImportConfig, secrets: ImportSecrets, q: Qbit, list: QbitTorrent[], dryRun: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>) {
+  private async readyPass(sourceId: string, uploaderId: string, cfg: ImportConfig, secrets: ImportSecrets, q: TorrentClient, list: QbitTorrent[], dryRun: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>) {
     const ready = await this.prisma.importItem.findMany({ where: { sourceId, status: 'READY' } });
     for (const it of ready) {
       const back = (why: string) => this.prisma.importItem.update({ where: { id: it.id }, data: { status: 'REVIEW', why } }).then(() => undefined);
@@ -651,12 +671,11 @@ export class ImporterService {
       const o = detail.override ?? {};
       if (dryRun) { await ev('INFO', `enverrait (validé à la main) : ${it.name} → ${o.categoryName ?? '?'}`); continue; }
       const t = list.find((x) => x.hash === it.key);
-      if (!t) { await ev('WARN', `${it.name} — introuvable dans qBittorrent (supprimé ou hors catégorie)`); await back('introuvable dans qBittorrent : vérifie la catégorie, puis valide à nouveau'); continue; }
+      if (!t) { await ev('WARN', `${it.name} — introuvable dans ${this.labelOf(cfg)} (supprimé ou hors catégorie)`); await back(`introuvable dans ${this.labelOf(cfg)} : vérifie la catégorie, puis valide à nouveau`); continue; }
       if (!o.categoryId) { await back('catégorie manquante'); continue; }
       let buf: Buffer; let nfo = '';
       try {
-        buf = await q.exportTorrent(t.hash);
-        if (!buf.length || buf[0] !== 0x64) throw new Error("le fichier exporté n'est pas un .torrent");
+        buf = await this.exportFile(q, cfg, secrets, sourceId, t);
         try { nfo = await nfoFor(cfg, secrets, sourceId, t); }
         catch (e: any) {
           // MediaInfo ne sait pas lire cette vidéo : le staff l'a validée à la main, on ne la laisse pas revenir indéfiniment dans « À vérifier » (description tirée du nom)
@@ -720,8 +739,8 @@ export class ImporterService {
     return { dismissed: true };
   }
 
-  /** Torrents envoyés puis approuvés : on ajoute la version de Seeduction (avec ton passkey) dans qBittorrent, sur les MÊMES fichiers. */
-  private async seedPass(sourceId: string, uploaderId: string, cfg: ImportConfig, q: Qbit, dryRun: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>) {
+  /** Torrents envoyés puis approuvés : on ajoute la version de Seeduction (avec ton passkey) dans le client torrent, sur les MÊMES fichiers. */
+  private async seedPass(sourceId: string, uploaderId: string, cfg: ImportConfig, q: TorrentClient, dryRun: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>) {
     if (cfg.seedOnSeeduction === false) return;
     const items = await this.prisma.importItem.findMany({ where: { sourceId, status: 'UPLOADED', seeded: null, torrentId: { not: null } } });
     for (const it of items) {
@@ -729,12 +748,12 @@ export class ImporterService {
       if (!t) { if (!dryRun) await this.prisma.importItem.update({ where: { id: it.id }, data: { seeded: 'UNAVAILABLE' } }); await ev('WARN', `${it.name} — supprimé de Seeduction : seed abandonné`); continue; }
       if (t.status === 'PENDING') continue; // en attente de validation : le seed démarrera ensuite
       if (!['APPROVED', 'DEAD'].includes(t.status)) { if (!dryRun) await this.prisma.importItem.update({ where: { id: it.id }, data: { seeded: 'UNAVAILABLE' } }); await ev('WARN', `${it.name} — statut ${t.status} : seed abandonné`); continue; }
-      if (dryRun) { await ev('INFO', `ajouterait le torrent de Seeduction dans qBittorrent : ${it.name}`); continue; }
+      if (dryRun) { await ev('INFO', `ajouterait le torrent de Seeduction dans ${this.labelOf(cfg)} : ${it.name}`); continue; }
       try {
         const file = await this.torrents.getDownloadFile(it.torrentId!, uploaderId);
         await q.add(file, { savepath: it.savePath ?? '', category: cfg.seedCategory || 'seeduction', tags: 'seeduction', skipChecking: cfg.skipChecking !== false });
         await this.prisma.importItem.update({ where: { id: it.id }, data: { seeded: 'OK' } });
-        await ev('INFO', `🌱 ${it.name} — ajouté dans qBittorrent pour seeder sur Seeduction`);
+        await ev('INFO', `🌱 ${it.name} — ajouté dans ${this.labelOf(cfg)} pour seeder sur Seeduction`);
       } catch (e: any) {
         await ev('ERROR', `${it.name} — seed : ${e?.message ?? e}`);
       }
@@ -803,10 +822,10 @@ export class ImporterService {
       const cfg = src.config as unknown as ImportConfig;
       if (!cfg.ftp) { await this.event(sourceId, 'WARN', 'Langues manquantes : aucun FTP configuré sur cette source, le MediaInfo ne peut pas être relu'); continue; }
       const secrets = openSecrets(src.secrets);
-      const q = new Qbit(cfg.qbit.url, cfg.qbit.username, secrets.qbitPassword);
+      const q = this.clientOf(cfg, secrets);
       let byHash: Map<string, QbitTorrent>;
       try { await q.login(); byHash = new Map((await q.completed({})).map((t) => [t.hash.toLowerCase(), t])); }
-      catch (e: any) { await this.event(sourceId, 'WARN', `Langues manquantes : qBittorrent injoignable (${String(e?.message ?? e).slice(0, 120)})`); continue; }
+      catch (e: any) { await this.event(sourceId, 'WARN', `Langues manquantes : ${this.labelOf(cfg)} injoignable (${String(e?.message ?? e).slice(0, 120)})`); continue; }
       let missing = 0;
       for (const it of items) {
         if (Date.now() > deadline) break;
@@ -822,7 +841,7 @@ export class ImporterService {
           if (e instanceof FtpConnectError) { await this.event(sourceId, 'WARN', `Langues manquantes : FTP injoignable (${String(e.message).slice(0, 120)})`); break; }
         }
       }
-      if (missing) await this.event(sourceId, 'INFO', `Langues manquantes : ${missing} torrent(s) ne sont plus dans qBittorrent (relecture impossible)`);
+      if (missing) await this.event(sourceId, 'INFO', `Langues manquantes : ${missing} torrent(s) ne sont plus dans le client torrent (relecture impossible)`);
     }
     // 3. dernier recours : « FRENCH » → VFF, « MULTi » → MULTI.VFF (signalé comme supposé)
     for (const [torrentId, cur] of [...stillEmpty]) if (await apply(torrentId, cur.name, cur.nfo, true)) { st.done++; stillEmpty.delete(torrentId); }
@@ -835,7 +854,7 @@ export class ImporterService {
     const cur = this.inspections.get(id);
     if (cur?.status === 'running' && Date.now() - cur.startedAt < 180_000) return { started: true };
     this.inspections.set(id, { status: 'running', startedAt: Date.now() });
-    const deadline = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('le test a dépassé 2 minutes : le FTP ou qBittorrent répond trop lentement')), 120_000));
+    const deadline = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('le test a dépassé 2 minutes : le FTP ou le client torrent répond trop lentement')), 120_000));
     void Promise.race([this.inspectNow(id), deadline])
       .then((result) => this.inspections.set(id, { status: 'done', startedAt: Date.now(), result }))
       .catch((e: any) => this.inspections.set(id, { status: 'error', startedAt: Date.now(), error: String(e?.message ?? e) }));
@@ -852,7 +871,7 @@ export class ImporterService {
     if (!src) throw new NotFoundException('Source introuvable');
     const cfg = src.config as unknown as ImportConfig;
     const secrets = openSecrets(src.secrets);
-    const q = new Qbit(cfg.qbit.url, cfg.qbit.username, secrets.qbitPassword);
+    const q = this.clientOf(cfg, secrets);
     let list: QbitTorrent[];
     try {
       await q.login();

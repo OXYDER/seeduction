@@ -1,4 +1,4 @@
-import { parseXmlRpc, transmissionRpcUrl, xmlRpcCall } from './torrent-clients';
+import { RutorrentClient, TransmissionClient, parseXmlRpc, transmissionRpcUrl, xmlRpcCall } from './torrent-clients';
 
 describe('Transmission : adresse du RPC', () => {
   it("complète l'adresse quelle que soit sa forme", () => {
@@ -43,5 +43,42 @@ describe('ruTorrent : XML-RPC', () => {
 
   it('refuse une réponse qui ne ressemble pas à du XML-RPC', () => {
     expect(() => parseXmlRpc('<html><body>Bad gateway</body></html>')).toThrow();
+  });
+});
+
+describe("étiquettes posées par l'import du staff", () => {
+  const real = global.fetch;
+  afterEach(() => { global.fetch = real; });
+
+  it("ruTorrent : « envoyé » va dans une clé interne, sans toucher à l'étiquette", async () => {
+    const bodies: string[] = [];
+    global.fetch = (async (_u: any, init: any) => {
+      bodies.push(String(init.body));
+      const xml = /d\.custom</.test(String(init.body)) ? '<methodResponse><params><param><value><string>vu</string></value></param></params></methodResponse>' : '<methodResponse><params><param><value><i4>0</i4></value></param></params></methodResponse>';
+      return new Response(xml, { status: 200 });
+    }) as any;
+    const c = new RutorrentClient('https://hote.exemple/rutorrent', 'u', 'p');
+    await c.addTags('abcdef', 'seeduction-envoye');
+    const set = bodies.find((b) => b.includes('d.custom.set'))!;
+    expect(set).toContain('<string>ABCDEF</string>');
+    expect(set).toContain('<string>seeduction_tags</string>');
+    expect(set).toContain('<string>vu,seeduction-envoye</string>');
+    expect(set).not.toContain('d.custom1');
+    await c.setCategory('abcdef', 'Films perso');
+    expect(bodies[bodies.length - 1]).toContain('d.custom1.set');
+    expect(bodies[bodies.length - 1]).toContain('Films%20perso');
+  });
+
+  it("Transmission : ajoute l'étiquette sans perdre les autres, et la catégorie passe en premier", async () => {
+    const sent: any[] = [];
+    global.fetch = (async (_u: any, init: any) => {
+      const b = JSON.parse(String(init.body)); sent.push(b);
+      return new Response(JSON.stringify({ result: 'success', arguments: b.method === 'torrent-get' ? { torrents: [{ labels: ['films'] }] } : {} }), { status: 200 });
+    }) as any;
+    const c = new TransmissionClient('https://hote.exemple:9091');
+    await c.addTags('h1', 'seeduction-envoye');
+    expect(sent.find((b) => b.method === 'torrent-set').arguments.labels).toEqual(['films', 'seeduction-envoye']);
+    await c.setCategory('h1', 'revue');
+    expect(sent[sent.length - 1].arguments.labels).toEqual(['revue', 'films']);
   });
 });
