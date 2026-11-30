@@ -32,6 +32,8 @@ export function netCause(e: any): string {
 export class Qbit {
   private base: string;
   private cookie = '';
+  /** Mot de passe « HTTP Basic » exigé par un proxy placé devant qBittorrent (nginx / openresty) : même identifiant et mot de passe que ceux de qBittorrent. */
+  private basic = '';
 
   /** `strict` (clients de membres) : aucune redirection suivie, pour qu'une adresse publique ne renvoie pas le serveur vers un réseau interne. */
   constructor(url: string, private user?: string, private pass?: string, private strict = false) {
@@ -40,15 +42,21 @@ export class Qbit {
 
   async login() {
     if (!this.user) return; // accès sans identifiant (réseau autorisé dans qBittorrent)
+    const send = () => fetch(this.base + '/api/v2/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', referer: this.base, origin: this.base, ...(this.basic ? { authorization: this.basic } : {}) },
+      body: new URLSearchParams({ username: this.user!, password: this.pass ?? '' }),
+      signal: AbortSignal.timeout(20_000),
+      redirect: this.strict ? 'manual' : 'follow',
+    });
     let res: Response;
     try {
-      res = await fetch(this.base + '/api/v2/auth/login', {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', referer: this.base, origin: this.base },
-        body: new URLSearchParams({ username: this.user, password: this.pass ?? '' }),
-        signal: AbortSignal.timeout(20_000),
-        redirect: this.strict ? 'manual' : 'follow',
-      });
+      res = await send();
+      // Un proxy devant qBittorrent demande un mot de passe HTTP (« 401 Authorization Required », en-tête WWW-Authenticate: Basic) : on le donne avec les mêmes identifiants.
+      if (res.status === 401 && !this.basic && /^basic/i.test(res.headers.get('www-authenticate') ?? '')) {
+        this.basic = 'Basic ' + Buffer.from(`${this.user}:${this.pass ?? ''}`).toString('base64');
+        res = await send();
+      }
     } catch (e) {
       throw new Error(`qBittorrent injoignable (${this.base}) : ${netCause(e)}`);
     }
@@ -56,6 +64,11 @@ export class Qbit {
     // Succès : « Ok. » (anciennes versions) ou 204 sans corps (qBittorrent 5.x). Échec : « Fails. » ou 401 / 403.
     const accepted = res.status === 204 || (res.status === 200 && /^ok/i.test(body));
     if (!accepted) {
+      // Derrière un proxy à mot de passe, qBittorrent peut aussi être ouvert à ce proxy (« contourner l'authentification » pour son adresse) : si l'API répond, on continue sans cookie.
+      if (this.basic) {
+        try { if ((await fetch(this.base + '/api/v2/app/version', { headers: { authorization: this.basic, referer: this.base }, signal: AbortSignal.timeout(20_000), redirect: this.strict ? 'manual' : 'follow' })).ok) return; } catch { /* message d'erreur ci-dessous */ }
+      }
+      if (res.status === 401 && this.basic) throw new Error("le serveur placé devant qBittorrent (proxy) a refusé l'identifiant ou le mot de passe : ce sont ceux du proxy (mot de passe HTTP), pas forcément ceux de qBittorrent");
       if (res.status === 403) throw new Error("qBittorrent a refusé la connexion (403) : l'adresse IP du serveur est peut-être BANNIE après trop d'essais ratés (qBittorrent bannit une adresse après 5 mots de passe faux : attends ~1 heure ou redémarre l'application chez l'hébergeur), ou la protection « Host header / CSRF » bloque");
       if (res.status >= 300 && res.status < 400) throw new Error(`qBittorrent redirige vers une autre adresse (${res.status}) : vérifie l'adresse (https:// ? chemin à la fin ?)`);
       if (res.status === 404) throw new Error(`cette adresse n'est pas l'interface web de qBittorrent (404) : ${this.base}`);
@@ -70,7 +83,7 @@ export class Qbit {
     try {
       res = await fetch(this.base + '/api/v2' + path, {
         ...init,
-        headers: { referer: this.base, origin: this.base, ...(this.cookie ? { cookie: this.cookie } : {}), ...((init.headers as Record<string, string>) ?? {}) },
+        headers: { referer: this.base, origin: this.base, ...(this.basic ? { authorization: this.basic } : {}), ...(this.cookie ? { cookie: this.cookie } : {}), ...((init.headers as Record<string, string>) ?? {}) },
         signal: AbortSignal.timeout(60_000),
         redirect: this.strict ? 'manual' : 'follow',
       });
