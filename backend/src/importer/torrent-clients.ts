@@ -18,12 +18,6 @@ export interface TorrentClient {
   /** Ajoute le torrent sur les fichiers déjà présents. `skipChecking` n'est respecté que par qBittorrent (les autres vérifient les fichiers à l'ajout). */
   add(buf: Buffer, o: { savepath: string; category?: string; tags?: string; skipChecking?: boolean }): Promise<void>;
   ensureCategory(category: string): Promise<void>;
-  /** Pose une étiquette sur un torrent existant (marque « envoyé » ou « interférence » de l'import du staff). */
-  addTags(hash: string, tags: string): Promise<void>;
-  /** Change la catégorie / l'étiquette principale d'un torrent existant. */
-  setCategory(hash: string, category: string): Promise<void>;
-  /** Articles des flux RSS du client (catégorie du flux) : seul qBittorrent en a. */
-  rssArticles?(): Promise<{ title: string; description: string; torrentURL: string }[]>;
 }
 
 /** Le client ne peut pas donner le .torrent : on sait où il est sur le disque du membre, le site va le chercher par FTP. */
@@ -105,23 +99,6 @@ export class TransmissionClient implements TorrentClient {
   }
 
   async ensureCategory() { /* les étiquettes de Transmission n'ont pas besoin d'être créées */ }
-
-  private async labelsOf(hash: string): Promise<string[]> {
-    const r = await this.rpc('torrent-get', { ids: [hash], fields: ['labels'] });
-    return Array.isArray(r.torrents?.[0]?.labels) ? r.torrents[0].labels.map(String) : [];
-  }
-
-  async addTags(hash: string, tags: string) {
-    const add = tags.split(',').map((s) => s.trim()).filter(Boolean);
-    const old = await this.labelsOf(hash);
-    await this.rpc('torrent-set', { ids: [hash], labels: [...old, ...add.filter((a) => !old.some((o) => o.toLowerCase() === a.toLowerCase()))] });
-  }
-
-  async setCategory(hash: string, category: string) {
-    // la « catégorie » de Transmission est sa première étiquette
-    const old = await this.labelsOf(hash);
-    await this.rpc('torrent-set', { ids: [hash], labels: [category, ...old.filter((o) => o.toLowerCase() !== category.toLowerCase())] });
-  }
 }
 
 // ------------------------------------------------------------------ ruTorrent (rTorrent par XML-RPC, via le greffon httprpc)
@@ -245,22 +222,6 @@ export class RutorrentClient implements TorrentClient {
   }
 
   async ensureCategory() { /* les étiquettes de ruTorrent sont libres */ }
-
-  /**
-   * ruTorrent n'a qu'UNE étiquette par torrent (la catégorie) : changer cette étiquette ferait sortir la release du filtre. Les marques « envoyé » /
-   * « interférence » sont donc rangées dans une clé libre de rTorrent (`seeduction_tags`), invisible dans l'interface de ruTorrent mais lisible par le site.
-   */
-  async addTags(hash: string, tags: string) {
-    const add = tags.split(',').map((s) => s.trim()).filter(Boolean);
-    let old: string[] = [];
-    try { old = String(await this.call('d.custom', [hash.toUpperCase(), 'seeduction_tags'])).split(',').map((s) => s.trim()).filter(Boolean); } catch { /* clé absente */ }
-    const all = [...old, ...add.filter((a) => !old.includes(a))];
-    await this.call('d.custom.set', [hash.toUpperCase(), 'seeduction_tags', all.join(',')]);
-  }
-
-  async setCategory(hash: string, category: string) {
-    await this.call('d.custom1.set', [hash.toUpperCase(), encodeURIComponent(category)]);
-  }
 }
 
 // ------------------------------------------------------------------

@@ -12,14 +12,7 @@ interface Source {
 interface ImportItem { id: string; name: string; status: 'UPLOADED' | 'DUPE' | 'REJECTED' | 'SKIPPED' | 'REVIEW' | 'READY' | 'CONFLICT'; why: string | null; seeded: string | null; updatedAt: string; detail?: any }
 interface ImportEvent { id: string; level: 'INFO' | 'WARN' | 'ERROR'; message: string; createdAt: string }
 
-type ClientKind = 'qbittorrent' | 'transmission' | 'rutorrent';
-const CLIENTS: Record<ClientKind, { label: string; beta: boolean; placeholder: string }> = {
-  qbittorrent: { label: 'qBittorrent', beta: false, placeholder: 'https://qbittorrent.moncompte.appboxes.co' },
-  rutorrent: { label: 'ruTorrent', beta: true, placeholder: 'https://rutorrent.moncompte.appboxes.co (ou …/rutorrent)' },
-  transmission: { label: 'Transmission', beta: true, placeholder: 'https://transmission.exemple.com:9091' },
-};
 const EMPTY_CONFIG = {
-  client: 'qbittorrent' as ClientKind,
   qbit: { url: '', username: '', category: 'a-publier', tag: '', conflictTag: 'interference-seeduction', conflictCategory: '' },
   ftp: { host: '', port: 21, username: '', secure: true, headMB: 16 },
   mediainfo: true,
@@ -170,7 +163,7 @@ export function ImportAdmin() {
               {s.enabled ? <span className="badge freeleech">Actif</span> : <span className="badge" style={{ background: 'rgba(255,255,255,0.1)' }}>Désactivé</span>}
               {running?.sourceId === s.id && <span className="badge" style={{ marginLeft: 6, background: 'rgba(245,197,66,0.2)' }}>{running.dryRun ? 'Essai en cours…' : 'Import en cours…'}</span>}
               <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                {CLIENTS[(s.config.client as ClientKind) ?? 'qbittorrent']?.label ?? 'qBittorrent'} · {s.config.qbit.url} · catégorie « {s.config.qbit.category || 'toutes'} » · {s.config.ftp ? `FTP ${s.config.ftp.host}` : 'sans FTP (NFO impossible)'}
+                {s.config.qbit.url} · catégorie qBittorrent « {s.config.qbit.category || 'toutes'} » · {s.config.ftp ? `FTP ${s.config.ftp.host}` : 'sans FTP (NFO impossible)'}
               </div>
               <div className="muted" style={{ fontSize: 12 }}>
                 Dernière passe : {s.lastRunAt ? timeAgo(s.lastRunAt) : 'jamais'} · {Object.entries(s.counts).map(([k, n]) => `${n} ${STATUS_LABEL[k as ImportItem['status']]?.toLowerCase() ?? k}`).join(' · ') || 'rien de traité'}
@@ -308,22 +301,14 @@ function SourceForm({ source, cats, onCancel, onSaved, onError }: { source: Sour
       {field('Nom', <input value={name} onChange={(e) => setName(e.target.value)} required />)}
 
       <div className="grid" style={{ gap: 8 }}>
-        <strong style={{ fontSize: 13 }}>Client torrent</strong>
-        {field('Client', <select value={cfg.client ?? 'qbittorrent'} onChange={(e) => set(['client'], e.target.value)}>
-          {(Object.keys(CLIENTS) as ClientKind[]).map((k) => <option key={k} value={k}>{CLIENTS[k].label}{CLIENTS[k].beta ? ' (bêta)' : ''}</option>)}
-        </select>)}
-        {(cfg.client ?? 'qbittorrent') !== 'qbittorrent' && (
-          <div className="muted" style={{ fontSize: 12 }}>
-            ⚠ <strong>{CLIENTS[cfg.client as ClientKind].label} : version bêta</strong> (pas encore éprouvée sur un vrai client). {CLIENTS[cfg.client as ClientKind].label} ne donne pas le fichier .torrent d'un torrent existant : le site le lit sur le <strong>FTP</strong> de la seedbox ({cfg.client === 'rutorrent' ? 'dossier de session de rTorrent, ou greffon « source » de ruTorrent s\'il est activé' : 'dossier « torrents » de Transmission'}) : configure donc le FTP ci-dessous. La catégorie à publier est l'<strong>étiquette</strong> (label) du torrent{cfg.client === 'rutorrent' ? ' ; les marques « envoyé » / « interférence » sont gardées dans une clé interne de rTorrent, invisible dans ruTorrent' : ''}. Pas de lecture de la catégorie du flux RSS avec ce client.
-          </div>
-        )}
-        {field("Adresse de l'interface web", <input type="url" placeholder={CLIENTS[(cfg.client as ClientKind) ?? 'qbittorrent'].placeholder} value={cfg.qbit.url} onChange={(e) => set(['qbit', 'url'], e.target.value)} required />)}
+        <strong style={{ fontSize: 13 }}>qBittorrent</strong>
+        {field("Adresse de l'interface web", <input type="url" placeholder="https://qbittorrent.moncompte.appboxes.co" value={cfg.qbit.url} onChange={(e) => set(['qbit', 'url'], e.target.value)} required />)}
         <div className="row" style={{ gap: 8 }}>
           {field('Identifiant', <input value={cfg.qbit.username} autoComplete="off" onChange={(e) => set(['qbit', 'username'], e.target.value)} />)}
           {field('Mot de passe', <input type="password" autoComplete="new-password" placeholder={source?.hasQbitPassword ? '•••••• (inchangé)' : ''} value={qbitPassword} onChange={(e) => setQbitPassword(e.target.value)} />)}
         </div>
         <div className="row" style={{ gap: 8 }}>
-          {field((cfg.client ?? 'qbittorrent') === 'qbittorrent' ? 'Catégorie(s) à publier' : 'Étiquette(s) (label) à publier', <input value={cfg.qbit.category} onChange={(e) => set(['qbit', 'category'], e.target.value)} />, 'Plusieurs : sépare-les par des virgules. Vide = TOUT ce qui se termine (à éviter si tu télécharges autre chose)')}
+          {field('Catégorie(s) à publier', <input value={cfg.qbit.category} onChange={(e) => set(['qbit', 'category'], e.target.value)} />, 'Plusieurs : sépare-les par des virgules. Vide = TOUT ce qui se termine (à éviter si tu télécharges autre chose)')}
           {field('ou étiquette', <input value={cfg.qbit.tag} onChange={(e) => set(['qbit', 'tag'], e.target.value)} />)}
         </div>
         <div className="row" style={{ gap: 8 }}>
