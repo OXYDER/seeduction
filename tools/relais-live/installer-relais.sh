@@ -1291,8 +1291,9 @@ if [ "${DNS_CF,,}" = "o" ]; then
   sed -i 's#    listen @PORT_HTTP@;#    listen @PORT_HTTPS@ ssl;\n    ssl_certificate /etc/letsencrypt/live/@DOMAINE@/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/@DOMAINE@/privkey.pem;#' "$CONF_NGINX"
 fi
 sed -i "s#@DOMAINE@#$DOMAINE#g; s#@WEB@#$DOSSIER_WEB#g; s#@PORT_HTTP@#$PORT_HTTP#g; s#@PORT_HTTPS@#$PORT_HTTPS#g" "$CONF_NGINX"
-# Le site par défaut de nginx écoute aussi sur le port 80 : il empêcherait nginx de démarrer si un autre programme l'occupe.
-if [ "$PORT_HTTP" != 80 ] || [ "${DNS_CF,,}" = "o" ]; then rm -f /etc/nginx/sites-enabled/default; fi
+# Le site par défaut D'ORIGINE de nginx (la page « Welcome to nginx ») écoute aussi sur le port 80 : il empêcherait nginx de démarrer si un autre programme l'occupe, on ne le retire que dans
+# ce cas. Un site par défaut personnalisé (seedbox Swizzin : panneau, qBittorrent, etc.) n'est jamais touché.
+if [ -e /etc/nginx/sites-enabled/default ] && grep -qs 'index.nginx-debian.html' /etc/nginx/sites-enabled/default && [ -n "$(port_occupe 80)" ]; then rm -f /etc/nginx/sites-enabled/default; fi
 nginx -t
 # Nginx doit tourner (un « reload » échoue s'il est arrêté, par exemple parce qu'un autre programme occupe déjà le port 80).
 systemctl enable nginx >/dev/null 2>&1 || true
