@@ -505,6 +505,10 @@ export class EconomyService {
     if (amount > left) throw new BadRequestException(left > 0 ? `Limite journalière : tu ne peux plus envoyer que ${left} points aujourd'hui` : 'Limite atteinte : tu as déjà envoyé le maximum de points ces dernières 24 h');
 
     await this.prisma.$transaction(async (tx) => {
+      // Verrou par expéditeur, puis nouveau contrôle de la limite : sans cela, des envois simultanés passeraient tous le contrôle fait plus haut et dépasseraient le plafond du jour.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'transfer:' + fromId}))`;
+      const again = await tx.pointTransfer.aggregate({ where: { fromId, createdAt: { gt: new Date(Date.now() - 86400_000) } }, _sum: { amount: true } });
+      if (amount > ECONOMY.transferDailyMax - (again._sum.amount ?? 0)) throw new BadRequestException('Limite journalière atteinte : réessaie plus tard');
       await setSource(tx, 'echange');
       const debited = await tx.user.updateMany({ where: { id: fromId, bonusPoints: { gte: amount } }, data: { bonusPoints: { decrement: amount } } });
       if (debited.count === 0) throw new BadRequestException('Points bonus insuffisants');
