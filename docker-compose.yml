@@ -4,6 +4,8 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true   # un programme du conteneur ne peut pas gagner de droits supplémentaires (setuid)
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-tracker}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
@@ -56,6 +58,8 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true   # un programme du conteneur ne peut pas gagner de droits supplémentaires (setuid)
     depends_on:
       - postgres
     env_file:
@@ -119,6 +123,8 @@ services:
   frontend:
     build: ./frontend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true   # un programme du conteneur ne peut pas gagner de droits supplémentaires (setuid)
     depends_on:
       - backend
     environment:
