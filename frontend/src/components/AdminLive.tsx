@@ -7,7 +7,7 @@ interface Cfg { enabled: boolean; controlUrl: string; playbackUrl: string; onDem
 interface Stream { id: string; name: string; url: string; enabled: boolean }
 interface Slot { id: string; streamId: string; title: string | null; description: string | null; posterUrl: string | null; color: string | null; startsAt: string; durationMin: number; repeat: 'NONE' | 'DAILY' | 'WEEKLY'; repeatUntil: string | null; enabled: boolean; stream: { id: string; name: string } }
 interface Occ { slotId: string; streamName: string; title: string | null; start: string; end: string }
-interface Overview { config: Cfg; streams: Stream[]; slots: Slot[]; now: (Occ & { streamId: string }) | null; next: Occ[]; relay: { lastPushAt: string | null; lastOk: boolean | null; lastError: string | null; pushed: string | null } }
+interface Overview { config: Cfg; streams: Stream[]; slots: Slot[]; now: (Occ & { streamId: string }) | null; next: Occ[]; bug?: { at: string; ok: boolean; error: string | null; state: string; score: string; teams: string; test: boolean } | null; relay: { lastPushAt: string | null; lastOk: boolean | null; lastError: string | null; pushed: string | null } }
 
 const REPEAT_LABEL = { NONE: 'Une seule fois', DAILY: 'Tous les jours', WEEKLY: 'Chaque semaine' } as const;
 const fmt = (iso: string) => new Date(iso).toLocaleString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -114,6 +114,15 @@ export default function AdminLive() {
           <button type="button" className="secondary" onClick={() => run(() => api.post('/admin/live/sync'), '✓ État envoyé au relais')}>Renvoyer l'état maintenant</button>
           {cfg.transcode === 'full' && <button type="button" className="secondary" onClick={() => run(() => api.post('/admin/live/bug-test'), '✓ Match fictif envoyé pendant 2 minutes : le panneau apparaît dans la vidéo 8 s toutes les 38 s (le premier au bout de quelques secondes)')} title="Montre le panneau (logos, pointage, temps restant) même sans match">Tester le panneau dans la vidéo</button>}
         </div>
+        {cfg.transcode === 'full' && (
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            Panneau dans la vidéo : {data.bug
+              ? `dernier envoi ${new Date(data.bug.at).toLocaleTimeString('fr-CA')} · ${data.bug.ok
+                ? `✓ ${data.bug.test ? 'match fictif de test' : data.bug.state === 'live' ? `match en cours (${data.bug.teams} ${data.bug.score})` : data.bug.state === 'pre' ? `avant-match (${data.bug.teams})` : data.bug.state === 'final' ? `match terminé (${data.bug.teams} ${data.bug.score})` : 'aucun match du Canadien : le panneau affiche seulement « EN DIRECT »'}`
+                : `✗ ${data.bug.error}`}`
+              : 'aucun envoi pour l\'instant (il faut une diffusion en cours en mode « tout convertir »)'}
+          </div>
+        )}
         <div className="muted" style={{ fontSize: 12.5 }}>
           Dernier envoi au relais : {data.relay.lastPushAt ? `${new Date(data.relay.lastPushAt).toLocaleTimeString('fr-CA')} · ${data.relay.lastOk ? `✓ (${data.relay.pushed})` : `✗ ${data.relay.lastError}`}` : 'aucun pour l\'instant'}
         </div>

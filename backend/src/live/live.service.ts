@@ -207,6 +207,7 @@ export class LiveService {
       now: occ ? { slotId: occ.slot.id, streamId: occ.slot.streamId, streamName: names.get(occ.slot.streamId) ?? '?', title: occ.slot.title ?? null, start: occ.start, end: occ.end } : null,
       next: upcoming(this.slotLikes(rows), now, 14, 12, cfg.timezone).map((o) => ({ slotId: o.slot.id, streamName: names.get(o.slot.streamId) ?? '?', title: o.slot.title ?? null, start: o.start, end: o.end })),
       relay: this.status,
+      bug: this.bugStatus,
     };
   }
 
@@ -399,11 +400,20 @@ export class LiveService {
 
   /** Envoie au relais le pointage et le temps restant à écrire dans l'image. */
   async sendBug(payload: unknown) {
+    const p = (payload ?? {}) as { state?: string; score?: string; mine?: string; opp?: string };
     try {
       const res = await this.relay(await this.config(), 'PUT', '/bug', payload);
-      this.logoActive = !!res?.logo; // un relais plus ancien ne répond pas ainsi : le logo du lecteur du site reste affiché
-    } catch (e) { this.logoActive = false; throw e; }
+      this.logoActive = !!res?.logo;
+      this.bugStatus = { at: new Date().toISOString(), ok: true, error: null, state: p.state ?? 'none', score: p.score ?? '', teams: p.mine && p.opp ? `${p.mine} – ${p.opp}` : '', test: !!this.bugTest() };
+    } catch (e) {
+      this.logoActive = false;
+      this.bugStatus = { at: new Date().toISOString(), ok: false, error: String((e as Error).message ?? e).slice(0, 200), state: p.state ?? 'none', score: '', teams: '', test: !!this.bugTest() };
+      throw e;
+    }
   }
+
+  /** Dernier envoi du pointage au relais (affiché dans Admin > Canadiens en direct pour comprendre ce que le panneau de la vidéo montre). */
+  private bugStatus: { at: string; ok: boolean; error: string | null; state: string; score: string; teams: string; test: boolean } | null = null;
 
   private bugTestStart = 0;
 
