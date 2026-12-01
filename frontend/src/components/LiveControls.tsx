@@ -37,6 +37,7 @@ export default function LiveControls({ video, stats, connecting }: { video: RefO
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [hint, setHint] = useState(true); // invitation à activer le son, tant qu'on n'a pas touché au son
   const [q, setQ] = useState<{ level: Quality; tip: string }>({ level: 'bad', tip: 'Connexion au flux en cours…' });
   const lastStall = useRef(0);
   const connectingRef = useRef(connecting);
@@ -61,13 +62,14 @@ export default function LiveControls({ video, stats, connecting }: { video: RefO
   }, [video, stats]);
 
   const toggle = () => { const v = video.current; if (v) { if (v.paused) void v.play().catch(() => undefined); else v.pause(); } };
-  const mute = () => { const v = video.current; if (v) { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; } };
-  const setVol = (x: number) => { const v = video.current; if (v) { v.volume = x; v.muted = x === 0; } };
+  const mute = () => { setHint(false); const v = video.current; if (v) { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; } };
+  const setVol = (x: number) => { setHint(false); const v = video.current; if (v) { v.volume = x; v.muted = x === 0; } };
 
   return (
     <div className="live-ctl">
       <button type="button" onClick={toggle} aria-label={paused ? 'Lecture' : 'Pause'} title={paused ? 'Lecture' : 'Pause'}>{paused ? '▶' : '⏸'}</button>
       <button type="button" onClick={mute} aria-label={muted ? 'Activer le son' : 'Couper le son'} title={muted ? 'Activer le son' : 'Couper le son'}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
+      {muted && hint && !paused && <span className="live-ctl-hint">Clique pour activer le son</span>}
       <input type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol(Number(e.target.value))} aria-label="Volume" />
       <span className="live-ctl-spacer" />
       <span className="live-ctl-status" title={q.tip}><i className={`live-ctl-dot ${q.level}`} aria-hidden="true" />EN DIRECT</span>

@@ -4953,3 +4953,5 @@ button.stat-chip.on { background: #5b3bd6 !important; border-color: #8b5cf6 !imp
 .live-ctl-dot.bad { background: #ff4d5e; box-shadow: 0 0 8px rgba(255, 77, 94, 0.85); animation: live-ctl-blink 1s ease-in-out infinite; }
 @keyframes live-ctl-blink { 50% { opacity: 0.45; } }
 @media (max-width: 860px) { .live-ctl { gap: 8px; padding: 14px 10px 8px; } .live-ctl input[type="range"] { width: 64px; } }
+.live-ctl-hint { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); animation: live-ctl-hint 1.6s ease-in-out infinite; }
+@keyframes live-ctl-hint { 50% { background: rgba(255, 255, 255, 0.42); } }

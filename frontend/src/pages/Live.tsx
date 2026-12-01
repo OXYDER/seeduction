@@ -63,13 +63,22 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
     const v = ref.current;
     if (!v) return;
     const h = attachLive(v, url, { muted, onConnecting: setConnecting, onProblem: setProblem });
+    // Le navigateur refuse le son tant qu'on n'a pas touché à la page (rechargement, lien ouvert de l'extérieur) : la vidéo démarre alors sans le son, et le premier clic, le premier
+    // toucher ou la première touche du clavier n'importe où sur la page l'active tout de suite. (Un clic sur la barre de commande du lecteur n'est pas compté : il fait ce qu'il dit.)
+    const gestures = ['pointerdown', 'keydown', 'touchend'];
+    const onGesture = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.('.live-ctl')) return;
+      if (v.muted) { v.muted = false; if (v.volume === 0) v.volume = 0.5; if (v.paused) void v.play().catch(() => undefined); }
+      for (const g of gestures) document.removeEventListener(g, onGesture, true);
+    };
+    if (!muted) for (const g of gestures) document.addEventListener(g, onGesture, true);
     hlsRef.current = h.hls();
     stats.current = null;
     h.hls()?.on(Hls.Events.FRAG_LOADED, (_e, d) => {
       const st = d.frag.stats;
       stats.current = { ttfb: Math.max(0, st.loading.first - st.loading.start), load: Math.max(0, st.loading.end - st.loading.start), dur: d.frag.duration };
     });
-    return () => { hlsRef.current = null; h.stop(); };
+    return () => { for (const g of gestures) document.removeEventListener(g, onGesture, true); hlsRef.current = null; h.stop(); };
   }, [url, muted, attempt]);
   return (
     <div style={{ display: 'grid', gap: 8 }}>
@@ -87,7 +96,7 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
         </p>
       )}
       <p className="muted live-hint" style={{ margin: 0, fontSize: 12.5 }}>
-        {muted ? 'La lecture démarre sans le son : clique sur le haut-parleur de la vidéo pour l\'activer. ' : ''}Au tout début, la connexion au direct peut prendre quelques secondes.
+        {muted ? 'La lecture démarre sans le son : clique sur le haut-parleur de la vidéo pour l\'activer. ' : ''}Si le navigateur bloque le son au chargement, un clic n\'importe où sur la page l\'active. Au tout début, la connexion au direct peut prendre quelques secondes.
       </p>
     </div>
   );
