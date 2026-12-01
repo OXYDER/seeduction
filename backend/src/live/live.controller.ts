@@ -48,6 +48,10 @@ export class LiveAdminController {
   @Post('test')
   test() { return this.live.testRelay(); }
 
+  /** Panneau de test dans la vidéo pendant 2 minutes (mode « tout convertir »). */
+  @Post('bug-test')
+  bugTest() { return this.live.startBugTest(); }
+
   /** Chat, réactions et leurs limites pendant un direct. */
   @Put('interactions')
   async saveInteractions(@Body() body: any, @Request() req: any) {

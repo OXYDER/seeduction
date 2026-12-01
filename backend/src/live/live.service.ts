@@ -405,6 +405,26 @@ export class LiveService {
     } catch (e) { this.logoActive = false; throw e; }
   }
 
+  private bugTestStart = 0;
+
+  /**
+   * Bouton « Tester le panneau » : pendant 2 minutes, le relais reçoit un match fictif (Canadiens 2 – 1 Bruins, 2e période, chrono qui avance) pour qu'on voie le panneau dans la vidéo
+   * même quand il n'y a pas de match. Il faut le mode « tout convertir » et une diffusion en cours.
+   */
+  async startBugTest() {
+    const { cfg, stream } = await this.current();
+    if (!cfg.controlUrl || !cfg.secret) throw new BadRequestException("Renseigne d'abord l'adresse de contrôle du relais et son secret.");
+    if (cfg.transcode !== 'full') throw new BadRequestException("Le panneau n'est écrit dans la vidéo qu'en mode « Convertir l'image et le son » (sinon c'est le logo du lecteur du site).");
+    if (!stream) throw new BadRequestException("Aucune diffusion en cours : lance le test pendant une diffusion du calendrier.");
+    this.bugTestStart = Date.now();
+    return { ok: true };
+  }
+
+  /** Test du panneau en cours : secondes écoulées depuis son début, sinon null. */
+  bugTest(): { elapsed: number } | null {
+    return this.bugTestStart && Date.now() - this.bugTestStart < 120_000 ? { elapsed: Math.floor((Date.now() - this.bugTestStart) / 1000) } : null;
+  }
+
   /** Le relais écrit-il le logo dans la vidéo ? (réponse à notre dernier envoi du pointage) */
   private logoActive = false;
 

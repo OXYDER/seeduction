@@ -347,6 +347,14 @@ export class SportsService {
     try {
       const target = await this.live.bugTarget();
       if (!target) { this.bugHistory = []; return; }
+      const test = this.live.bugTest();
+      if (test) {
+        await this.live.sendBug({
+          state: 'live', score: '2 – 1', mine: 'MTL', opp: 'BOS', period: '2e', remaining: Math.max(0, 754 - test.elapsed), running: true, intermission: false, cheer: true, outcome: '', age: 0,
+          mineLogo: await this.logoPng('MTL'), oppLogo: await this.logoPng('BOS'),
+        });
+        return;
+      }
       const c: any = await this.canadiens();
       const now = Date.now();
       const age = c?.clockAt && c?.serverNow ? Math.max(0, (Date.parse(c.serverNow) - Date.parse(c.clockAt)) / 1000) : 0;

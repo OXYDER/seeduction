@@ -112,6 +112,7 @@ export default function AdminLive() {
           <button type="button" onClick={() => run(async () => { const { secret, secretSet, page, ...body } = cfg; const r = await api.put('/admin/live/config', { ...body, secret }); setCfg({ ...r.data, secret: '' }); }, '✓ Réglages enregistrés')}>Enregistrer</button>
           <button type="button" className="secondary" onClick={() => run(async () => { const r = (await api.post('/admin/live/test')).data; if (!r.ok) throw { response: { data: { message: `Relais injoignable : ${r.error}` } } }; }, '✓ Le relais répond et accepte le secret')}>Tester le relais</button>
           <button type="button" className="secondary" onClick={() => run(() => api.post('/admin/live/sync'), '✓ État envoyé au relais')}>Renvoyer l'état maintenant</button>
+          {cfg.transcode === 'full' && <button type="button" className="secondary" onClick={() => run(() => api.post('/admin/live/bug-test'), '✓ Match fictif envoyé pendant 2 minutes : le panneau apparaît dans la vidéo 8 s toutes les 38 s (le premier au bout de quelques secondes)')} title="Montre le panneau (logos, pointage, temps restant) même sans match">Tester le panneau dans la vidéo</button>}
         </div>
         <div className="muted" style={{ fontSize: 12.5 }}>
           Dernier envoi au relais : {data.relay.lastPushAt ? `${new Date(data.relay.lastPushAt).toLocaleTimeString('fr-CA')} · ${data.relay.lastOk ? `✓ (${data.relay.pushed})` : `✗ ${data.relay.lastError}`}` : 'aucun pour l\'instant'}

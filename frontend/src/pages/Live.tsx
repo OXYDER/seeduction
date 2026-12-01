@@ -6,7 +6,6 @@ import { api } from '../api/client';
 import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalendar';
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
-import LiveBug from '../components/LiveBug';
 import LiveControls, { type StreamStats } from '../components/LiveControls';
 import { setSyncOffset, useLiveDelay } from '../lib/liveSync';
 import { attachLive, watchLatency } from '../lib/livePlayback';
@@ -22,7 +21,7 @@ interface PageCfg {
   todayColor: string; eventColor: string; liveColor: string; banner: string;
 }
 interface LiveState {
-  live: boolean; title: string | null; description: string | null; startedAt: string | null; endsAt: string | null; playbackUrl: string | null; logoInVideo?: boolean; syncOffset?: number;
+  live: boolean; title: string | null; description: string | null; startedAt: string | null; endsAt: string | null; playbackUrl: string | null; syncOffset?: number;
   ended: { title: string; end: string } | null; next: Upcoming[]; events: LiveEvent[]; timezone: string; serverTime: string; page: PageCfg;
 }
 
@@ -34,7 +33,7 @@ function useNow(skew: number) {
 }
 
 /** Lecteur du direct : l'image apparaît quand une diffusion du calendrier est en cours (la première fois, compte quelques secondes de connexion). */
-function Player({ url, muted, overlay, logo = true }: { url: string; muted: boolean; overlay?: ReactNode; logo?: boolean }) {
+function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?: ReactNode }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -87,7 +86,6 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
         <video ref={ref} autoPlay muted={muted} playsInline disablePictureInPicture onClick={() => { const v = ref.current; if (v) { if (v.paused) void v.play().catch(() => undefined); else v.pause(); } }} style={{ width: '100%', maxHeight: '70vh', background: '#000', borderRadius: 10, display: 'block' }} />
         <LiveControls video={ref} stats={stats} connecting={connecting} />
         {overlay}
-        {logo && <LiveBug />}
       </div>
       {connecting && !problem && <p className="muted" style={{ margin: 0, fontSize: 13 }}>⏳ Connexion au direct… la première image peut mettre quelques secondes, on réessaie automatiquement.</p>}
       {problem && (
@@ -286,7 +284,7 @@ export default function Live() {
             {page.showEndTime && s.endsAt && <span className="muted" style={{ fontWeight: 400 }}> · jusqu'à {hm(s.endsAt, tz)}</span>}
           </div>
           {page.showDescription && s.description && <div className="muted" style={{ whiteSpace: 'pre-line' }}>{s.description}</div>}
-          <LiveStage>{(overlay) => <Player url={s.playbackUrl!} muted={page.startMuted} overlay={overlay} logo={!s.logoInVideo} />}</LiveStage>
+          <LiveStage>{(overlay) => <Player url={s.playbackUrl!} muted={page.startMuted} overlay={overlay} />}</LiveStage>
           {page.showPlayerButton && <OpenInPlayer />}
         </div>
       ) : page.showPlayerWhenOff ? (
