@@ -7,7 +7,8 @@ import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalenda
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
 import LiveBug from '../components/LiveBug';
-import { setSyncOffset, useLiveDelay, useSyncOffset } from '../lib/liveSync';
+import { useLiveDelay } from '../lib/liveSync';
+import SyncOffset from '../components/SyncOffset';
 import { attachLive, watchLatency } from '../lib/livePlayback';
 import { useMiniLive } from '../store/miniLive';
 import { KEEP_WATCHING } from '../components/MiniLivePlayer';
@@ -73,16 +74,12 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
   );
 }
 
-/** Réglage fin de la synchronisation : le score de la LNH et l'image de la télé n'ont pas exactement le même retard, chacun peut caler le score sur ce qu'il voit. */
+/** Réglage fin de la synchronisation : le score de la LNH et l'image de la télé n'ont pas exactement le même retard, chacun peut caler le chrono et le score sur ce qu'il voit. */
 function SyncTuner() {
-  const delay = useLiveDelay();
-  const offset = useSyncOffset();
   return (
-    <div className="row muted" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
-      <span>⏱️ Score, sirène et notifications de but calés sur l'image{delay > 0 ? ` (retard de ${Math.round(delay / 1000)} s)` : " (dès que l'image joue)"}.</span>
-      <button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(offset - 1)} title="Le score arrive trop tard : l'afficher plus tôt">−1 s</button>
-      <button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(offset + 1)} title="Le score arrive avant le but à l'écran : l'afficher plus tard">+1 s</button>
-      {offset !== 0 && <><span>ajustement {offset > 0 ? '+' : ''}{offset} s</span><button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(0)}>remettre</button></>}
+    <div className="muted" style={{ display: 'grid', gap: 4 }}>
+      <span style={{ fontSize: 12.5 }}>⏱️ Chrono, score, sirène et notifications de but sont calés sur l'image. S'ils arrivent avant (ou après) ce que tu vois, ajuste ici (aussi dans la pastille 🏒 du haut de page) :</span>
+      <SyncOffset />
     </div>
   );
 }

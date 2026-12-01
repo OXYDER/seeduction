@@ -96,56 +96,104 @@ CODECS = {
 URL_OK = re.compile(r"^(https?|rtmp|rtsp|srt|udp)://[^\s\"'\\]+$", re.I)
 last, locks, guard = {}, {}, threading.Lock()
 
-# Mode « tout convertir » avec logo : le logo (BUG/logo.png) et trois lignes de texte (BUG/score.txt, time.txt, cheer.txt, relus à chaque image par ffmpeg) sont incrustés dans le coin
-# bas droit : le panneau glisse depuis la droite à DEBUT s dans chaque cycle de CYCLE s et repart à FIN s. Les tailles sont prévues pour une image de 720 lignes.
+# Mode « tout convertir » avec logo : un panneau sans fond (ombre portée seulement) est incrusté dans le coin bas droit : logo des deux équipes, pointage, période et temps restant,
+# « Go HABS Go! », logo de Seeduction. Les images (BUG/logo.png = Seeduction, team_mine.png / team_opp.png = les équipes, envoyées par le site) et quatre textes (BUG/score.txt, time.txt,
+# cheer.txt, relus à chaque image par ffmpeg) alimentent un graphe ffmpeg. Le panneau glisse depuis la droite à DEBUT s dans chaque cycle de CYCLE s et repart à FIN s.
+# Les tailles sont prévues pour une image de 720 lignes.
 BUG = "/var/lib/relais-live"
 POLICE = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 CYCLE, DEBUT, FIN = 38, 4, 12
 CODEC_FULL_LOGO = ("-filter_complex_script " + BUG + "/full.filter -map [v] -map 0:a:0? -c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p "
                    "-force_key_frames expr:gte(t,n_forced*4) -c:a aac -b:a 128k -ac 2 -af aresample=async=1")
-bug = {"game": False, "score": "", "period": "", "remaining": None, "running": False, "intermission": False, "cheer": False, "age": 0.0, "recu": 0.0}
+EXTRA_LOGO = " ".join("-loop 1 -framerate 2 -i %s/%s" % (BUG, f) for f in ("logo.png", "team_mine.png", "team_opp.png"))
+PNG_SIG = b"\x89PNG\r\n\x1a\n"
+bug = {"state": "none", "score": "", "period": "", "remaining": None, "running": False, "intermission": False, "cheer": False, "outcome": "", "age": 0.0, "recu": 0.0, "vu": 0.0}
 bug_lock = threading.Lock()
 textes = {}
+dernier_redemarrage = [0.0]
 
 
 def filtre_logo():
-    """Graphe ffmpeg : panneau sombre + logo + trois lignes de texte qui glissent depuis la droite (arrivée en douceur, départ plus sec), les textes apparaissant en fondu."""
+    """Graphe ffmpeg : un « canevas » transparent (logos des équipes, filet rouge, textes) auquel on ajoute une ombre portée, puis qu'on glisse par-dessus l'image depuis la droite."""
     c = "mod(t,%d)" % CYCLE
     entree = "clip((%s-%g)/0.6,0,1)" % (c, DEBUT)
     sortie = "clip((%s-%g)/0.6,0,1)" % (c, FIN - 0.6)
-    decal = "360*(pow(1-%s,3)+pow(%s,2))" % (entree, sortie)
+    decal = "520*(pow(1-%s,3)+pow(%s,2))" % (entree, sortie)
     actif = "between(%s,%g,%g)" % (c, DEBUT, FIN)
 
-    def ligne(fichier, taille, couleur, y, delai):
-        fondu = "clip((%s-%g)/0.4,0,1)*(1-pow(%s,2))" % (c, DEBUT + delai, sortie)
-        return ("drawtext=fontfile=%s:textfile=%s/%s:reload=1:expansion=none:fontsize=%d:fontcolor=%s:borderw=1:bordercolor=black@0.55:"
-                "x='W-102-tw+%s':y='H-%d':alpha='%s':enable='%s'") % (POLICE, BUG, fichier, taille, couleur, decal, y, fondu, actif)
+    def txt(fichier, taille, couleur, x, y):
+        return ("drawtext=fontfile=%s:textfile=%s/%s:reload=1:expansion=none:fontsize=%d:fontcolor=%s:borderw=2:bordercolor=black@0.9:x='%s':y=%s"
+                % (POLICE, BUG, fichier, taille, couleur, x, y))
 
+    etiquette = "drawtext=fontfile=%s:text=SEEDUCTION:expansion=none:fontsize=14:fontcolor=white:borderw=1:bordercolor=black@0.9:x='373-tw/2':y=76" % POLICE
+    equipe = "scale=86:58:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad=86:58:(ow-iw)/2:(oh-ih)/2:color=0x00000000"
+    vide = "color=c=black@0:s=440x150:r=30,format=rgba"
     return (
-        "[1:v]scale=56:56:flags=lanczos,format=rgba[lg];\n"
-        "color=c=0x080810@0.74:s=330x88:r=30,format=rgba[pn];\n"
-        "[0:v][pn]overlay=x='W-354+%(d)s':y='H-152':enable='%(a)s':shortest=1[a];\n"
-        "[a][lg]overlay=x='W-90+%(d)s':y='H-136':enable='%(a)s':shortest=1[b];\n"
-        "[b]%(t1)s,\n%(t2)s,\n%(t3)s[v]\n"
-    ) % {"d": decal, "a": actif,
-         "t1": ligne("score.txt", 24, "white", 148, 0.3), "t2": ligne("time.txt", 17, "white@0.85", 117, 0.45), "t3": ligne("cheer.txt", 20, "0xff5565", 93, 0.7)}
+        vide + "[v0];\n"
+        "[1:v]scale=70:70:flags=lanczos,format=rgba[sd];\n"
+        "color=c=0xaf1e2d:s=312x4:r=30,format=rgba[ln];\n"
+        "[2:v]" + equipe + "[tm];\n"
+        "[3:v]" + equipe + "[to];\n"
+        "[v0][tm]overlay=x=0:y=4:format=auto[a1];\n"
+        "[a1][to]overlay=x=226:y=4:format=auto[a2];\n"
+        "[a2][sd]overlay=x=338:y=0:format=auto[a3];\n"
+        "[a3][ln]overlay=x=0:y=66:format=auto[a4];\n"
+        "[a4]" + txt("score.txt", 52, "white", "96+(120-tw)/2", "2") + ",\n"
+        + txt("time.txt", 24, "white", "(312-tw)/2", "76") + ",\n"
+        + txt("cheer.txt", 32, "0xff4d5e", "(312-tw)/2", "106") + ",\n"
+        + etiquette + "[a5];\n"
+        "[a5]split[ca][cb];\n"
+        "[cb]colorchannelmixer=rr=0:rg=0:rb=0:gr=0:gg=0:gb=0:br=0:bg=0:bb=0:aa=0.85,boxblur=3:1[sh];\n"
+        + vide + "[v1];\n"
+        "[v1][sh]overlay=x=3:y=4:format=auto[b1];\n"
+        "[b1][ca]overlay=x=0:y=0:format=auto[bug];\n"
+        "[0:v][bug]overlay=x='W-w-24+%(d)s':y='H-h-56':enable='%(a)s':shortest=1[v]\n"
+    ) % {"d": decal, "a": actif}
+
+
+def png_vide():
+    """PNG transparent d'un pixel : tient la place d'un logo d'équipe tant qu'on n'en a pas reçu (ffmpeg a besoin que le fichier existe)."""
+    import struct, zlib
+
+    def morceau(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return PNG_SIG + morceau(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)) + morceau(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00")) + morceau(b"IEND", b"")
+
+
+def ecrire_octets(chemin, data):
+    """Écriture atomique ; renvoie True si le contenu a changé."""
+    try:
+        with open(chemin, "rb") as f:
+            if f.read() == data:
+                return False
+    except OSError:
+        pass
+    tmp = chemin + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, chemin)
+    return True
 
 
 def ecrire_fichier(chemin, contenu):
-    """Écriture atomique (ffmpeg relit les textes à chaque image) ; sans effet si rien n'a changé."""
+    """Texte relu par ffmpeg à chaque image : écriture atomique, sans effet si rien n'a changé."""
     if textes.get(chemin) == contenu:
         return
-    tmp = chemin + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(contenu)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, chemin)
+    ecrire_octets(chemin, contenu.encode("utf-8"))
     textes[chemin] = contenu
 
 
-def ecrire_filtre():
+def assurer_logos():
     os.makedirs(BUG, exist_ok=True)
     os.chmod(BUG, 0o755)
+    for nom in ("team_mine.png", "team_opp.png"):
+        if not os.path.exists(os.path.join(BUG, nom)):
+            ecrire_octets(os.path.join(BUG, nom), png_vide())
+
+
+def ecrire_filtre():
+    assurer_logos()
     ecrire_fichier(os.path.join(BUG, "full.filter"), filtre_logo())
 
 
@@ -153,32 +201,37 @@ def nettoyer(t, n=40):
     return "".join(ch for ch in str(t) if ch.isprintable())[:n].strip()
 
 
+def reste(b, now):
+    """Secondes restantes dans la période à l'instant `now` : le chrono avance quand il tourne (âge de la lecture + temps écoulé depuis sa réception)."""
+    if b["remaining"] is None:
+        return None
+    return max(0.0, b["remaining"] - ((b["age"] + now - b["recu"]) if b["running"] else 0.0))
+
+
 def lignes_bug(maintenant=None):
-    """Les trois lignes du logo : pointage, période et temps restant, « Go HABS Go! ». Sans match en cours (ou si le site n'envoie plus rien depuis 90 s) : « SEEDUCTION · En direct »."""
+    """Les trois lignes du panneau : pointage, période et temps restant, « Go HABS Go! ». Sans match (ou si le site n'envoie plus rien depuis 90 s) : « EN DIRECT » seulement."""
     now = maintenant if maintenant is not None else time.time()
     with bug_lock:
         b = dict(bug)
-    if not b["game"] or now - b["recu"] > 90:
-        return "SEEDUCTION", "En direct", ""
+    if b["state"] == "none" or now - b["vu"] > 90:
+        return "", "EN DIRECT", ""
+    if b["state"] == "pre":
+        return "VS", "AVANT-MATCH", ""
+    if b["state"] == "final":
+        o = b["outcome"].lower()
+        return nettoyer(b["score"]), "FINAL" + (" · PROL." if "prolong" in o else " · TB" if ("tirs" in o or "barrage" in o) else ""), ""
     per = nettoyer(b["period"], 12)
     if b["intermission"]:
-        temps = "Entracte"
-    elif b["remaining"] is None:
-        temps = per
+        temps = "ENTRACTE"
     else:
-        reste = max(0, int(b["remaining"] - ((b["age"] + now - b["recu"]) if b["running"] else 0)))
-        clk = "%02d:%02d" % (reste // 60, reste % 60)
-        temps = (per + " · " + clk) if per else clk
-    return nettoyer(b["score"]) or "SEEDUCTION", temps, "Go HABS Go!" if b["cheer"] else ""
-
-
-def logo_actif():
-    """Le flux du site est-il configuré avec le logo incrusté ? (le site s'en sert pour ne pas afficher un second logo par-dessus)"""
-    try:
-        with open(os.path.join(CONF, lire("canal") + ".env")) as f:
-            return "full.filter" in f.read()
-    except OSError:
-        return False
+        r = reste(b, now)
+        if r is None:
+            temps = per
+        else:
+            r = int(r)
+            clk = "%02d:%02d" % (r // 60, r % 60)
+            temps = (per + " · " + clk) if per else clk
+    return nettoyer(b["score"]), temps, "GO HABS GO!" if b["cheer"] else ""
 
 
 def ecrire_bug():
@@ -190,12 +243,59 @@ def ecrire_bug():
 
 
 def boucle_bug():
+    # Cinq fois par seconde : le temps restant change dès que la seconde tourne (et non avec un retard variable), donc il défile régulièrement.
     while True:
         try:
             ecrire_bug()
         except OSError:
             pass
-        time.sleep(1)
+        time.sleep(0.2)
+
+
+def logo_actif():
+    """Le flux du site est-il configuré avec le logo incrusté ? (le site s'en sert pour ne pas afficher un second logo par-dessus)"""
+    try:
+        with open(os.path.join(CONF, lire("canal") + ".env")) as f:
+            return "full.filter" in f.read()
+    except OSError:
+        return False
+
+
+def recevoir_bug(c):
+    """Lecture envoyée par le site : pointage, chrono, logos des équipes. Renvoie True si un logo a changé (ffmpeg doit alors être relancé pour le relire)."""
+    import base64
+    st = c.get("state") if c.get("state") in ("none", "pre", "live", "final") else "none"
+    rem = c.get("remaining")
+    now = time.time()
+    nouveau = {
+        "state": st, "score": nettoyer(c.get("score", "")), "period": nettoyer(c.get("period", ""), 12), "outcome": nettoyer(c.get("outcome", ""), 40),
+        "remaining": int(rem) if isinstance(rem, (int, float)) and not isinstance(rem, bool) and 0 <= rem <= 7200 else None,
+        "running": bool(c.get("running")), "intermission": bool(c.get("intermission")), "cheer": bool(c.get("cheer")),
+        "age": max(0.0, min(600.0, float(c.get("age") or 0))), "recu": now, "vu": now,
+    }
+    changed = False
+    for cle, nom in (("mineLogo", "team_mine.png"), ("oppLogo", "team_opp.png")):
+        data = None
+        if st == "none":
+            data = png_vide()  # plus de match : les logos disparaissent
+        elif isinstance(c.get(cle), str) and len(c[cle]) <= 70000:
+            try:
+                d = base64.b64decode(c[cle], validate=True)
+                data = d if d.startswith(PNG_SIG) and len(d) <= 50000 else None
+            except ValueError:
+                data = None
+        if data is not None:
+            changed = ecrire_octets(os.path.join(BUG, nom), data) or changed
+    with bug_lock:
+        ancien = dict(bug)
+        cur, neuf = reste(ancien, now), reste(nouveau, now)
+        # Chrono : une petite correction (2,5 s au plus) n'est pas appliquée, pour qu'il ne saute pas à chaque lecture ; un vrai changement (arrêt, reprise, nouvelle période) l'est.
+        if (ancien["state"] == "live" and st == "live" and ancien["period"] == nouveau["period"] and ancien["running"] and nouveau["running"]
+                and not nouveau["intermission"] and cur is not None and neuf is not None and abs(cur - neuf) <= 2.5):
+            for k in ("remaining", "age", "recu"):
+                nouveau[k] = ancien[k]
+        bug.update(nouveau)
+    return changed
 
 
 def lire(nom, defaut=""):
@@ -260,7 +360,7 @@ def ecrire_env(n, url, transcode="audio"):
     # « Tout convertir » avec le logo incrusté, si le logo et la police sont installés (sinon : conversion sans logo).
     if transcode == "full" and os.path.exists(BUG + "/logo.png") and os.path.exists(POLICE):
         ecrire_filtre()
-        codec, extra = CODEC_FULL_LOGO, "-loop 1 -framerate 30 -i " + BUG + "/logo.png"
+        codec, extra = CODEC_FULL_LOGO, EXTRA_LOGO
     else:
         codec, extra = CODECS.get(transcode, CODECS["audio"]), ""
     fd = os.open(os.path.join(CONF, n + ".env"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -351,25 +451,21 @@ class Demande(BaseHTTPRequestHandler):
             return self.repondre(200, {"canal": bool(n), "configure": bool(e["url"]), "surdemande": e["surdemande"], "transcode": e["transcode"] or "audio", "logo": logo_actif(), "actif": bool(n) and actif(n), "derniere_demande_il_y_a": None if d is None else int(time.time() - d)})
         if self.command == "PUT" and chemin == "/controle/bug":
             longueur = int(self.headers.get("Content-Length") or 0)
-            if longueur > 1024:
+            if longueur > 100000:
                 return self.repondre(413, "Trop gros")
             try:
-                c = json.loads(self.rfile.read(longueur) or b"{}")
-                rem = c.get("remaining")
-                nouveau = {
-                    "game": bool(c.get("game")), "score": nettoyer(c.get("score", "")), "period": nettoyer(c.get("period", ""), 12),
-                    "remaining": int(rem) if isinstance(rem, (int, float)) and not isinstance(rem, bool) and 0 <= rem <= 7200 else None,
-                    "running": bool(c.get("running")), "intermission": bool(c.get("intermission")), "cheer": bool(c.get("cheer")),
-                    "age": max(0.0, min(600.0, float(c.get("age") or 0))), "recu": time.time(),
-                }
+                changed = recevoir_bug(json.loads(self.rfile.read(longueur) or b"{}"))
             except (ValueError, AttributeError, TypeError):
                 return self.repondre(400, "JSON invalide")
-            with bug_lock:
-                bug.update(nouveau)
             try:
                 ecrire_bug()
             except OSError:
                 pass
+            # Un logo d'équipe a changé (nouveau match) : ffmpeg ne relit pas l'image tout seul, on le relance (une coupure de quelques secondes, au plus une fois par minute).
+            n = lire("canal")
+            if changed and n and actif(n) and time.time() - dernier_redemarrage[0] > 60:
+                dernier_redemarrage[0] = time.time()
+                systemctl("restart", "--no-block", "relais-live@" + n)
             return self.repondre(200, {"ok": True, "logo": logo_actif()})
         if self.command == "PUT" and chemin == "/controle/source":
             longueur = int(self.headers.get("Content-Length") or 0)
@@ -430,6 +526,7 @@ class Demande(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     e = etat()
     try:
+        assurer_logos()
         ecrire_bug()
     except OSError:
         pass

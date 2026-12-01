@@ -316,6 +316,27 @@ export class SportsService {
   }
 
   private bugHistory: { at: number; p: BugPayload }[] = [];
+  private logoPngs = new Map<string, { at: number; b64: string }>();
+
+  /** Logo d'une équipe en PNG (144 × 96, fond transparent) encodé en base64, pour l'incrustation dans la vidéo. Gardé en mémoire une semaine. */
+  async logoPng(abbrev: string): Promise<string | null> {
+    const hit = this.logoPngs.get(abbrev);
+    if (hit && Date.now() - hit.at < 7 * 86400_000) return hit.b64;
+    try {
+      const svg = await this.logo(abbrev);
+      if (!svg) return hit?.b64 ?? null;
+      const m: any = await import('sharp');
+      const sharp = m.default ?? m;
+      const png: Buffer = await sharp(Buffer.from(svg), { density: 300 }).resize(144, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, palette: true }).toBuffer();
+      const b64 = png.toString('base64');
+      if (this.logoPngs.size > 80) this.logoPngs.clear();
+      this.logoPngs.set(abbrev, { at: Date.now(), b64 });
+      return b64;
+    } catch (e) {
+      this.logger.debug(`Logo PNG ${abbrev} : ${(e as Error).message}`);
+      return hit?.b64 ?? null;
+    }
+  }
 
   /**
    * Logo incrusté dans la vidéo (mode « tout convertir » du direct) : toutes les 5 secondes, on envoie au relais le pointage et le temps restant à écrire dans l'image,
@@ -329,9 +350,12 @@ export class SportsService {
       const c: any = await this.canadiens();
       const now = Date.now();
       const age = c?.clockAt && c?.serverNow ? Math.max(0, (Date.parse(c.serverNow) - Date.parse(c.clockAt)) / 1000) : 0;
-      this.bugHistory = [...this.bugHistory, { at: now, p: bugPayload(c?.live ?? null, age) }].filter((h) => now - h.at < 200_000);
+      this.bugHistory = [...this.bugHistory, { at: now, p: bugPayload(c?.featured ?? null, age) }].filter((h) => now - h.at < 200_000);
       const pick = pickDelayed(this.bugHistory, now, target.delay * 1000);
-      if (pick) await this.live.sendBug({ ...pick.p, age: pick.p.age + (now - pick.at) / 1000 });
+      if (!pick) return;
+      // Les logos des deux équipes (PNG) accompagnent chaque envoi : le relais ne réécrit que ceux qui changent.
+      const logos = pick.p.state === 'none' ? {} : { mineLogo: await this.logoPng(pick.p.mine), oppLogo: await this.logoPng(pick.p.opp) };
+      await this.live.sendBug({ ...pick.p, ...logos, age: pick.p.age + (now - pick.at) / 1000 });
     } catch (e) { this.logger.debug(`Logo du direct : ${(e as Error).message}`); }
   }
 

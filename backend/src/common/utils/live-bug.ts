@@ -1,40 +1,49 @@
-// Logo incrusté dans la vidéo du direct (mode « tout convertir ») : ce que le site envoie au relais pour qu'il écrive le pointage et le temps restant dans l'image. Logique pure.
+// Panneau incrusté dans la vidéo du direct (mode « tout convertir ») : ce que le site envoie au relais pour qu'il écrive le pointage, le temps restant et les logos dans l'image. Logique pure.
 import type { Game } from './nhl';
 
 export interface BugPayload {
-  /** Un match du Canadien est en cours (sinon le relais affiche seulement « SEEDUCTION · En direct »). */
-  game: boolean;
-  /** « MTL 2 – 1 BOS » */
+  /** none : pas de match du Canadien aujourd'hui (le relais n'affiche que « EN DIRECT ») ; pre : avant la mise au jeu ; live : en cours ; final : terminé il y a peu. */
+  state: 'none' | 'pre' | 'live' | 'final';
+  /** « 2 – 1 » (le Canadien en premier) ; vide avant le match. */
   score: string;
+  /** Abréviations des équipes (« MTL », « BOS »), pour les logos. */
+  mine: string;
+  opp: string;
   /** « 2e » (vide si inconnue). */
   period: string;
   /** Temps restant dans la période, en secondes (null : inconnu). */
   remaining: number | null;
-  /** Le chrono tourne : le relais le fait avancer seconde par seconde. */
+  /** Le chrono tourne : le relais le fait avancer. */
   running: boolean;
   intermission: boolean;
-  /** Le Canadien est à égalité ou devant : « Go HABS Go! ». */
+  /** Le Canadien est à égalité ou devant pendant le match : « Go HABS Go! ». */
   cheer: boolean;
+  /** Match terminé : « Final », « Final (prolongation) »… */
+  outcome: string;
   /** Âge de la lecture en secondes (le temps restant donné est celui d'il y a `age` secondes). */
   age: number;
 }
 
-export const NO_GAME: BugPayload = { game: false, score: '', period: '', remaining: null, running: false, intermission: false, cheer: false, age: 0 };
+export const NO_GAME: BugPayload = { state: 'none', score: '', mine: '', opp: '', period: '', remaining: null, running: false, intermission: false, cheer: false, outcome: '', age: 0 };
 
 export function bugPayload(g: Game | null | undefined, ageSeconds = 0): BugPayload {
-  if (!g || g.state !== 'LIVE') return NO_GAME;
+  if (!g || g.state === 'PPD') return NO_GAME;
   const mine = g.side === 'home' ? g.home : g.away;
   const theirs = g.side === 'home' ? g.away : g.home;
   const ms = mine.score ?? 0, ts = theirs.score ?? 0;
-  const m = /^(\d+):(\d{2})$/.exec(g.clock?.remaining ?? '');
+  const state: BugPayload['state'] = g.state === 'LIVE' ? 'live' : g.state === 'FINAL' ? 'final' : 'pre';
+  const m = state === 'live' ? /^(\d+):(\d{2})$/.exec(g.clock?.remaining ?? '') : null;
   return {
-    game: true,
-    score: `${mine.abbrev} ${ms} – ${ts} ${theirs.abbrev}`,
-    period: (g.period ?? '').replace(' période', '').slice(0, 12),
+    state,
+    score: state === 'pre' ? '' : `${ms} – ${ts}`,
+    mine: mine.abbrev,
+    opp: theirs.abbrev,
+    period: state === 'live' ? (g.period ?? '').replace(' période', '').slice(0, 12) : '',
     remaining: m ? Number(m[1]) * 60 + Number(m[2]) : null,
-    running: !!g.clock?.running,
-    intermission: !!g.clock?.intermission,
-    cheer: ms >= ts,
+    running: state === 'live' && !!g.clock?.running,
+    intermission: state === 'live' && !!g.clock?.intermission,
+    cheer: state === 'live' && ms >= ts,
+    outcome: state === 'final' ? (g.outcome ?? '').slice(0, 40) : '',
     age: Math.max(0, Math.round(ageSeconds)),
   };
 }

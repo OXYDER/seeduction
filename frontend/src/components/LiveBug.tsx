@@ -65,7 +65,7 @@ export default function LiveBug() {
       timer = window.setTimeout(tick, 5_000);
     };
     void tick();
-    const rel = window.setInterval(release, 1_000);
+    const rel = window.setInterval(release, 250);
     return () => { clearTimeout(timer); clearInterval(rel); };
   }, []);
 
@@ -82,7 +82,7 @@ export default function LiveBug() {
   // Le temps restant avance pendant que le logo est affiché.
   useEffect(() => {
     if (!on) return;
-    const t = window.setInterval(() => setNow(Date.now()), 1_000);
+    const t = window.setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, [on]);
 

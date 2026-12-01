@@ -7,23 +7,30 @@ const game = (over: Partial<Game> = {}): Game => ({
   venue: null, tv: [], period: '2e période', clock: { remaining: '12:34', running: true, intermission: false }, outcome: null, won: null, side: 'home', ...over,
 });
 
-describe('logo incrusté dans la vidéo : lecture envoyée au relais', () => {
+describe('panneau incrusté dans la vidéo : lecture envoyée au relais', () => {
   it('match en cours : pointage du Canadien en premier, temps restant en secondes', () => {
-    expect(bugPayload(game(), 4)).toEqual({ game: true, score: 'MTL 2 – 1 BOS', period: '2e', remaining: 754, running: true, intermission: false, cheer: true, age: 4 });
+    expect(bugPayload(game(), 4)).toEqual({ state: 'live', score: '2 – 1', mine: 'MTL', opp: 'BOS', period: '2e', remaining: 754, running: true, intermission: false, cheer: true, outcome: '', age: 4 });
   });
-  it('quand le Canadien est visiteur, son pointage reste en premier', () => {
+  it('quand le Canadien est visiteur, son pointage et son logo restent en premier', () => {
     const p = bugPayload(game({ side: 'away', home: { abbrev: 'BOS', name: 'Bruins', score: 3, sog: 1 }, away: { abbrev: 'MTL', name: 'Canadiens', score: 1, sog: 1 } }));
-    expect(p.score).toBe('MTL 1 – 3 BOS');
+    expect(p.score).toBe('1 – 3');
+    expect([p.mine, p.opp]).toEqual(['MTL', 'BOS']);
     expect(p.cheer).toBe(false);
   });
   it('« Go HABS Go! » à égalité, pas quand le Canadien tire de l\'arrière', () => {
     expect(bugPayload(game({ home: { abbrev: 'MTL', name: 'C', score: 0, sog: 0 }, away: { abbrev: 'BOS', name: 'B', score: 0, sog: 0 } })).cheer).toBe(true);
     expect(bugPayload(game({ home: { abbrev: 'MTL', name: 'C', score: 1, sog: 0 }, away: { abbrev: 'BOS', name: 'B', score: 2, sog: 0 } })).cheer).toBe(false);
   });
-  it('sans match en cours (à venir, terminé, aucun) : rien à afficher', () => {
+  it('avant le match : les logos et « avant-match », sans pointage ni chrono', () => {
+    const p = bugPayload(game({ state: 'FUT', period: null, clock: null, home: { abbrev: 'MTL', name: 'C', score: null, sog: null }, away: { abbrev: 'BOS', name: 'B', score: null, sog: null } }));
+    expect(p).toMatchObject({ state: 'pre', score: '', mine: 'MTL', opp: 'BOS', remaining: null, cheer: false });
+  });
+  it('match terminé : pointage final et issue, pas de « Go HABS Go! »', () => {
+    expect(bugPayload(game({ state: 'FINAL', outcome: 'Final (prolongation)', clock: null }))).toMatchObject({ state: 'final', score: '2 – 1', outcome: 'Final (prolongation)', cheer: false, running: false });
+  });
+  it('aucun match, ou match reporté : rien à afficher', () => {
     expect(bugPayload(null)).toEqual(NO_GAME);
-    expect(bugPayload(game({ state: 'FINAL' }))).toEqual(NO_GAME);
-    expect(bugPayload(game({ state: 'FUT' }))).toEqual(NO_GAME);
+    expect(bugPayload(game({ state: 'PPD' }))).toEqual(NO_GAME);
   });
   it('temps restant illisible : null ; entracte signalé', () => {
     const p = bugPayload(game({ clock: { remaining: '', running: false, intermission: true } }));
