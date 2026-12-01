@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { attachLive, watchLatency } from '../lib/livePlayback';
+import { setSyncOffset } from '../lib/liveSync';
 import { useMiniLive } from '../store/miniLive';
 
 export const KEEP_WATCHING = 'Voulez-vous continuer à visionner le match durant la navigation sur Seeduction?';
@@ -105,7 +106,7 @@ function Mini({ url, title, onClose }: { url: string; title: string; onClose: ()
 
   // Fin de la diffusion : le mini-lecteur se ferme tout seul.
   useEffect(() => {
-    const check = () => { api.get('/live').then((r) => { if (!r.data?.live) onClose(); }).catch(() => undefined); };
+    const check = () => { api.get('/live').then((r) => { setSyncOffset(r.data?.syncOffset); if (!r.data?.live) onClose(); }).catch(() => undefined); };
     const t = window.setInterval(check, 60_000);
     return () => window.clearInterval(t);
   }, [onClose]);

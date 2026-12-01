@@ -270,6 +270,8 @@ export class LiveService {
       playbackUrl: live ? cfg.playbackUrl : null,
       // Mode « tout convertir » : le relais écrit déjà le logo dans l'image, le lecteur du site n'en ajoute pas un second.
       logoInVideo: cfg.transcode === 'full' && this.logoActive,
+      // Calage du chrono, du score et de la sirène du site sur l'image (réglé dans Admin > Canadiens en direct).
+      syncOffset: cfg.syncOffset,
       ended,
       next,
       events,

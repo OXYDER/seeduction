@@ -5,7 +5,6 @@ import { api } from '../api/client';
 import { getLiveDelay, useLiveDelay } from '../lib/liveSync';
 import { useEventTheme } from '../store/eventTheme';
 import HeaderPopover from './HeaderPopover';
-import SyncOffset from './SyncOffset';
 import TeamLogo from './TeamLogo';
 
 export interface Side { abbrev: string; name: string; score: number | null; sog: number | null }
@@ -212,12 +211,6 @@ export default function CanadiensPill() {
             <input type="checkbox" checked={sound} onChange={(e) => { setSound(e.target.checked); if (e.target.checked) { primeGoalHorn(); playGoalHorn(); } }} />
             🚨 Sirène quand le Canadien marque
           </label>
-          {delay > 0 && (
-            <div className="mtl-sync" style={{ margin: '0 0 10px', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', display: 'grid', gap: 4 }}>
-              <span style={{ fontSize: 12.5 }}>⏱️ Chrono et score calés sur la vidéo. Pas synchro ? Ajuste :</span>
-              <SyncOffset />
-            </div>
-          )}
           {(data.last?.length ?? 0) > 0 && <><div className="mtl-sub">Derniers résultats</div>{data.last.map((x) => <GameRow key={x.id} g={x} />)}</>}
           {(data.next?.length ?? 0) > 0 && <><div className="mtl-sub">Prochains matchs</div>{data.next.filter((x) => x.id !== g?.id || g?.state === 'FINAL').map((x) => <GameRow key={x.id} g={x} />)}</>}
           <Link to="/canadiens-en-direct" className={`mtl-play mtl-live${live?.live ? ' on' : ''}`} onClick={close}>{live?.live ? <>🔴 En direct : {live.title} </> : <>📺 Canadiens en direct : la programmation </>}<span aria-hidden="true">→</span></Link>

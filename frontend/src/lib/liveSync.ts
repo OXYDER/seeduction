@@ -8,19 +8,11 @@ import { useSyncExternalStore } from 'react';
  * cloche) retarde alors ses annonces d'autant. Hors de cette page (ou si l'image ne joue pas), le retard est nul : rien n'est retardé.
  */
 
-const KEY = 'seeduction:live-sync-offset';
 const MIN_OFFSET = -30;
 const MAX_OFFSET = 60;
 
-function readOffset(): number {
-  try {
-    const n = Number(localStorage.getItem(KEY));
-    return Number.isFinite(n) ? Math.max(MIN_OFFSET, Math.min(MAX_OFFSET, Math.round(n))) : 0;
-  } catch { return 0; }
-}
-
 let videoSeconds = 0; // retard mesuré de l'image (0 : l'image ne joue pas ici)
-let offsetSeconds = readOffset(); // réglage du membre (le score de la LNH et la télé n'ont pas exactement le même retard)
+let offsetSeconds = 0; // réglage du staff (Admin > Canadiens en direct) : le score de la LNH et la télé n'ont pas exactement le même retard
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
@@ -49,15 +41,14 @@ export function setVideoDelay(seconds: number) {
   emit();
 }
 
-export function getSyncOffset(): number { return offsetSeconds; }
-export function setSyncOffset(seconds: number) {
-  const v = Math.max(MIN_OFFSET, Math.min(MAX_OFFSET, Math.round(seconds)));
+/** Décalage réglé par le staff, reçu avec l'état du direct (/live). */
+export function setSyncOffset(seconds: unknown) {
+  const n = Number(seconds);
+  const v = Number.isFinite(n) ? Math.max(MIN_OFFSET, Math.min(MAX_OFFSET, Math.round(n))) : 0;
   if (v === offsetSeconds) return;
   offsetSeconds = v;
-  try { localStorage.setItem(KEY, String(v)); } catch { /* réglage gardé pour cette visite seulement */ }
   emit();
 }
 
 /** Retard total (ms) de l'image regardée sur cette page ; 0 ailleurs. */
 export function useLiveDelay(): number { return useSyncExternalStore(subscribe, getLiveDelay, () => 0); }
-export function useSyncOffset(): number { return useSyncExternalStore(subscribe, getSyncOffset, () => 0); }

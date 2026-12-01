@@ -7,8 +7,7 @@ import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalenda
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
 import LiveBug from '../components/LiveBug';
-import { useLiveDelay } from '../lib/liveSync';
-import SyncOffset from '../components/SyncOffset';
+import { setSyncOffset, useLiveDelay } from '../lib/liveSync';
 import { attachLive, watchLatency } from '../lib/livePlayback';
 import { useMiniLive } from '../store/miniLive';
 import { KEEP_WATCHING } from '../components/MiniLivePlayer';
@@ -22,7 +21,7 @@ interface PageCfg {
   todayColor: string; eventColor: string; liveColor: string; banner: string;
 }
 interface LiveState {
-  live: boolean; title: string | null; description: string | null; startedAt: string | null; endsAt: string | null; playbackUrl: string | null; logoInVideo?: boolean;
+  live: boolean; title: string | null; description: string | null; startedAt: string | null; endsAt: string | null; playbackUrl: string | null; logoInVideo?: boolean; syncOffset?: number;
   ended: { title: string; end: string } | null; next: Upcoming[]; events: LiveEvent[]; timezone: string; serverTime: string; page: PageCfg;
 }
 
@@ -40,6 +39,18 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
   const [connecting, setConnecting] = useState(false);
   const [attempt, setAttempt] = useState(0); // « Réessayer » : relance la connexion sans recharger la page
   const hlsRef = useRef<Hls | null>(null);
+  // Un seul plein écran : celui de la scène (lecteur + chat + réactions), bouton du coin haut droit. Si le navigateur met la vidéo seule en plein écran (double-clic, bouton natif
+  // qu'il ne sait pas masquer), on la remet dans la scène.
+  useEffect(() => {
+    const onFs = () => {
+      const v = ref.current;
+      if (!v || document.fullscreenElement !== v) return;
+      const stage = v.closest('.live-stage') as HTMLElement | null;
+      void document.exitFullscreen().then(() => stage?.requestFullscreen?.()).catch(() => undefined);
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
   // Retard réel de l'image par rapport au direct : le score, la sirène et les notifications de but du site s'y calent (voir lib/liveSync), et la marge d'avance est reconstituée.
   useEffect(() => {
     const v = ref.current;
@@ -70,16 +81,6 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
       <p className="muted live-hint" style={{ margin: 0, fontSize: 12.5 }}>
         {muted ? 'La lecture démarre sans le son : clique sur le haut-parleur de la vidéo pour l\'activer. ' : ''}Au tout début, la connexion au direct peut prendre quelques secondes.
       </p>
-    </div>
-  );
-}
-
-/** Réglage fin de la synchronisation : le score de la LNH et l'image de la télé n'ont pas exactement le même retard, chacun peut caler le chrono et le score sur ce qu'il voit. */
-function SyncTuner() {
-  return (
-    <div className="muted" style={{ display: 'grid', gap: 4 }}>
-      <span style={{ fontSize: 12.5 }}>⏱️ Chrono, score, sirène et notifications de but sont calés sur l'image. S'ils arrivent avant (ou après) ce que tu vois, ajuste ici (aussi dans la pastille 🏒 du haut de page) :</span>
-      <SyncOffset />
     </div>
   );
 }
@@ -190,6 +191,7 @@ export default function Live() {
   const [skew, setSkew] = useState(0);
   const load = useCallback(() => api.get('/live').then((r) => {
     setS(r.data);
+    setSyncOffset(r.data.syncOffset); // calage du chrono et du score réglé par le staff
     setErr(false);
     if (r.data.serverTime) setSkew(new Date(r.data.serverTime).getTime() - Date.now());
   }).catch(() => setErr(true)), []);
@@ -268,7 +270,6 @@ export default function Live() {
           </div>
           {page.showDescription && s.description && <div className="muted" style={{ whiteSpace: 'pre-line' }}>{s.description}</div>}
           <LiveStage>{(overlay) => <Player url={s.playbackUrl!} muted={page.startMuted} overlay={overlay} logo={!s.logoInVideo} />}</LiveStage>
-          <SyncTuner />
           {page.showPlayerButton && <OpenInPlayer />}
         </div>
       ) : page.showPlayerWhenOff ? (

@@ -131,6 +131,8 @@ export interface LiveConfig {
   transcode: Transcode;
   /** Mode « tout convertir » : retard (secondes) du pointage écrit dans la vidéo, car le score de la LNH et l'image de la télé n'ont pas le même retard. */
   bugDelay: number;
+  /** Décalage (secondes, négatif possible) ajouté au retard mesuré du lecteur pour caler le chrono, le score et la sirène du site sur l'image : réglé par le staff, pour tous les membres. */
+  syncOffset: number;
   /** Prévenir tous les membres N minutes avant le début d'une diffusion du calendrier (0 = ne pas prévenir). */
   notifyMinutes: number;
   /** Affichage de la page Direct des membres. */
@@ -237,7 +239,7 @@ export function slotImage(v: unknown): string | null | undefined {
 export type Transcode = 'copy' | 'audio' | 'full';
 export const TRANSCODES: Transcode[] = ['copy', 'audio', 'full'];
 
-export const DEFAULT_LIVE_CONFIG: LiveConfig = { enabled: false, controlUrl: '', secret: '', playbackUrl: '', onDemand: true, timezone: DEFAULT_TIMEZONE, transcode: 'audio', bugDelay: 0, notifyMinutes: 10, page: DEFAULT_LIVE_PAGE };
+export const DEFAULT_LIVE_CONFIG: LiveConfig = { enabled: false, controlUrl: '', secret: '', playbackUrl: '', onDemand: true, timezone: DEFAULT_TIMEZONE, transcode: 'audio', bugDelay: 0, syncOffset: 0, notifyMinutes: 10, page: DEFAULT_LIVE_PAGE };
 
 const cleanUrl = (v: unknown, previous: string): string => {
   if (typeof v !== 'string') return previous;
@@ -259,6 +261,7 @@ export function normalizeLiveConfig(raw: any, previous: LiveConfig = DEFAULT_LIV
     timezone: isValidTimezone(r.timezone) ? r.timezone : previous.timezone,
     transcode: TRANSCODES.includes(r.transcode) ? r.transcode : previous.transcode ?? 'audio',
     bugDelay: r.bugDelay === undefined || r.bugDelay === null || r.bugDelay === '' ? previous.bugDelay ?? 0 : Math.min(120, Math.max(0, Math.round(Number(r.bugDelay)) || 0)),
+    syncOffset: r.syncOffset === undefined || r.syncOffset === null || r.syncOffset === '' ? previous.syncOffset ?? 0 : Math.min(60, Math.max(-30, Math.round(Number(r.syncOffset)) || 0)),
     notifyMinutes: r.notifyMinutes === undefined || r.notifyMinutes === null || r.notifyMinutes === '' ? previous.notifyMinutes ?? 10 : Math.min(120, Math.max(0, Math.round(Number(r.notifyMinutes)) || 0)),
     page: normalizeLivePage(r.page, previous.page ?? DEFAULT_LIVE_PAGE),
   };

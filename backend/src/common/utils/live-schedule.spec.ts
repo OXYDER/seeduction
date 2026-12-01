@@ -107,6 +107,16 @@ describe('compatibilité navigateur', () => {
     expect(normalizeLiveConfig({ transcode: 'rm -rf' }, normalizeLiveConfig({ transcode: 'full' })).transcode).toBe('full');
   });
 
+  it('décalage du chrono et du score : -30 à +60 s, inchangé si absent', () => {
+    expect(normalizeLiveConfig({}).syncOffset).toBe(0);
+    expect(normalizeLiveConfig({ syncOffset: -8 }).syncOffset).toBe(-8);
+    expect(normalizeLiveConfig({ syncOffset: 12.6 }).syncOffset).toBe(13);
+    expect(normalizeLiveConfig({ syncOffset: 999 }).syncOffset).toBe(60);
+    expect(normalizeLiveConfig({ syncOffset: -999 }).syncOffset).toBe(-30);
+    expect(normalizeLiveConfig({ syncOffset: 'abc' }).syncOffset).toBe(0);
+    expect(normalizeLiveConfig({}, normalizeLiveConfig({ syncOffset: 7 })).syncOffset).toBe(7);
+  });
+
   it('retard du pointage dans la vidéo : 0 à 120 s, inchangé si absent', () => {
     expect(normalizeLiveConfig({}).bugDelay).toBe(0);
     expect(normalizeLiveConfig({ bugDelay: 15 }).bugDelay).toBe(15);
