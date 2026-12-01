@@ -30,9 +30,20 @@ export function getLiveDelay(): number {
   return videoSeconds > 0 ? Math.max(0, videoSeconds + offsetSeconds) * 1000 : 0;
 }
 
-/** Appelé par le lecteur : retard mesuré de l'image en secondes ; 0 quand le lecteur s'arrête ou quitte la page. Arrondi à la seconde pour ne pas agiter l'affichage. */
+let zeroTimer: number | undefined;
+
+/**
+ * Appelé par le lecteur : retard mesuré de l'image en secondes ; 0 quand le lecteur s'arrête ou quitte la page. Arrondi à la seconde pour ne pas agiter l'affichage.
+ * Un retour à 0 n'est pris en compte qu'après 8 s sans nouvelle mesure : quand le direct passe de la page au mini-lecteur (ou se recharge un instant), le pointage ne saute pas
+ * à l'état le plus récent, ce qui annoncerait un but avant l'image.
+ */
 export function setVideoDelay(seconds: number) {
   const v = Number.isFinite(seconds) && seconds > 0 ? Math.min(180, Math.round(seconds)) : 0;
+  if (v > 0 && zeroTimer !== undefined) { window.clearTimeout(zeroTimer); zeroTimer = undefined; }
+  if (v === 0 && videoSeconds > 0) {
+    if (zeroTimer === undefined) zeroTimer = window.setTimeout(() => { zeroTimer = undefined; videoSeconds = 0; emit(); }, 8_000);
+    return;
+  }
   if (v === videoSeconds) return;
   videoSeconds = v;
   emit();

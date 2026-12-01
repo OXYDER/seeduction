@@ -23,6 +23,7 @@ import { addSearch } from '../lib/searchHistory';
 import Avatar from './Avatar';
 import QuickSearch from './QuickSearch';
 import ChatDock from './ChatDock';
+import MiniLivePlayer from './MiniLivePlayer';
 import BrowserNotifications from './BrowserNotifications';
 import IdleWatcher from './IdleWatcher';
 import NotificationAutoRead from './NotificationAutoRead';
@@ -893,6 +894,7 @@ function LayoutInner() {
         <InstallPrompt />
         <ChatRail />
         <ChatDock />
+        <MiniLivePlayer />
         <MessageRequestDialog />
         <BrowserNotifications />
         <IdleWatcher />
@@ -1012,6 +1014,7 @@ function LayoutInner() {
       <InstallPrompt />
       <ChatRail />
       <ChatDock />
+        <MiniLivePlayer />
       <BrowserNotifications />
       <IdleWatcher />
       <NotificationAutoRead />

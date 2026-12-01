@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Hls from 'hls.js';
-import { Link } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalendar';
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
 import LiveBug from '../components/LiveBug';
-import { setSyncOffset, setVideoDelay, useLiveDelay, useSyncOffset } from '../lib/liveSync';
+import { setSyncOffset, useLiveDelay, useSyncOffset } from '../lib/liveSync';
+import { attachLive, watchLatency } from '../lib/livePlayback';
+import { useMiniLive } from '../store/miniLive';
+import { KEEP_WATCHING } from '../components/MiniLivePlayer';
 
 interface Upcoming { title: string; description: string | null; posterUrl: string | null; color: string | null; start: string; end: string }
 interface PageCfg {
@@ -35,79 +39,18 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
   const [connecting, setConnecting] = useState(false);
   const [attempt, setAttempt] = useState(0); // « Réessayer » : relance la connexion sans recharger la page
   const hlsRef = useRef<Hls | null>(null);
-  // Retard réel de l'image par rapport au direct : le score, la sirène et les notifications de but du site s'y calent (voir lib/liveSync).
+  // Retard réel de l'image par rapport au direct : le score, la sirène et les notifications de but du site s'y calent (voir lib/liveSync), et la marge d'avance est reconstituée.
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    // Quand la source du relais se fige quelques secondes, l'image qui joue « mange » sa marge d'avance, et rien ne la reconstitue (la source repart à vitesse normale) :
-    // après une dizaine de minutes il ne reste plus rien et ça charge. On reconstitue donc la marge en ralentissant très légèrement la lecture (5 %, sans changer la voix)
-    // dès qu'elle descend sous 12 s, jusqu'à 20 s.
-    let slow = false;
-    const measure = () => {
-      if (v.readyState < 2 || v.currentTime <= 0) { setVideoDelay(0); return; }
-      let lat = hlsRef.current?.latency ?? 0;
-      if (!Number.isFinite(lat) || lat <= 0) { const sk = v.seekable; lat = sk.length ? sk.end(sk.length - 1) - v.currentTime : 0; }
-      setVideoDelay(lat);
-      if (!v.paused && lat > 0) {
-        if (!slow && lat < 12) slow = true;
-        else if (slow && lat >= 20) slow = false;
-        const want = slow ? 0.95 : 1;
-        if (v.playbackRate !== want) v.playbackRate = want;
-      }
-    };
-    const t = window.setInterval(measure, 1000);
-    return () => { window.clearInterval(t); setVideoDelay(0); v.playbackRate = 1; };
+    return watchLatency(v, () => hlsRef.current);
   }, []);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    setProblem('');
-    setConnecting(false);
-    // Les navigateurs bloquent la lecture automatique avec le son : si « démarrer sans le son » est désactivé et que le navigateur refuse,
-    // on se rabat sur une lecture muette plutôt que de laisser l'image figée.
-    v.muted = muted;
-    const tryPlay = () => { v.play().catch(() => { v.muted = true; void v.play().catch(() => undefined); }); };
-    v.addEventListener('loadedmetadata', tryPlay, { once: true });
-    // Le relais met quelques secondes à se connecter au premier spectateur : tant que l'image n'est pas prête, la liste de lecture n'existe pas encore
-    // (erreur 404 ou délai dépassé). On réessaie donc nous-mêmes toutes les 1 à 5 s, une minute au plus, au lieu d'abandonner (il fallait recharger la page).
-    let tries = 0;
-    let timer: number | undefined;
-    const GIVE_UP = 30;
-    const giveUp = () => { setConnecting(false); setProblem("Le direct ne répond pas pour l'instant. Clique sur « Réessayer » ou recharge la page."); };
-    if (v.canPlayType('application/vnd.apple.mpegurl')) {
-      const start = () => { v.src = url; v.load(); };
-      const onError = () => {
-        if (++tries > GIVE_UP) { giveUp(); return; }
-        setConnecting(true);
-        timer = window.setTimeout(start, Math.min(1000 * tries, 5000));
-      };
-      const ready = () => { tries = 0; setConnecting(false); };
-      v.addEventListener('error', onError);
-      v.addEventListener('playing', ready);
-      start();
-      return () => { window.clearTimeout(timer); v.removeEventListener('error', onError); v.removeEventListener('playing', ready); v.removeAttribute('src'); v.load(); };
-    }
-    if (!Hls.isSupported()) { setProblem('Ton navigateur ne peut pas lire ce direct.'); return; }
-    const hls = new Hls({ liveSyncDuration: 24, liveMaxLatencyDuration: 60, manifestLoadingTimeOut: 30_000, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2_000 });
-    const ready = () => { tries = 0; setConnecting(false); setProblem(''); };
-    hls.on(Hls.Events.MANIFEST_PARSED, ready);
-    hls.on(Hls.Events.FRAG_LOADED, ready);
-    hls.on(Hls.Events.ERROR, (_e, d) => {
-      if (!d.fatal) return;
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        if (++tries > GIVE_UP) { giveUp(); return; }
-        setConnecting(true);
-        const manifest = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT || d.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR;
-        window.clearTimeout(timer);
-        // Une liste de lecture qui a échoué ne se recharge pas avec startLoad() : il faut la redemander.
-        timer = window.setTimeout(() => { if (manifest) hls.loadSource(url); else hls.startLoad(); }, Math.min(1000 * tries, 5000));
-      } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else setProblem('La lecture a été interrompue. Clique sur « Réessayer » ou recharge la page.');
-    });
-    hls.loadSource(url);
-    hls.attachMedia(v);
-    hlsRef.current = hls;
-    return () => { window.clearTimeout(timer); hlsRef.current = null; hls.destroy(); };
+    const h = attachLive(v, url, { muted, onConnecting: setConnecting, onProblem: setProblem });
+    hlsRef.current = h.hls();
+    return () => { hlsRef.current = null; h.stop(); };
   }, [url, muted, attempt]);
   return (
     <div style={{ display: 'grid', gap: 8 }}>
@@ -141,6 +84,29 @@ function SyncTuner() {
       <button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(offset + 1)} title="Le score arrive avant le but à l'écran : l'afficher plus tard">+1 s</button>
       {offset !== 0 && <><span>ajustement {offset > 0 ? '+' : ''}{offset} s</span><button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(0)}>remettre</button></>}
     </div>
+  );
+}
+
+/** Question posée avant de quitter la page pendant que l'image joue : continuer à regarder en petit, en bas à droite, pendant la navigation ? */
+function LeaveQuestion({ onYes, onNo, onStay }: { onYes: () => void; onNo: () => void; onStay: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onStay(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onStay]);
+  return createPortal(
+    <div className="msgr-modal-backdrop" onClick={onStay}>
+      <div className="msgr-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Continuer à regarder le match">
+        <strong>📺 {KEEP_WATCHING}</strong>
+        <span className="muted" style={{ fontSize: 13 }}>Le match reste en petit dans le coin bas droit de l'écran, avec le son, pendant que tu parcours le site.</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" onClick={onYes} autoFocus>Oui, continuer en petit</button>
+          <button type="button" className="secondary" onClick={onNo}>Non, arrêter la vidéo</button>
+          <button type="button" className="secondary" onClick={onStay}>Rester sur la page</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -239,6 +205,43 @@ export default function Live() {
 
   const now = useNow(skew);
 
+  // Quitter la page pendant que l'image joue : on propose de continuer à regarder en petit (mini-lecteur du bas de page, voir MiniLivePlayer).
+  const navigate = useNavigate();
+  const playing = useLiveDelay() > 0;
+  const info = useRef({ playing: false, url: '', title: '' });
+  info.current = { playing, url: s?.live && s.playbackUrl ? s.playbackUrl : '', title: s?.title ?? '' };
+  const decided = useRef(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  useEffect(() => {
+    if (!playing) return;
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      let u: URL;
+      try { u = new URL(a.href, window.location.href); } catch { return; }
+      if (u.origin !== window.location.origin || u.pathname === window.location.pathname) return; // lien extérieur, ou ancre de cette page
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaving(u.pathname + u.search + u.hash);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [playing]);
+  // On a quitté la page autrement qu'en cliquant un lien (bouton Précédent, par exemple) pendant que l'image jouait : le coin du site propose de continuer.
+  useEffect(() => () => {
+    const i = info.current;
+    if (!decided.current && i.playing && i.url) useMiniLive.getState().offer(i.url, i.title);
+  }, []);
+  const leave = (keep: boolean) => {
+    const href = leaving;
+    if (!href) return;
+    decided.current = true;
+    setLeaving(null);
+    if (keep) useMiniLive.getState().play(info.current.url, info.current.title);
+    navigate(href);
+  };
+
   // Aux moments charnières (début de la prochaine diffusion, fin de celle en cours, fin de l'écran « terminée »), on recharge tout de suite
   // plutôt que d'attendre le prochain rafraîchissement de 30 secondes.
   const boundary = s
@@ -256,6 +259,7 @@ export default function Live() {
 
   return (
     <div className="grid" style={{ gap: 16 }}>
+      {leaving && <LeaveQuestion onYes={() => leave(true)} onNo={() => leave(false)} onStay={() => setLeaving(null)} />}
       <h1>📺 Canadiens en direct</h1>
       {page.banner && <div className="panel" style={{ whiteSpace: 'pre-line' }}>{page.banner}</div>}
 

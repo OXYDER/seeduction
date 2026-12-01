@@ -4915,3 +4915,17 @@ button.stat-chip.on { background: #5b3bd6 !important; border-color: #8b5cf6 !imp
 @keyframes lbug-cheer { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; opacity: 1; } }
 @media (max-width: 640px) { .lbug { right: 8px; bottom: 50px; } .lbug-logo { width: 34px; height: 34px; } .lbug-text strong { font-size: 13px; } .lbug-text span { font-size: 11px; } .lbug-text em { font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .lbug, .lbug.on { transform: none; transition: opacity 0.2s ease, visibility 0s linear 0.2s; } .lbug.on .lbug-logo, .lbug.on .lbug-text strong, .lbug.on .lbug-text span, .lbug.on .lbug-text em { animation: none; } }
+
+/* Mini-lecteur du direct (MiniLivePlayer) : le match en petit, en bas à droite, pendant la navigation. */
+.mini-live { position: fixed; right: 16px; bottom: 16px; z-index: 125; width: 320px; max-width: calc(100vw - 32px); overflow: hidden; border-radius: 12px; background: #0b0f1f; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55); color: #fff; }
+.mini-live-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; font-size: 12px; background: rgba(175, 30, 45, 0.4); }
+.mini-live-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mini-live-bar button { padding: 2px 7px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 13px; line-height: 1.4; box-shadow: none; cursor: pointer; }
+.mini-live-bar button:hover { background: rgba(255, 255, 255, 0.28); }
+.mini-live-note { padding: 6px 10px; font-size: 12px; }
+.mini-live-note button { margin-left: 6px; padding: 1px 8px; font-size: 12px; }
+.mini-live.ask { display: grid; gap: 10px; width: min(340px, calc(100vw - 32px)); padding: 12px 14px; background: #11172e; }
+.mini-live.ask p { margin: 0; font-size: 13.5px; line-height: 1.35; }
+.mini-live-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 981px) { body.has-mini-live .dm-dock { right: 352px; } }
+@media (max-width: 980px) { .mini-live { bottom: calc(76px + env(safe-area-inset-bottom)); width: min(240px, 62vw); } .mini-live.ask { bottom: calc(76px + env(safe-area-inset-bottom)); } }
