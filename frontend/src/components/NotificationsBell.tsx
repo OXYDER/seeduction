@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Ic from './Ic';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
+import { useLiveDelay } from '../lib/liveSync';
 import { api } from '../api/client';
 import { timeAgo } from '../lib/time';
 import { CATEGORY_ICON, notifyChanged, onNotificationsChanged } from '../lib/notifications';
@@ -31,22 +32,26 @@ export default function NotificationsBell() {
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  // Sur la page « Canadiens en direct », la notification de but attend que l'image rattrape le but (retard mesuré par le lecteur, 0 ailleurs).
+  const liveDelay = useLiveDelay();
+  const holdRef = useRef(0);
+  holdRef.current = Math.round(liveDelay / 1000);
 
   function refreshCount() {
-    api.get('/notifications/unread-count').then((r) => setUnread(r.data)).catch(() => {});
+    api.get('/notifications/unread-count', { params: holdRef.current > 0 ? { hold: holdRef.current } : undefined }).then((r) => setUnread(r.data)).catch(() => {});
   }
 
   useEffect(() => {
     refreshCount();
     // onglet caché : pas de requête (les notifications du navigateur ont leur propre sondage) ; au retour sur l'onglet, la pastille se remet à jour
-    const interval = setInterval(() => { if (!document.hidden) refreshCount(); }, 30_000);
+    const interval = setInterval(() => { if (!document.hidden) refreshCount(); }, holdRef.current > 0 ? 5_000 : 30_000);
     const onVisible = () => { if (!document.hidden) refreshCount(); };
     document.addEventListener('visibilitychange', onVisible);
     // Une notification lue / supprimée ailleurs (page Notifications, ouverture de la page concernée) met la pastille à jour tout de suite.
     const off = onNotificationsChanged(() => { refreshCount(); if (openRef.current) loadItems(); });
     return () => { clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [liveDelay > 0]); // pendant le direct, on interroge toutes les 5 s pour que la notification de but sorte au bon moment
 
   /** Place le cadre sous la cloche, sans jamais dépasser de l'écran. */
   const place = useCallback(() => {
@@ -83,7 +88,7 @@ export default function NotificationsBell() {
 
   const openRef = useRef(false);
   openRef.current = open;
-  function loadItems() { api.get('/notifications', { params: { limit: 40 } }).then((r) => setItems(r.data)).catch(() => {}); }
+  function loadItems() { api.get('/notifications', { params: { limit: 40, ...(holdRef.current > 0 ? { hold: holdRef.current } : {}) } }).then((r) => setItems(r.data)).catch(() => {}); }
 
   function toggle() {
     if (!open) loadItems();

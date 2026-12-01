@@ -14,14 +14,14 @@ export class NotificationsController {
   @Get()
   async list(@Request() req: any, @Query() q: Record<string, string>) {
     const res = await this.notificationsService.list(req.user.userId, {
-      limit: q.limit ? parseInt(q.limit, 10) : 30, category: q.category, unread: q.unread === '1', sort: q.sort, offset: q.offset ? parseInt(q.offset, 10) : 0,
+      limit: q.limit ? parseInt(q.limit, 10) : 30, category: q.category, unread: q.unread === '1', sort: q.sort, offset: q.offset ? parseInt(q.offset, 10) : 0, hold: q.hold ? Number(q.hold) : 0,
     });
     return q.page === '1' ? res : res.items;
   }
 
   @Get('unread-count')
-  unreadCount(@Request() req: any) {
-    return this.notificationsService.unreadCount(req.user.userId);
+  unreadCount(@Request() req: any, @Query('hold') hold?: string) {
+    return this.notificationsService.unreadCount(req.user.userId, hold ? Number(hold) : 0);
   }
 
   /** Onglets : catégories, avec leurs non lues et leur total. */

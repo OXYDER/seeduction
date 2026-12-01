@@ -178,9 +178,19 @@ export class NotificationsService implements OnModuleInit {
   // ------------------------------------------------------------------ lecture
 
   /** Liste filtrable : onglet (catégorie), non lues seulement, tri, pagination par décalage (« Voir plus »). */
-  async list(userId: string, opts: { limit?: number; category?: string; unread?: boolean; sort?: string; offset?: number } = {}) {
+  /**
+   * Retarde l'affichage des notifications de but : quelqu'un qui regarde le direct voit l'image avec un délai (sa page « Canadiens en direct » le mesure) ; on cache donc
+   * pendant ce délai (en secondes, 180 au plus) les notifications de but, pour qu'elles n'annoncent pas le but avant l'image.
+   */
+  private holdGoals(seconds?: number): Prisma.NotificationWhereInput[] {
+    const s = Math.max(0, Math.min(180, Math.floor(Number(seconds) || 0)));
+    if (!s) return [];
+    return [{ OR: [{ createdAt: { lte: new Date(Date.now() - s * 1000) } }, { groupKey: null }, { NOT: { groupKey: { startsWith: 'goal-' } } }] }];
+  }
+
+  async list(userId: string, opts: { limit?: number; category?: string; unread?: boolean; sort?: string; offset?: number; hold?: number } = {}) {
     const take = Math.max(1, Math.min(100, opts.limit ?? 30));
-    const where: Prisma.NotificationWhereInput = { userId };
+    const where: Prisma.NotificationWhereInput = { userId, AND: this.holdGoals(opts.hold) };
     if (opts.category && KEYS.has(opts.category)) where.category = opts.category;
     if (opts.unread) where.read = false;
     const sort = opts.sort === 'oldest' ? 'oldest' : opts.sort === 'unread' ? 'unread' : 'recent';
@@ -191,8 +201,8 @@ export class NotificationsService implements OnModuleInit {
     return { items: rows.slice(0, take), next: rows.length > take ? skip + take : null };
   }
 
-  unreadCount(userId: string) {
-    return this.prisma.notification.count({ where: { userId, read: false } });
+  unreadCount(userId: string, hold?: number) {
+    return this.prisma.notification.count({ where: { userId, read: false, AND: this.holdGoals(hold) } });
   }
 
   /** Non lues et totales par catégorie (pastilles des onglets). */

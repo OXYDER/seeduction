@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { playGoalHorn, primeGoalHorn, setGoalSoundUrl } from '../lib/goalHorn';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { getLiveDelay, useLiveDelay } from '../lib/liveSync';
 import { useEventTheme } from '../store/eventTheme';
 import HeaderPopover from './HeaderPopover';
 import TeamLogo from './TeamLogo';
@@ -71,6 +72,10 @@ export default function CanadiensPill() {
   const soundRef = useRef(sound);
   soundRef.current = sound;
   const [data, setData] = useState<Data | null>(null);
+  // Sur la page « Canadiens en direct », l'image a du retard : on garde les lectures de la LNH et on montre celle d'il y a autant de secondes (score, but, sirène, chrono).
+  const delay = useLiveDelay();
+  const queue = useRef<{ at: number; d: Data }[]>([]);
+  const shownRef = useRef<{ at: number; d: Data } | null>(null);
   const [open, setOpen] = useState(false);
   const [goal, setGoal] = useState(false);
   const [receivedAt, setReceivedAt] = useState(0);
@@ -87,13 +92,39 @@ export default function CanadiensPill() {
   const btn = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
 
+  /**
+   * Montre la lecture de la LNH qui correspond à ce que l'image affiche : la plus récente d'avant « maintenant moins le retard » (la plus récente tout court sans retard).
+   * Le but, la sirène et le « BUT ! » partent à ce moment-là, donc en même temps que le but à l'écran. `silent` : on rattrape l'état sans sirène (on quitte la page du direct).
+   */
+  const showDue = useCallback((silent: boolean) => {
+    const q = queue.current;
+    if (q.length === 0) return;
+    const target = Date.now() - getLiveDelay();
+    let idx = -1;
+    for (let i = 0; i < q.length; i++) if (q[i].at <= target) idx = i;
+    if (idx < 0) { if (!shownRef.current) idx = 0; else return; } // rien d'assez ancien : on attend que l'image rattrape la lecture
+    const item = q[idx];
+    q.splice(0, idx); // on garde la lecture montrée comme point de départ et les suivantes
+    if (shownRef.current === item) return;
+    const first = !shownRef.current;
+    shownRef.current = item;
+    setData(item.d);
+    setReceivedAt(item.at);
+    const g = item.d.live;
+    if (g) {
+      const score = mine(g).score ?? 0;
+      if (!silent && !first && prev.current && prev.current.id === g.id && score > prev.current.score) { setGoal(true); if (soundRef.current && Date.now() - prev.current.at < 60_000) playGoalHorn(); /* pas de sirène pour un but marqué pendant que l'onglet dormait */ window.setTimeout(() => setGoal(false), 9000); }
+      prev.current = { id: g.id, score, at: Date.now() };
+    } else prev.current = null;
+  }, []);
+
   /** Interroge le serveur ; renvoie dans combien de temps recommencer (20 s pendant un match ou juste avant, sinon 5 min). */
   const load = useCallback(async (): Promise<number> => {
     try {
       const d = (await api.get('/sports/canadiens')).data as Data;
-      setData(d);
       setGoalSoundUrl(d.goalSound ?? null); // vrai son de but choisi par l'administration, s'il y en a un
-      setReceivedAt(Date.now());
+      queue.current.push({ at: Date.now(), d });
+      showDue(false);
       // La LNH indique « arrêté » pendant les entractes et parfois en retard : si le chrono a baissé entre deux lectures, c'est qu'il tourne.
       const c = d.live?.clock;
       const t = c && /^(\d+):(\d{2})$/.exec(c.remaining);
@@ -103,16 +134,17 @@ export default function CanadiensPill() {
         else if (p.at !== d.clockAt) setInferred(secs < p.secs ? true : secs === p.secs && !c.running && !c.intermission ? false : inferredRef.current);
         if (!p || p.at !== d.clockAt) sample.current = { key, secs, at: d.clockAt };
       } else { sample.current = null; setInferred(false); }
-      const g = d.live;
-      if (g) {
-        const score = mine(g).score ?? 0;
-        if (prev.current && prev.current.id === g.id && score > prev.current.score) { setGoal(true); if (soundRef.current && Date.now() - prev.current.at < 60_000) playGoalHorn(); /* pas de sirène pour un but marqué pendant que l'onglet dormait */ window.setTimeout(() => setGoal(false), 9000); }
-        prev.current = { id: g.id, score, at: Date.now() };
-      } else prev.current = null;
       const f = d.featured;
       return f && (f.state === 'LIVE' || (f.state !== 'FINAL' && new Date(f.startUtc).getTime() - Date.now() < 3600_000)) ? (f.state === 'LIVE' ? 5_000 : 20_000) : 5 * 60_000;
     } catch { return 60_000; /* la LNH ou le serveur ne répond pas : on garde ce qu'on a et on réessaie */ }
   }, []);
+
+  // Les lectures en attente sont montrées dès que l'image les rattrape (on vérifie chaque seconde tant qu'il y a un retard).
+  useEffect(() => {
+    if (!delay) return;
+    const t = window.setInterval(() => { if (!document.hidden) showDue(false); }, 1000);
+    return () => { clearInterval(t); showDue(true); /* retard fini (page quittée, image arrêtée) : on rattrape l'état sans sirène */ };
+  }, [delay > 0, showDue]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (enabled && sound) primeGoalHorn(); }, [enabled, sound]);
 
@@ -155,7 +187,7 @@ export default function CanadiensPill() {
         {tone === 'live' && <i className="mtl-dot" aria-hidden="true" />}
         {goal ? <strong className="mtl-but">BUT !</strong> : null}
         {pill ? pill.body : <><Logo abbrev="MTL" name="Canadiens de Montréal" />{nextGame && <small className="mtl-opt">{dayFmt(nextGame.startUtc)}</small>}</>}
-        {f && f.state === 'LIVE' && f.period && <small className="mtl-per">{f.clock?.intermission ? 'Entr.' : f.period.replace(' période', '')} {clockLeft(f, data, receivedAt, now, moving)}</small>}
+        {f && f.state === 'LIVE' && f.period && <small className="mtl-per">{f.clock?.intermission ? 'Entr.' : f.period.replace(' période', '')} {clockLeft(f, data, receivedAt, now - delay, moving)}</small>}
       </button>
       <HeaderPopover open={open} anchorRef={btn} onClose={close} width={380} label="Canadiens de Montréal">
         <div className="hp-head"><strong>🏒 Canadiens de Montréal</strong>{data.stale && <span className="muted" style={{ fontSize: 11.5 }}>données en attente de la LNH</span>}</div>
@@ -163,7 +195,7 @@ export default function CanadiensPill() {
           {!g && <p className="muted" style={{ margin: '0 0 10px' }}>Aucun match à afficher pour l'instant.</p>}
           {g && m && o && <div className="mtl-card">
             <div className="muted" style={{ fontSize: 12 }}>
-              {g.state === 'LIVE' ? `En direct · ${g.clock?.intermission ? 'Entracte' : g.period ?? ''} ${clockLeft(g, data, receivedAt, now, moving)}` : g.state === 'FINAL' ? (g.outcome ?? 'Final') : 'À venir'}
+              {g.state === 'LIVE' ? `En direct · ${g.clock?.intermission ? 'Entracte' : g.period ?? ''} ${clockLeft(g, data, receivedAt, now - delay, moving)}` : g.state === 'FINAL' ? (g.outcome ?? 'Final') : 'À venir'}
               {KIND[g.kind] ? ` · ${KIND[g.kind]}` : ''}
             </div>
             <div className="mtl-score">

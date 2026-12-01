@@ -1,5 +1,5 @@
 import { NotificationType } from '@prisma/client';
-import { NOTIFICATION_CATEGORIES, categoryOfType, extractMentions } from './notifications.service';
+import { NOTIFICATION_CATEGORIES, NotificationsService, categoryOfType, extractMentions } from './notifications.service';
 
 describe('catégories de notifications', () => {
   const keys = NOTIFICATION_CATEGORIES.map((c) => c.key as string);
@@ -36,5 +36,42 @@ describe('@mentions dans un texte', () => {
   });
   it("un @ seul ou trop court n'est pas un pseudo", () => {
     expect(extractMentions('un @ seul, @a et @')).toEqual([]);
+  });
+});
+
+describe('notifications de but retardées pour le direct', () => {
+  const make = () => {
+    const calls: any[] = [];
+    const prisma: any = { notification: { count: async (a: any) => { calls.push(a); return 0; }, findMany: async (a: any) => { calls.push(a); return []; } } };
+    return { calls, svc: new NotificationsService(prisma) };
+  };
+
+  it("sans délai, aucune notification n'est cachée", async () => {
+    const { calls, svc } = make();
+    await svc.unreadCount('u1');
+    await svc.unreadCount('u1', 0);
+    expect(calls[0].where.AND).toEqual([]);
+    expect(calls[1].where.AND).toEqual([]);
+  });
+
+  it('avec un délai, seules les notifications de but récentes sont cachées', async () => {
+    const { calls, svc } = make();
+    const before = Date.now();
+    await svc.unreadCount('u1', 24);
+    const or = calls[0].where.AND[0].OR;
+    expect(or).toHaveLength(3);
+    const cutoff: Date = or[0].createdAt.lte;
+    expect(before - 24_000 - cutoff.getTime()).toBeLessThan(2000);
+    expect(or[1]).toEqual({ groupKey: null }); // une notification sans groupe n est jamais cachée
+    expect(or[2]).toEqual({ NOT: { groupKey: { startsWith: 'goal-' } } });
+  });
+
+  it('le délai est borné à 3 minutes et la liste le respecte aussi', async () => {
+    const { calls, svc } = make();
+    await svc.list('u1', { hold: 99999 });
+    const cutoff: Date = calls[0].where.AND[0].OR[0].createdAt.lte;
+    const age = Date.now() - cutoff.getTime();
+    expect(age).toBeGreaterThanOrEqual(179_000);
+    expect(age).toBeLessThan(182_000);
   });
 });

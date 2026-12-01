@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalendar';
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
+import { setSyncOffset, setVideoDelay, useLiveDelay, useSyncOffset } from '../lib/liveSync';
 
 interface Upcoming { title: string; description: string | null; posterUrl: string | null; color: string | null; start: string; end: string }
 interface PageCfg {
@@ -32,6 +33,20 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
   const [problem, setProblem] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [attempt, setAttempt] = useState(0); // « Réessayer » : relance la connexion sans recharger la page
+  const hlsRef = useRef<Hls | null>(null);
+  // Retard réel de l'image par rapport au direct : le score, la sirène et les notifications de but du site s'y calent (voir lib/liveSync).
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const measure = () => {
+      if (v.readyState < 2 || v.currentTime <= 0) { setVideoDelay(0); return; }
+      let lat = hlsRef.current?.latency ?? 0;
+      if (!Number.isFinite(lat) || lat <= 0) { const sk = v.seekable; lat = sk.length ? sk.end(sk.length - 1) - v.currentTime : 0; }
+      setVideoDelay(lat);
+    };
+    const t = window.setInterval(measure, 1000);
+    return () => { window.clearInterval(t); setVideoDelay(0); };
+  }, []);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -80,7 +95,8 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
     });
     hls.loadSource(url);
     hls.attachMedia(v);
-    return () => { window.clearTimeout(timer); hls.destroy(); };
+    hlsRef.current = hls;
+    return () => { window.clearTimeout(timer); hlsRef.current = null; hls.destroy(); };
   }, [url, muted, attempt]);
   return (
     <div style={{ display: 'grid', gap: 8 }}>
@@ -98,6 +114,20 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
       <p className="muted live-hint" style={{ margin: 0, fontSize: 12.5 }}>
         {muted ? 'La lecture démarre sans le son : clique sur le haut-parleur de la vidéo pour l\'activer. ' : ''}Au tout début, la connexion au direct peut prendre quelques secondes.
       </p>
+    </div>
+  );
+}
+
+/** Réglage fin de la synchronisation : le score de la LNH et l'image de la télé n'ont pas exactement le même retard, chacun peut caler le score sur ce qu'il voit. */
+function SyncTuner() {
+  const delay = useLiveDelay();
+  const offset = useSyncOffset();
+  return (
+    <div className="row muted" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
+      <span>⏱️ Score, sirène et notifications de but calés sur l'image{delay > 0 ? ` (retard de ${Math.round(delay / 1000)} s)` : " (dès que l'image joue)"}.</span>
+      <button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(offset - 1)} title="Le score arrive trop tard : l'afficher plus tôt">−1 s</button>
+      <button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(offset + 1)} title="Le score arrive avant le but à l'écran : l'afficher plus tard">+1 s</button>
+      {offset !== 0 && <><span>ajustement {offset > 0 ? '+' : ''}{offset} s</span><button type="button" className="secondary" style={{ padding: '2px 8px' }} onClick={() => setSyncOffset(0)}>remettre</button></>}
     </div>
   );
 }
@@ -225,6 +255,7 @@ export default function Live() {
           </div>
           {page.showDescription && s.description && <div className="muted" style={{ whiteSpace: 'pre-line' }}>{s.description}</div>}
           <LiveStage>{(overlay) => <Player url={s.playbackUrl!} muted={page.startMuted} overlay={overlay} />}</LiveStage>
+          <SyncTuner />
           {page.showPlayerButton && <OpenInPlayer />}
         </div>
       ) : page.showPlayerWhenOff ? (
