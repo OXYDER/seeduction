@@ -4727,13 +4727,13 @@ button.stat-chip.on { background: #5b3bd6 !important; border-color: #8b5cf6 !imp
 .side-all-toggle:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); transform: none; filter: none; }
 .side-rail2 { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: start; }
 .rail-col { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; }
-.rail-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--text-dim); cursor: pointer; box-shadow: none; font: inherit; }
-.rail-btn .rail-ico { font-size: 24px; line-height: 1; }
-.rail-btn small { font-size: 10.5px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
-.rail-btn:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); transform: none; filter: none; }
-.rail-btn.on { background: color-mix(in srgb, var(--gc) 20%, transparent); color: var(--text); border-color: color-mix(in srgb, var(--gc) 55%, transparent); }
-.rail-btn.here:not(.on) { box-shadow: inset 3px 0 0 var(--gc); }
-.rail-btn .side-badge { position: absolute; top: 2px; right: 4px; margin: 0; }
+.rail2-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--text-dim); cursor: pointer; box-shadow: none; font: inherit; }
+.rail2-btn .rail-ico { font-size: 24px; line-height: 1; }
+.rail2-btn small { font-size: 10.5px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.rail2-btn:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); transform: none; filter: none; }
+.rail2-btn.on { background: color-mix(in srgb, var(--gc) 20%, transparent); color: var(--text); border-color: color-mix(in srgb, var(--gc) 55%, transparent); }
+.rail2-btn.here:not(.on) { box-shadow: inset 3px 0 0 var(--gc); }
+.rail2-btn .side-badge { position: absolute; top: 2px; right: 4px; margin: 0; }
 .rail-list { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-left: 8px; border-left: 2px solid var(--gc); }
 .rail-title { padding: 4px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase; color: var(--gc); }
 :root .shell:not(.collapsed) .side-links.size-large .rail-list > a, :root .top-menu.size-large .top-drop > a { padding: 11px 14px; font-size: 16px; gap: 14px; }

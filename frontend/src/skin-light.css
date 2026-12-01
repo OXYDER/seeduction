@@ -1014,7 +1014,7 @@
 :root[data-mode="light"] .nav-prefs .np-row { background: rgba(0, 0, 0, 0.04); }
 :root[data-mode="light"] .side-all-toggle { border: 1px dashed rgba(15, 23, 42, 0.22); }
 :root[data-mode="light"] .side-all-toggle:hover { background: rgba(0, 0, 0, 0.06); }
-:root[data-mode="light"] .rail-btn:hover { background: rgba(0, 0, 0, 0.07); }
+:root[data-mode="light"] .rail-btn:hover, :root[data-mode="light"] .rail2-btn:hover { background: rgba(0, 0, 0, 0.07); }
 :root[data-mode="light"] .top-menu { background: linear-gradient(180deg, rgba(245, 245, 247, 0.94), rgba(245, 245, 247, 0.8)); border-bottom: 1px solid rgba(15, 23, 42, 0.08); }
 :root[data-mode="light"] .top-drop { background: rgb(245, 245, 247); border: 1px solid rgba(15, 23, 42, 0.14); box-shadow: 0 18px 50px rgba(15, 23, 42, 0.154); }
 :root[data-mode="light"] .top-customize:hover { background: rgba(0, 0, 0, 0.07); }

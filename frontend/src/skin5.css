@@ -50,7 +50,7 @@
 :root[data-theme="prestige"] :is(input, select, textarea):focus { outline: 0; border-color: var(--acc1); box-shadow: 0 0 0 4px rgba(var(--acc-rgb), 0.2); }
 :root[data-theme="prestige"] button { border-radius: var(--s5-rs); transition: transform .18s var(--s5-ease), filter .18s, background .18s, border-color .18s, box-shadow .18s; }
 :root[data-theme="prestige"] button:not(:disabled):active { transform: scale(0.96); }
-:root[data-theme="prestige"] button:not(.secondary):not(.icon-btn):not(.rail-btn):not([class*="cr-"]):not([class*="hs-"]):not([class*="top-"]):not(.side-burger) { box-shadow: 0 8px 22px -10px rgba(var(--acc-rgb), 0.7); }
+:root[data-theme="prestige"] button:not(.secondary):not(.icon-btn):not(.rail-btn):not(.rail2-btn):not([class*="cr-"]):not([class*="hs-"]):not([class*="top-"]):not(.side-burger) { box-shadow: 0 8px 22px -10px rgba(var(--acc-rgb), 0.7); }
 :root[data-theme="prestige"] button.secondary { border: 1px solid var(--s5-line2); background: rgba(255, 255, 255, 0.04); }
 :root[data-theme="prestige"] button.secondary:hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(var(--acc-rgb), 0.6); }
 

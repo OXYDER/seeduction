@@ -827,7 +827,7 @@ function LayoutInner() {
                       {groupList.map(({ g, items }) => {
                         const todo = todoOf(items);
                         return (
-                          <button key={g.id} type="button" role="tab" aria-selected={g.id === activeId} className={`rail-btn${g.id === activeId ? ' on' : ''}${g.id === hereGroup ? ' here' : ''}`} style={{ ['--gc' as string]: g.color }} title={g.label} onClick={() => pickRail(g.id)}>
+                          <button key={g.id} type="button" role="tab" aria-selected={g.id === activeId} className={`rail2-btn${g.id === activeId ? ' on' : ''}${g.id === hereGroup ? ' here' : ''}`} style={{ ['--gc' as string]: g.color }} title={g.label} onClick={() => pickRail(g.id)}>
                             <span className="rail-ico"><Emo e={g.icon} size={22} /></span>
                             <small>{g.label}</small>
                             {todo > 0 && <span className="side-badge red">{todo > 99 ? '99+' : todo}</span>}
