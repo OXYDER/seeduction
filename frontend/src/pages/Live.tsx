@@ -38,14 +38,24 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
+    // Quand la source du relais se fige quelques secondes, l'image qui joue « mange » sa marge d'avance, et rien ne la reconstitue (la source repart à vitesse normale) :
+    // après une dizaine de minutes il ne reste plus rien et ça charge. On reconstitue donc la marge en ralentissant très légèrement la lecture (5 %, sans changer la voix)
+    // dès qu'elle descend sous 12 s, jusqu'à 20 s.
+    let slow = false;
     const measure = () => {
       if (v.readyState < 2 || v.currentTime <= 0) { setVideoDelay(0); return; }
       let lat = hlsRef.current?.latency ?? 0;
       if (!Number.isFinite(lat) || lat <= 0) { const sk = v.seekable; lat = sk.length ? sk.end(sk.length - 1) - v.currentTime : 0; }
       setVideoDelay(lat);
+      if (!v.paused && lat > 0) {
+        if (!slow && lat < 12) slow = true;
+        else if (slow && lat >= 20) slow = false;
+        const want = slow ? 0.95 : 1;
+        if (v.playbackRate !== want) v.playbackRate = want;
+      }
     };
     const t = window.setInterval(measure, 1000);
-    return () => { window.clearInterval(t); setVideoDelay(0); };
+    return () => { window.clearInterval(t); setVideoDelay(0); v.playbackRate = 1; };
   }, []);
   useEffect(() => {
     const v = ref.current;
