@@ -129,6 +129,8 @@ export interface LiveConfig {
   timezone: string;
   /** Compatibilité navigateur : le relais copie le flux tel quel, convertit le son seulement (AAC) ou l'image et le son (H.264 + AAC). */
   transcode: Transcode;
+  /** Mode « tout convertir » : retard (secondes) du pointage écrit dans la vidéo, car le score de la LNH et l'image de la télé n'ont pas le même retard. */
+  bugDelay: number;
   /** Prévenir tous les membres N minutes avant le début d'une diffusion du calendrier (0 = ne pas prévenir). */
   notifyMinutes: number;
   /** Affichage de la page Direct des membres. */
@@ -235,7 +237,7 @@ export function slotImage(v: unknown): string | null | undefined {
 export type Transcode = 'copy' | 'audio' | 'full';
 export const TRANSCODES: Transcode[] = ['copy', 'audio', 'full'];
 
-export const DEFAULT_LIVE_CONFIG: LiveConfig = { enabled: false, controlUrl: '', secret: '', playbackUrl: '', onDemand: true, timezone: DEFAULT_TIMEZONE, transcode: 'audio', notifyMinutes: 10, page: DEFAULT_LIVE_PAGE };
+export const DEFAULT_LIVE_CONFIG: LiveConfig = { enabled: false, controlUrl: '', secret: '', playbackUrl: '', onDemand: true, timezone: DEFAULT_TIMEZONE, transcode: 'audio', bugDelay: 0, notifyMinutes: 10, page: DEFAULT_LIVE_PAGE };
 
 const cleanUrl = (v: unknown, previous: string): string => {
   if (typeof v !== 'string') return previous;
@@ -256,6 +258,7 @@ export function normalizeLiveConfig(raw: any, previous: LiveConfig = DEFAULT_LIV
     onDemand: typeof r.onDemand === 'boolean' ? r.onDemand : previous.onDemand,
     timezone: isValidTimezone(r.timezone) ? r.timezone : previous.timezone,
     transcode: TRANSCODES.includes(r.transcode) ? r.transcode : previous.transcode ?? 'audio',
+    bugDelay: r.bugDelay === undefined || r.bugDelay === null || r.bugDelay === '' ? previous.bugDelay ?? 0 : Math.min(120, Math.max(0, Math.round(Number(r.bugDelay)) || 0)),
     notifyMinutes: r.notifyMinutes === undefined || r.notifyMinutes === null || r.notifyMinutes === '' ? previous.notifyMinutes ?? 10 : Math.min(120, Math.max(0, Math.round(Number(r.notifyMinutes)) || 0)),
     page: normalizeLivePage(r.page, previous.page ?? DEFAULT_LIVE_PAGE),
   };

@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import AdminLivePage, { LivePageCfg } from './AdminLivePage';
 import AdminLiveInteractions from './AdminLiveInteractions';
 
-interface Cfg { enabled: boolean; controlUrl: string; playbackUrl: string; onDemand: boolean; timezone: string; notifyMinutes: number; transcode: 'copy' | 'audio' | 'full'; secretSet: boolean; page: LivePageCfg }
+interface Cfg { enabled: boolean; controlUrl: string; playbackUrl: string; onDemand: boolean; timezone: string; notifyMinutes: number; transcode: 'copy' | 'audio' | 'full'; bugDelay: number; secretSet: boolean; page: LivePageCfg }
 interface Stream { id: string; name: string; url: string; enabled: boolean }
 interface Slot { id: string; streamId: string; title: string | null; description: string | null; posterUrl: string | null; color: string | null; startsAt: string; durationMin: number; repeat: 'NONE' | 'DAILY' | 'WEEKLY'; repeatUntil: string | null; enabled: boolean; stream: { id: string; name: string } }
 interface Occ { slotId: string; streamName: string; title: string | null; start: string; end: string }
@@ -91,6 +91,12 @@ export default function AdminLive() {
           </select>
           <span className="muted" style={{ fontSize: 12 }}>Un navigateur lit l'image en H.264 et le son en AAC. Un navigateur lit mal l'AC3, l'E-AC3 ou le DTS : « le son seulement » règle le plus souvent l'absence de son. Si l'image reste noire, choisis « l'image et le son », qui demande beaucoup plus de processeur sur le relais (environ 1 à 4 cœurs par flux selon la taille de l'image).</span>
         </label>
+        {cfg.transcode === 'full' && (
+          <label style={{ display: 'grid', gap: 3, fontSize: 13 }}>Retard du pointage dans la vidéo (secondes)
+            <input type="number" min={0} max={120} value={cfg.bugDelay ?? 0} onChange={(e) => setCfg({ ...cfg, bugDelay: Math.max(0, Math.min(120, Math.round(Number(e.target.value) || 0))) })} style={{ maxWidth: 120 }} />
+            <span className="muted" style={{ fontSize: 12 }}>Dans ce mode, le logo de Seeduction est écrit dans l'image (coin bas droit, 8 s toutes les 38 s) avec le pointage, la période, le temps restant et « Go HABS Go! » si le Canadien est à égalité ou devant. Le score de la LNH et l'image de la télé n'ont pas le même retard : si le pointage arrive avant le but à l'écran, augmente ce nombre (essaie 10 à 20).</span>
+          </label>
+        )}
         <label style={{ display: 'grid', gap: 3, fontSize: 13, maxWidth: 280 }}>Prévenir les membres avant le début (minutes)
           <input type="number" min={0} max={120} value={cfg.notifyMinutes ?? 10} onChange={(e) => setCfg({ ...cfg, notifyMinutes: Number(e.target.value) })} />
           <span className="muted" style={{ fontSize: 12 }}>Chaque diffusion du calendrier (match, émission...) envoie une notification (et un avis sur le téléphone si activé) avec le lien vers « Canadiens en direct ». 0 = ne pas prévenir. Les membres peuvent le couper dans « Nouvelles et événements ».</span>

@@ -1,0 +1,40 @@
+import { NO_GAME, bugPayload, pickDelayed } from './live-bug';
+import type { Game } from './nhl';
+
+const game = (over: Partial<Game> = {}): Game => ({
+  id: 1, date: '2026-12-01', startUtc: '2026-12-02T00:00:00Z', state: 'LIVE', kind: 'SAISON',
+  home: { abbrev: 'MTL', name: 'Canadiens', score: 2, sog: 20 }, away: { abbrev: 'BOS', name: 'Bruins', score: 1, sog: 18 },
+  venue: null, tv: [], period: '2e période', clock: { remaining: '12:34', running: true, intermission: false }, outcome: null, won: null, side: 'home', ...over,
+});
+
+describe('logo incrusté dans la vidéo : lecture envoyée au relais', () => {
+  it('match en cours : pointage du Canadien en premier, temps restant en secondes', () => {
+    expect(bugPayload(game(), 4)).toEqual({ game: true, score: 'MTL 2 – 1 BOS', period: '2e', remaining: 754, running: true, intermission: false, cheer: true, age: 4 });
+  });
+  it('quand le Canadien est visiteur, son pointage reste en premier', () => {
+    const p = bugPayload(game({ side: 'away', home: { abbrev: 'BOS', name: 'Bruins', score: 3, sog: 1 }, away: { abbrev: 'MTL', name: 'Canadiens', score: 1, sog: 1 } }));
+    expect(p.score).toBe('MTL 1 – 3 BOS');
+    expect(p.cheer).toBe(false);
+  });
+  it('« Go HABS Go! » à égalité, pas quand le Canadien tire de l\'arrière', () => {
+    expect(bugPayload(game({ home: { abbrev: 'MTL', name: 'C', score: 0, sog: 0 }, away: { abbrev: 'BOS', name: 'B', score: 0, sog: 0 } })).cheer).toBe(true);
+    expect(bugPayload(game({ home: { abbrev: 'MTL', name: 'C', score: 1, sog: 0 }, away: { abbrev: 'BOS', name: 'B', score: 2, sog: 0 } })).cheer).toBe(false);
+  });
+  it('sans match en cours (à venir, terminé, aucun) : rien à afficher', () => {
+    expect(bugPayload(null)).toEqual(NO_GAME);
+    expect(bugPayload(game({ state: 'FINAL' }))).toEqual(NO_GAME);
+    expect(bugPayload(game({ state: 'FUT' }))).toEqual(NO_GAME);
+  });
+  it('temps restant illisible : null ; entracte signalé', () => {
+    const p = bugPayload(game({ clock: { remaining: '', running: false, intermission: true } }));
+    expect(p.remaining).toBeNull();
+    expect(p.intermission).toBe(true);
+  });
+});
+
+describe('retard du pointage dans la vidéo', () => {
+  const h = [{ at: 1000 }, { at: 6000 }, { at: 11000 }];
+  it('sans retard : la plus récente', () => expect(pickDelayed(h, 12000, 0)).toEqual({ at: 11000 }));
+  it('avec un retard : la plus récente assez ancienne', () => expect(pickDelayed(h, 12000, 10000)).toEqual({ at: 1000 }));
+  it('historique plus court que le retard : rien', () => expect(pickDelayed(h, 12000, 60000)).toBeNull());
+});

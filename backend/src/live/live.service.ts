@@ -268,6 +268,8 @@ export class LiveService {
       startedAt: live ? occ!.start : null,
       endsAt: live ? occ!.end : null,
       playbackUrl: live ? cfg.playbackUrl : null,
+      // Mode « tout convertir » : le relais écrit déjà le logo dans l'image, le lecteur du site n'en ajoute pas un second.
+      logoInVideo: cfg.transcode === 'full',
       ended,
       next,
       events,
@@ -381,6 +383,20 @@ export class LiveService {
   }
 
   private pushToRelay(cfg: LiveConfig, want: { url: string | null; onDemand: boolean; transcode: string }) { return this.relay(cfg, 'PUT', '/source', want); }
+
+  /**
+   * Logo incrusté dans la vidéo : seulement en mode « tout convertir » (le relais réencode alors l'image) et pendant une diffusion. Renvoie le retard du pointage, ou null.
+   * Léger : sans ce mode, une seule lecture de la configuration.
+   */
+  async bugTarget(): Promise<{ delay: number } | null> {
+    const cfg = await this.config();
+    if (!cfg.enabled || cfg.transcode !== 'full' || !cfg.controlUrl || !cfg.secret) return null;
+    const { stream } = await this.current();
+    return stream ? { delay: cfg.bugDelay } : null;
+  }
+
+  /** Envoie au relais le pointage et le temps restant à écrire dans l'image. */
+  async sendBug(payload: unknown) { await this.relay(await this.config(), 'PUT', '/bug', payload); }
 
   /** Bouton « Tester le relais » : demande son état et vérifie le secret. */
   async testRelay() {

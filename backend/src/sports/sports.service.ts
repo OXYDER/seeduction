@@ -1,3 +1,4 @@
+import { BugPayload, bugPayload, pickDelayed } from '../common/utils/live-bug';
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { BadRequestException } from '@nestjs/common';
@@ -312,6 +313,26 @@ export class SportsService {
         });
       }
     } catch (e) { this.logger.warn(`Avant-match : ${(e as Error).message}`); }
+  }
+
+  private bugHistory: { at: number; p: BugPayload }[] = [];
+
+  /**
+   * Logo incrusté dans la vidéo (mode « tout convertir » du direct) : toutes les 5 secondes, on envoie au relais le pointage et le temps restant à écrire dans l'image,
+   * avec le retard réglé dans Admin > Direct pour qu'ils correspondent à ce que la télé montre. Sans ce mode, rien n'est envoyé.
+   */
+  @Interval(5_000)
+  async pushBug() {
+    try {
+      const target = await this.live.bugTarget();
+      if (!target) { this.bugHistory = []; return; }
+      const c: any = await this.canadiens();
+      const now = Date.now();
+      const age = c?.clockAt && c?.serverNow ? Math.max(0, (Date.parse(c.serverNow) - Date.parse(c.clockAt)) / 1000) : 0;
+      this.bugHistory = [...this.bugHistory, { at: now, p: bugPayload(c?.live ?? null, age) }].filter((h) => now - h.at < 200_000);
+      const pick = pickDelayed(this.bugHistory, now, target.delay * 1000);
+      if (pick) await this.live.sendBug({ ...pick.p, age: pick.p.age + (now - pick.at) / 1000 });
+    } catch (e) { this.logger.debug(`Logo du direct : ${(e as Error).message}`); }
   }
 
   async canadiens() {

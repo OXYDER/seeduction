@@ -17,7 +17,7 @@ interface PageCfg {
   todayColor: string; eventColor: string; liveColor: string; banner: string;
 }
 interface LiveState {
-  live: boolean; title: string | null; description: string | null; startedAt: string | null; endsAt: string | null; playbackUrl: string | null;
+  live: boolean; title: string | null; description: string | null; startedAt: string | null; endsAt: string | null; playbackUrl: string | null; logoInVideo?: boolean;
   ended: { title: string; end: string } | null; next: Upcoming[]; events: LiveEvent[]; timezone: string; serverTime: string; page: PageCfg;
 }
 
@@ -29,7 +29,7 @@ function useNow(skew: number) {
 }
 
 /** Lecteur du direct : l'image apparaît quand une diffusion du calendrier est en cours (la première fois, compte quelques secondes de connexion). */
-function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?: ReactNode }) {
+function Player({ url, muted, overlay, logo = true }: { url: string; muted: boolean; overlay?: ReactNode; logo?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -115,7 +115,7 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
       <div style={{ position: 'relative' }}>
         <video ref={ref} controls controlsList="nofullscreen" autoPlay muted={muted} playsInline style={{ width: '100%', maxHeight: '70vh', background: '#000', borderRadius: 10, display: 'block' }} />
         {overlay}
-        <LiveBug />
+        {logo && <LiveBug />}
       </div>
       {connecting && !problem && <p className="muted" style={{ margin: 0, fontSize: 13 }}>⏳ Connexion au direct… la première image peut mettre quelques secondes, on réessaie automatiquement.</p>}
       {problem && (
@@ -266,7 +266,7 @@ export default function Live() {
             {page.showEndTime && s.endsAt && <span className="muted" style={{ fontWeight: 400 }}> · jusqu'à {hm(s.endsAt, tz)}</span>}
           </div>
           {page.showDescription && s.description && <div className="muted" style={{ whiteSpace: 'pre-line' }}>{s.description}</div>}
-          <LiveStage>{(overlay) => <Player url={s.playbackUrl!} muted={page.startMuted} overlay={overlay} />}</LiveStage>
+          <LiveStage>{(overlay) => <Player url={s.playbackUrl!} muted={page.startMuted} overlay={overlay} logo={!s.logoInVideo} />}</LiveStage>
           <SyncTuner />
           {page.showPlayerButton && <OpenInPlayer />}
         </div>
