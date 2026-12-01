@@ -172,6 +172,15 @@ def lignes_bug(maintenant=None):
     return nettoyer(b["score"]) or "SEEDUCTION", temps, "Go HABS Go!" if b["cheer"] else ""
 
 
+def logo_actif():
+    """Le flux du site est-il configuré avec le logo incrusté ? (le site s'en sert pour ne pas afficher un second logo par-dessus)"""
+    try:
+        with open(os.path.join(CONF, lire("canal") + ".env")) as f:
+            return "full.filter" in f.read()
+    except OSError:
+        return False
+
+
 def ecrire_bug():
     os.makedirs(BUG, exist_ok=True)
     score, temps, cheer = lignes_bug()
@@ -339,7 +348,7 @@ class Demande(BaseHTTPRequestHandler):
         if self.command == "GET" and chemin == "/controle/etat":
             n, e = lire("canal"), etat()
             d = last.get(n)
-            return self.repondre(200, {"canal": bool(n), "configure": bool(e["url"]), "surdemande": e["surdemande"], "transcode": e["transcode"] or "audio", "actif": bool(n) and actif(n), "derniere_demande_il_y_a": None if d is None else int(time.time() - d)})
+            return self.repondre(200, {"canal": bool(n), "configure": bool(e["url"]), "surdemande": e["surdemande"], "transcode": e["transcode"] or "audio", "logo": logo_actif(), "actif": bool(n) and actif(n), "derniere_demande_il_y_a": None if d is None else int(time.time() - d)})
         if self.command == "PUT" and chemin == "/controle/bug":
             longueur = int(self.headers.get("Content-Length") or 0)
             if longueur > 1024:
@@ -361,7 +370,7 @@ class Demande(BaseHTTPRequestHandler):
                 ecrire_bug()
             except OSError:
                 pass
-            return self.repondre(200, {"ok": True})
+            return self.repondre(200, {"ok": True, "logo": logo_actif()})
         if self.command == "PUT" and chemin == "/controle/source":
             longueur = int(self.headers.get("Content-Length") or 0)
             if longueur > 4096:

@@ -4927,5 +4927,11 @@ button.stat-chip.on { background: #5b3bd6 !important; border-color: #8b5cf6 !imp
 .mini-live.ask { display: grid; gap: 10px; width: min(340px, calc(100vw - 32px)); padding: 12px 14px; background: #11172e; }
 .mini-live.ask p { margin: 0; font-size: 13.5px; line-height: 1.35; }
 .mini-live-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 981px) { body.has-mini-live .dm-dock { right: 352px; } }
+@media (min-width: 981px) { body.has-mini-live .dm-dock { right: calc(var(--mini-live-w, 320px) + 32px); } }
 @media (max-width: 980px) { .mini-live { bottom: calc(76px + env(safe-area-inset-bottom)); width: min(240px, 62vw); } .mini-live.ask { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+.mini-live-grip { position: absolute; z-index: 2; touch-action: none; }
+.mini-live-grip.nw { left: 0; top: 0; width: 18px; height: 18px; cursor: nwse-resize; }
+.mini-live-grip.w { left: 0; top: 18px; bottom: 0; width: 8px; cursor: ew-resize; }
+.mini-live-grip.n { left: 18px; right: 0; top: 0; height: 6px; cursor: ns-resize; }
+.mini-live-grip.nw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 8px; height: 8px; border-left: 2px solid rgba(255, 255, 255, 0.55); border-top: 2px solid rgba(255, 255, 255, 0.55); border-top-left-radius: 3px; }
+.mini-live-bar { padding-left: 20px; }

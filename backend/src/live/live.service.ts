@@ -269,7 +269,7 @@ export class LiveService {
       endsAt: live ? occ!.end : null,
       playbackUrl: live ? cfg.playbackUrl : null,
       // Mode « tout convertir » : le relais écrit déjà le logo dans l'image, le lecteur du site n'en ajoute pas un second.
-      logoInVideo: cfg.transcode === 'full',
+      logoInVideo: cfg.transcode === 'full' && this.logoActive,
       ended,
       next,
       events,
@@ -396,7 +396,15 @@ export class LiveService {
   }
 
   /** Envoie au relais le pointage et le temps restant à écrire dans l'image. */
-  async sendBug(payload: unknown) { await this.relay(await this.config(), 'PUT', '/bug', payload); }
+  async sendBug(payload: unknown) {
+    try {
+      const res = await this.relay(await this.config(), 'PUT', '/bug', payload);
+      this.logoActive = !!res?.logo; // un relais plus ancien ne répond pas ainsi : le logo du lecteur du site reste affiché
+    } catch (e) { this.logoActive = false; throw e; }
+  }
+
+  /** Le relais écrit-il le logo dans la vidéo ? (réponse à notre dernier envoi du pointage) */
+  private logoActive = false;
 
   /** Bouton « Tester le relais » : demande son état et vérifie le secret. */
   async testRelay() {
