@@ -7,6 +7,7 @@ import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalenda
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
 import LiveBug from '../components/LiveBug';
+import LiveControls, { type StreamStats } from '../components/LiveControls';
 import { setSyncOffset, useLiveDelay } from '../lib/liveSync';
 import { attachLive, watchLatency } from '../lib/livePlayback';
 import { useMiniLive } from '../store/miniLive';
@@ -39,6 +40,7 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
   const [connecting, setConnecting] = useState(false);
   const [attempt, setAttempt] = useState(0); // « Réessayer » : relance la connexion sans recharger la page
   const hlsRef = useRef<Hls | null>(null);
+  const stats = useRef<StreamStats | null>(null); // délai et durée de téléchargement du dernier morceau reçu : alimentent le point de qualité (voir LiveControls)
   // Un seul plein écran : celui de la scène (lecteur + chat + réactions), bouton du coin haut droit. Si le navigateur met la vidéo seule en plein écran (double-clic, bouton natif
   // qu'il ne sait pas masquer), on la remet dans la scène.
   useEffect(() => {
@@ -62,13 +64,19 @@ function Player({ url, muted, overlay, logo = true }: { url: string; muted: bool
     if (!v) return;
     const h = attachLive(v, url, { muted, onConnecting: setConnecting, onProblem: setProblem });
     hlsRef.current = h.hls();
+    stats.current = null;
+    h.hls()?.on(Hls.Events.FRAG_LOADED, (_e, d) => {
+      const st = d.frag.stats;
+      stats.current = { ttfb: Math.max(0, st.loading.first - st.loading.start), load: Math.max(0, st.loading.end - st.loading.start), dur: d.frag.duration };
+    });
     return () => { hlsRef.current = null; h.stop(); };
   }, [url, muted, attempt]);
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       {/* Le plein écran est celui de la scène (lecteur + chat + réactions) : on retire celui du lecteur. */}
       <div style={{ position: 'relative' }}>
-        <video ref={ref} controls controlsList="nofullscreen" autoPlay muted={muted} playsInline style={{ width: '100%', maxHeight: '70vh', background: '#000', borderRadius: 10, display: 'block' }} />
+        <video ref={ref} autoPlay muted={muted} playsInline disablePictureInPicture onClick={() => { const v = ref.current; if (v) { if (v.paused) void v.play().catch(() => undefined); else v.pause(); } }} style={{ width: '100%', maxHeight: '70vh', background: '#000', borderRadius: 10, display: 'block' }} />
+        <LiveControls video={ref} stats={stats} connecting={connecting} />
         {overlay}
         {logo && <LiveBug />}
       </div>
