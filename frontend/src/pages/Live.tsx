@@ -62,7 +62,7 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
       return () => { window.clearTimeout(timer); v.removeEventListener('error', onError); v.removeEventListener('playing', ready); v.removeAttribute('src'); v.load(); };
     }
     if (!Hls.isSupported()) { setProblem('Ton navigateur ne peut pas lire ce direct.'); return; }
-    const hls = new Hls({ liveSyncDurationCount: 5, manifestLoadingTimeOut: 30_000, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2_000 });
+    const hls = new Hls({ liveSyncDuration: 24, liveMaxLatencyDuration: 60, manifestLoadingTimeOut: 30_000, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2_000 });
     const ready = () => { tries = 0; setConnecting(false); setProblem(''); };
     hls.on(Hls.Events.MANIFEST_PARSED, ready);
     hls.on(Hls.Events.FRAG_LOADED, ready);
