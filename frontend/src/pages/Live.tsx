@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import LiveCalendar, { CalendarView, LiveEvent } from '../components/LiveCalendar';
 import LiveStage from '../components/LiveRoom';
 import { countdown, hm, longDate } from '../lib/liveTime';
+import LiveBug from '../components/LiveBug';
 import { setSyncOffset, setVideoDelay, useLiveDelay, useSyncOffset } from '../lib/liveSync';
 
 interface Upcoming { title: string; description: string | null; posterUrl: string | null; color: string | null; start: string; end: string }
@@ -114,6 +115,7 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
       <div style={{ position: 'relative' }}>
         <video ref={ref} controls controlsList="nofullscreen" autoPlay muted={muted} playsInline style={{ width: '100%', maxHeight: '70vh', background: '#000', borderRadius: 10, display: 'block' }} />
         {overlay}
+        <LiveBug />
       </div>
       {connecting && !problem && <p className="muted" style={{ margin: 0, fontSize: 13 }}>⏳ Connexion au direct… la première image peut mettre quelques secondes, on réessaie automatiquement.</p>}
       {problem && (

@@ -4894,3 +4894,24 @@ button.stat-chip.on { background: #5b3bd6 !important; border-color: #8b5cf6 !imp
 .tg-pos { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 13px; }
 @media (max-width: 760px) { .tg-lightbox { padding: 52px 8px 56px; } .tg-nav { width: 40px; height: 40px; font-size: 24px; } .tg-nav.prev { left: 4px; } .tg-nav.next { right: 4px; } }
 .tg { min-width: 0; max-width: 100%; }
+
+/* Logo animé dans le coin du lecteur du direct (LiveBug) : apparaît 8 s toutes les 38 s avec le pointage, le temps restant et « Go HABS Go! ». */
+.lbug { position: absolute; right: 14px; bottom: 58px; z-index: 5; pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(28px) scale(0.96); transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15), visibility 0s linear 0.55s; }
+.lbug.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.lbug-card { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 16px; color: #fff; background: rgba(8, 8, 12, 0.74); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.lbug-card:not(:has(.lbug-text)) { padding-left: 8px; }
+.lbug-logo { width: 46px; height: 46px; object-fit: contain; flex: none; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.25)); }
+.lbug-text { display: grid; gap: 1px; justify-items: end; text-align: right; line-height: 1.2; }
+.lbug-text strong { font-size: 15px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.lbug-text span { font-size: 12px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.lbug-text em { font-style: normal; font-weight: 800; font-size: 14px; letter-spacing: 0.05em; text-transform: uppercase; color: #ff5565; text-shadow: 0 0 10px rgba(255, 60, 80, 0.55); }
+.lbug.on .lbug-logo { animation: lbug-pop 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.3) both, lbug-glow 2.2s ease-in-out 0.9s infinite; }
+.lbug.on .lbug-text strong { animation: lbug-rise 0.5s ease-out 0.25s both; }
+.lbug.on .lbug-text span { animation: lbug-rise 0.5s ease-out 0.4s both; }
+.lbug.on .lbug-text em { animation: lbug-cheer 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.65s both; }
+@keyframes lbug-pop { 0% { transform: scale(0.4) rotate(-14deg); opacity: 0; } 60% { transform: scale(1.14) rotate(4deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes lbug-glow { 0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.2)); } 50% { filter: drop-shadow(0 0 12px rgba(255, 80, 95, 0.75)); } }
+@keyframes lbug-rise { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lbug-cheer { 0% { transform: scale(0.5); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@media (max-width: 640px) { .lbug { right: 8px; bottom: 50px; } .lbug-logo { width: 34px; height: 34px; } .lbug-text strong { font-size: 13px; } .lbug-text span { font-size: 11px; } .lbug-text em { font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) { .lbug, .lbug.on { transform: none; transition: opacity 0.2s ease, visibility 0s linear 0.2s; } .lbug.on .lbug-logo, .lbug.on .lbug-text strong, .lbug.on .lbug-text span, .lbug.on .lbug-text em { animation: none; } }

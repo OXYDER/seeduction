@@ -7,15 +7,15 @@ import { useEventTheme } from '../store/eventTheme';
 import HeaderPopover from './HeaderPopover';
 import TeamLogo from './TeamLogo';
 
-interface Side { abbrev: string; name: string; score: number | null; sog: number | null }
-interface Game {
+export interface Side { abbrev: string; name: string; score: number | null; sog: number | null }
+export interface Game {
   id: number; date: string; startUtc: string; state: 'FUT' | 'PRE' | 'LIVE' | 'FINAL' | 'PPD'; kind: string; home: Side; away: Side; venue: string | null; tv: string[];
   period: string | null; clock: { remaining: string; running: boolean; intermission: boolean } | null; outcome: string | null; won: boolean | null; side: 'home' | 'away';
 }
-interface Data { goalSound?: string | null; enabled: boolean; available?: boolean; stale?: boolean; live: Game | null; featured: Game | null; last: Game[]; next: Game[]; updatedAt?: string; clockAt?: string; serverNow?: string }
+export interface Data { goalSound?: string | null; enabled: boolean; available?: boolean; stale?: boolean; live: Game | null; featured: Game | null; last: Game[]; next: Game[]; updatedAt?: string; clockAt?: string; serverNow?: string }
 
 /** Chrono affiché : le temps restant donné par la LNH, diminué du temps écoulé depuis (les horloges du serveur donnent l'âge exact de la donnée, celle de l'appareil fait avancer les secondes). */
-function clockLeft(g: Game, d: Data, receivedAt: number, now: number, moving: boolean): string {
+export function clockLeft(g: Game, d: Data, receivedAt: number, now: number, moving: boolean): string {
   const c = g.clock;
   if (!c) return '';
   const m = /^(\d+):(\d{2})$/.exec(c.remaining);
@@ -25,8 +25,8 @@ function clockLeft(g: Game, d: Data, receivedAt: number, now: number, moving: bo
   return `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
 }
 
-const mine = (g: Game) => (g.side === 'home' ? g.home : g.away);
-const other = (g: Game) => (g.side === 'home' ? g.away : g.home);
+export const mine = (g: Game) => (g.side === 'home' ? g.home : g.away);
+export const other = (g: Game) => (g.side === 'home' ? g.away : g.home);
 const timeFmt = (iso: string) => new Date(iso).toLocaleTimeString('fr-CA', { hour: 'numeric', minute: '2-digit' });
 const dayFmt = (iso: string) => new Date(iso).toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short' });
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
