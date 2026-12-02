@@ -712,7 +712,7 @@ export class TorrentsService implements OnModuleInit {
       take: 40,
       include: { torrent: { select: { id: true, name: true, coverImage: true, size: true, categoryId: true, category: { select: { slug: true, name: true, parent: { select: { slug: true, name: true } } } } } } },
     });
-    const adultIds = new Set(await this.adult.adultCategoryIds()); // pochettes adultes jamais affichées dans ces listes
+    const adultIds = new Set(await this.adult.adultCategoryIds()); // sert à l'indicateur `adult` ; les catégories masquées par le membre sont déjà retirées de la liste plus haut
     const seen = new Set<string>();
     return peers
       .filter((p) => (seen.has(p.torrentId) ? false : (seen.add(p.torrentId), true)))
@@ -722,7 +722,7 @@ export class TorrentsService implements OnModuleInit {
         return {
           ...p.torrent,
           adult: adultIds.has(p.torrent.categoryId),
-          coverImage: adultIds.has(p.torrent.categoryId) ? null : p.torrent.coverImage,
+          coverImage: p.torrent.coverImage,
           isSeeder: p.isSeeder,
           progress: p.isSeeder || size === 0 ? 1 : Math.max(0, Math.min(1, 1 - left / size)),
           lastAnnounceAt: p.lastAnnounceAt,

@@ -548,7 +548,9 @@ export class ImporterService {
           continue;
         }
         if (!hasNfo(nfo)) {
-          if (!this.warnedNoNfo.has(t.hash)) { this.warnedNoNfo.add(t.hash); await ev('WARN', `${t.name} — NFO / MediaInfo introuvable (obligatoire) : ajoute un .nfo dans le dossier de la release ; il sera pris à la prochaine passe`); }
+          // Sans NFO ni MediaInfo lisible (fréquent pour les scènes adultes : un seul .mp4, pas de .nfo), la release attendait en silence, sans jamais apparaître nulle part.
+          // Elle va maintenant dans « À vérifier » avec ce motif : le staff la valide à la main (description tirée du nom) ou ajoute un .nfo puis « Retenter ».
+          await this.queueReview(id, t, found, info, labels.get(t.hash) ?? '', 'NFO / MediaInfo introuvable (obligatoire) : valide-la à la main, ou ajoute un .nfo dans le dossier de la release puis « Retenter »', '', dryRun, ev);
           continue;
         }
         if (dryRun) { await ev('INFO', `enverrait : ${t.name} → ${chosen.name}`); sent++; continue; }
