@@ -17,10 +17,13 @@ type Step = null | 'info' | 'noapp' | 'offline' | 'file' | 'device' | 'sent';
  * - une série en saison complète : on choisit d'abord l'épisode (le fichier) ;
  * - application pas encore installée, aucun appareil en ligne, ou pas d'accès : une fenêtre explique ce qu'est Seeduction TV et qui peut en profiter.
  */
-export default function PlayOnTvButton({ torrentId, fileList, title }: { torrentId: string; fileList: { path: string; size: number }[] | null | undefined; title: string }) {
+export default function PlayOnTvButton({ torrentId, fileList, title, compact }: { torrentId: string; fileList: { path: string; size: number }[] | null | undefined; title: string; /** Dans les listes de torrents : un petit ▶ (les appareils ne sont interrogés qu'au clic, pas un sondage par ligne). */ compact?: boolean }) {
   const st = useVodStatus();
   const eligible = !!st?.eligible;
-  const { items, reload } = useDevices(eligible, 8000);
+  const poll = useDevices(eligible && !compact, 8000);
+  const [own, setOwn] = useState<Device[] | null>(null); // liste compacte : appareils demandés au clic
+  const items = compact ? own : poll.items;
+  const reload = () => { if (compact) void api.get('/vod/devices').then((r) => setOwn(r.data.items)).catch(() => undefined); else poll.reload(); };
   const [step, setStep] = useState<Step>(null);
   const [files, setFiles] = useState<VideoFile[]>([]);
   const [fileIndex, setFileIndex] = useState<number | null>(null);
@@ -49,12 +52,14 @@ export default function PlayOnTvButton({ torrentId, fileList, title }: { torrent
   }
 
   /** Enchaîne les étapes : accès, appareil en ligne, fichier à lire, appareil à choisir. */
-  async function proceed(pickedFile?: number, pickedDevice?: Device) {
+  async function proceed(pickedFile?: number, pickedDevice?: Device, fresh?: Device[]) {
     setError('');
     if (!eligible) return setStep('info');
-    if (items === null) return; // la liste des appareils arrive
-    if (items.length === 0) return setStep('noapp');
-    if (online.length === 0) return setStep('offline');
+    const list = fresh ?? items;
+    if (list === null) return; // la liste des appareils arrive
+    const onl = list.filter((d) => d.online);
+    if (list.length === 0) return setStep('noapp');
+    if (onl.length === 0) return setStep('offline');
     let index = pickedFile ?? fileIndex;
     if (index == null) {
       const list = files.length ? files : await loadFiles();
@@ -64,8 +69,14 @@ export default function PlayOnTvButton({ torrentId, fileList, title }: { torrent
       else { setStep('file'); return; }
     }
     setFileIndex(index);
-    const device = pickedDevice ?? (online.length === 1 ? online[0] : null);
+    const device = pickedDevice ?? (onl.length === 1 ? onl[0] : null);
     if (device) await launch(device, index); else setStep('device');
+  }
+
+  /** Clic sur le bouton : dans une liste on demande d'abord les appareils du compte (à jour), sur la fiche la liste est déjà suivie. */
+  async function start() {
+    if (!compact || !eligible) return proceed();
+    try { const l = ((await api.get('/vod/devices')).data.items ?? []) as Device[]; setOwn(l); return proceed(undefined, undefined, l); } catch { /* base ou réseau indisponible : rien */ }
   }
 
   const label = !eligible ? '📺 Jouer dans Seeduction TV' : online.length > 0 ? `📺 Jouer dans Seeduction TV${online.length > 1 ? ` (${online.length} appareils)` : ''}` : '📺 Jouer dans Seeduction TV';
@@ -74,7 +85,9 @@ export default function PlayOnTvButton({ torrentId, fileList, title }: { torrent
 
   return (
     <>
-      <button type="button" onClick={() => proceed()} title={title2} className={eligible && online.length > 0 ? undefined : 'secondary'}>{label}</button>
+      {compact
+        ? <button type="button" onClick={start} className="icon-btn icon-btn-sq" title={eligible ? 'Jouer dans Seeduction TV : choisis l\'appareil' : 'Seeduction TV : en savoir plus'} aria-label="Jouer dans Seeduction TV">▶</button>
+        : <button type="button" onClick={start} title={title2} className={eligible && online.length > 0 ? undefined : 'secondary'}>{label}</button>}
       {step && createPortal(
         <div className="trailer-modal" onClick={close}>
           <button type="button" className="secondary trailer-close" onClick={close}>✕ Fermer</button>

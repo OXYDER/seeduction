@@ -25,9 +25,16 @@ export function hoursText(seconds: number): string {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 }
 
+/** Demande partagée (une seule pour tous les boutons d'une liste), gardée 60 s. */
+let statusAsk: { at: number; p: Promise<VodStatus | null> } | null = null;
+const askStatus = (): Promise<VodStatus | null> => {
+  if (!statusAsk || Date.now() - statusAsk.at > 60_000) statusAsk = { at: Date.now(), p: api.get('/vod/status').then((r) => r.data as VodStatus).catch(() => null) };
+  return statusAsk.p;
+};
+
 export function useVodStatus() {
   const [st, setSt] = useState<VodStatus | null>(null);
-  useEffect(() => { api.get('/vod/status').then((r) => setSt(r.data)).catch(() => setSt(null)); }, []);
+  useEffect(() => { let off = false; void askStatus().then((v) => { if (!off) setSt(v); }); return () => { off = true; }; }, []);
   return st;
 }
 
