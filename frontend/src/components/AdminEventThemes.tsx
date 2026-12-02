@@ -5,7 +5,7 @@ import { useEventDecor, useEventTheme } from '../store/eventTheme';
 import { EventSprite } from './EventDecor';
 import Loading from './Loading';
 
-interface Schedule { enabled: boolean; from: string; to: string; easterBefore: number; easterAfter: number }
+interface Schedule { enabled: boolean; vod?: boolean; from: string; to: string; easterBefore: number; easterAfter: number }
 interface Config { enabled: boolean; particles: boolean; timezone: string; events: Record<EventId, Schedule>; force: { id: EventId | null; until: string | null }; countdown: { enabled: boolean; daysBefore: number } }
 interface Info { id: EventId; name: string; icon: string; blurb: string; defaults: Schedule; window: { start: string; end: string; running: boolean } }
 interface Data { config: Config; active: { id: EventId | null; name: string | null; source: 'forced' | 'schedule' | null; until: string | null }; events: Info[] }
@@ -186,6 +186,9 @@ export default function AdminEventThemes() {
                   <span className="muted" style={{ fontSize: 11.5 }}>chaque année</span>
                 </div>
               )}
+              <label title="Pendant cet événement, tous les membres peuvent utiliser Seeduction TV (catalogue et application), sans ratio à gérer" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+                <input type="checkbox" checked={s.vod === true} onChange={(e) => edit(ev.id, { vod: e.target.checked })} /> 📺 Ouvrir Seeduction TV à tous les membres pendant cet événement
+              </label>
               <div className="muted" style={{ fontSize: 12.5 }}>
                 {w.running ? `En cours : du ${mmdd(w.start)} au ${mmdd(w.end)}.` : `Prochaine période : du ${mmdd(w.start)} au ${mmdd(w.end)} (dans ${days} jour${days > 1 ? 's' : ''}).`}
               </div>

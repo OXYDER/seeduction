@@ -11,6 +11,8 @@ export interface EventSchedule {
   /** Pâques seulement : jours avant et après le dimanche de Pâques. */
   easterBefore: number;
   easterAfter: number;
+  /** Pendant cet événement, Seeduction TV est ouvert à tous les membres (et non plus seulement aux donateurs, fondateurs et uploaders). */
+  vod: boolean;
 }
 
 export interface EventConfig {
@@ -26,7 +28,7 @@ export interface EventConfig {
   countdown: { enabled: boolean; daysBefore: number };
 }
 
-export interface EventInfo { id: EventId; name: string; icon: string; blurb: string; defaults: Omit<EventSchedule, 'enabled'> }
+export interface EventInfo { id: EventId; name: string; icon: string; blurb: string; defaults: Omit<EventSchedule, 'enabled' | 'vod'> }
 
 /** Les événements connus. L'ordre est la priorité quand deux périodes se chevauchent (le premier gagne). */
 export const EVENTS: EventInfo[] = [
@@ -52,7 +54,7 @@ export function isValidTimezone(tz: string): boolean {
 export function defaultEventConfig(): EventConfig {
   return {
     enabled: true, particles: true, timezone: 'America/Toronto',
-    events: Object.fromEntries(EVENTS.map((e) => [e.id, { enabled: true, ...e.defaults }])) as Record<EventId, EventSchedule>,
+    events: Object.fromEntries(EVENTS.map((e) => [e.id, { enabled: true, vod: false, ...e.defaults }])) as Record<EventId, EventSchedule>,
     force: { id: null, until: null },
     countdown: { enabled: true, daysBefore: 30 },
   };
@@ -68,6 +70,7 @@ export function normalizeEventConfig(raw: any, previous?: EventConfig): EventCon
     const prev = previous?.events[e.id];
     events[e.id] = {
       enabled: s.enabled === undefined ? prev?.enabled ?? true : s.enabled === true,
+      vod: s.vod === undefined ? prev?.vod ?? false : s.vod === true,
       from: validMmdd(s.from) ? s.from : prev?.from ?? e.defaults.from,
       to: validMmdd(s.to) ? s.to : prev?.to ?? e.defaults.to,
       easterBefore: int(s.easterBefore, prev?.easterBefore ?? e.defaults.easterBefore, 0, 30),
@@ -141,6 +144,12 @@ export function activeEvent(now: Date, cfg: EventConfig): ActiveEvent | null {
     if (s.enabled && inWindow(e.id, today, s)) return { id: e.id, source: 'schedule', until: null };
   }
   return null;
+}
+
+/** L'événement en cours ouvre-t-il Seeduction TV à tous ? Renvoie son identifiant, sinon null. */
+export function eventOpensVod(now: Date, cfg: EventConfig): EventId | null {
+  const a = activeEvent(now, cfg);
+  return a && cfg.events[a.id]?.vod ? a.id : null;
 }
 
 /** Prochaine période (ou celle en cours) d'un événement : sert à l'écran d'administration. */

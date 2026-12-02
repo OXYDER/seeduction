@@ -8,26 +8,28 @@
 
 import { languageAtoms } from './language';
 
-export type VodReason = 'staff' | 'uploader' | 'founder' | 'donor';
+export type VodReason = 'staff' | 'uploader' | 'founder' | 'donor' | 'event';
 
 const STAFF = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'];
 
-export const VOD_RULE_TEXT = 'Réservé aux donateurs, aux membres fondateurs et aux uploaders.';
+export const VOD_RULE_TEXT = 'Réservé aux donateurs, aux membres fondateurs et aux uploaders (ouvert à tous pendant certains événements).';
 
 export const VOD_REASON_LABELS: Record<VodReason, string> = {
   staff: "Équipe du site",
   uploader: 'Uploader',
   founder: 'Membre fondateur',
   donor: 'Donateur',
+  event: 'Ouvert à tous (événement)',
 };
 
 /** Pourquoi ce compte a accès au catalogue, ou null s'il n'y a pas accès. Se juge sur le COMPTE (pas sur un profil famille). */
-export function vodAccess(u: { role?: string | null; founderAt?: Date | null; donorUntil?: Date | null } | null | undefined, now: Date = new Date()): VodReason | null {
+export function vodAccess(u: { role?: string | null; founderAt?: Date | null; donorUntil?: Date | null } | null | undefined, now: Date = new Date(), eventOpen: string | null = null): VodReason | null {
   if (!u) return null;
   if (u.role && STAFF.includes(u.role)) return 'staff';
   if (u.role === 'UPLOADER') return 'uploader';
   if (u.founderAt) return 'founder';
   if (u.donorUntil && u.donorUntil.getTime() > now.getTime()) return 'donor';
+  if (eventOpen) return 'event'; // un événement en cours ouvre le catalogue à tous les membres
   return null;
 }
 

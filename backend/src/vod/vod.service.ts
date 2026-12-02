@@ -9,6 +9,7 @@ import { RecommendationsService } from '../torrents/recommendations.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
+import { vodEvent } from '../common/utils/vod-event';
 import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodAccess, vodHealth, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason } from '../common/utils/vod';
 import { audioLanguageNames, subtitleNames } from '../common/utils/language-names';
 import { EpisodeInfoService } from './episode-info.service';
@@ -121,7 +122,7 @@ export class VodService {
   async access(accountId: string): Promise<VodReason | null> {
     const u = await this.prisma.user.findUnique({ where: { id: accountId }, select: { role: true, founderAt: true, donorUntil: true, status: true, deletedAt: true } });
     if (!u || u.status === 'BANNED' || u.deletedAt) return null;
-    return vodAccess(u);
+    return vodAccess(u, new Date(), vodEvent.name);
   }
 
   async assertAccess(accountId: string): Promise<VodReason> {
@@ -132,7 +133,7 @@ export class VodService {
 
   async status(accountId: string) {
     const reason = await this.access(accountId);
-    return { eligible: !!reason, reason, label: reason ? VOD_REASON_LABELS[reason] : null, rule: VOD_RULE_TEXT, promo: await this.promo().catch(() => null) };
+    return { eligible: !!reason, reason, label: reason === 'event' ? `Ouvert à tous : ${vodEvent.name}` : reason ? VOD_REASON_LABELS[reason] : null, rule: VOD_RULE_TEXT, promo: await this.promo().catch(() => null) };
   }
 
   private promoCache: { at: number; value: { movies: number; series: number; fresh: number; hoursWeek: number; covers: string[] } } | null = null;

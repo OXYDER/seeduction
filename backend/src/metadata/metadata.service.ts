@@ -1,4 +1,5 @@
 import { gal, isExtraId, mergeResults, richExtra, searchExtra } from './extra-providers';
+import { pickTrailer, Trailer } from './trailer-pick';
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -475,8 +476,8 @@ export class MetadataService {
           .filter((s: any) => s.season_number > 0)
           .map((s: any) => ({ number: s.season_number, name: s.name, episodeCount: s.episode_count ?? null, airDate: s.air_date ?? null }));
 
-    const yt: any[] = (r.videos?.results ?? []).filter((v: any) => v.site === 'YouTube');
-    const trailer = yt.find((v) => v.type === 'Trailer' && v.official) ?? yt.find((v) => v.type === 'Trailer') ?? yt.find((v) => v.type === 'Teaser') ?? null;
+    // Bande-annonce : toujours la meilleure vidéo disponible (français, puis anglais ; à défaut teaser ou extrait), et si la fiche n'en a aucune, des recherches plus larges (autres langues, saisons d'une série).
+    const trailer: Trailer | null = pickTrailer(r.videos?.results) ?? (await this.tmdbTrailerFallback(type, r.id, r.number_of_seasons).catch(() => null));
 
     const person = (p: any, role: string, position: number, detail?: string): EntityDraft => ({
       type: 'PERSON', role, name: p.name, source: 'tmdb', externalId: String(p.id), imageUrl: img(p.profile_path), detail, position,
@@ -1118,6 +1119,64 @@ export class MetadataService {
           await this.prisma.torrent.update({ where: { id: t.id }, data: { metadata: { ...((cur?.metadata as object) ?? {}), trailerTried: true } as any } }).catch(() => undefined);
         }
       }
+    }
+  }
+
+  // ------------------------------------------------------------------ bandes-annonces
+
+  /** Recherche plus large quand TMDB ne donne aucune bande-annonce : toutes les langues courantes, puis les trois dernières saisons d'une série. */
+  private async tmdbTrailerFallback(type: 'movie' | 'tv', id: string | number, seasons?: number | null): Promise<Trailer | null> {
+    const wide = await this.fetchJson(`${TMDB_API}/${type}/${encodeURIComponent(String(id))}?append_to_response=videos&include_video_language=fr,en,es,de,it,pt,ja,ko,null&api_key=${this.tmdbKey}`, 'TMDB');
+    let found = pickTrailer(wide?.videos?.results);
+    if (found || type !== 'tv') return found;
+    const last = Math.max(1, Number(seasons ?? wide?.number_of_seasons) || 1);
+    for (let n = last; n >= Math.max(1, last - 2) && !found; n--) {
+      const s = await this.fetchJson(`${TMDB_API}/tv/${encodeURIComponent(String(id))}/season/${n}?append_to_response=videos&include_video_language=fr,en,null&api_key=${this.tmdbKey}`, 'TMDB').catch(() => null);
+      found = pickTrailer(s?.videos?.results);
+    }
+    return found;
+  }
+
+  /** Meilleure bande-annonce d'une fiche TMDB (appel léger : seulement les vidéos), avec les recherches de secours. */
+  private async tmdbTrailerFor(type: 'movie' | 'tv', id: string | number): Promise<Trailer | null> {
+    const r = await this.fetchJson(`${TMDB_API}/${type}/${encodeURIComponent(String(id))}?append_to_response=videos&include_video_language=fr,en,null&api_key=${this.tmdbKey}`, 'TMDB');
+    return pickTrailer(r?.videos?.results) ?? (await this.tmdbTrailerFallback(type, id, r?.number_of_seasons));
+  }
+
+  /**
+   * Films et séries sans bande-annonce : on la cherche à nouveau petit à petit, parce qu'elle sort souvent après la fiche (le lendemain, après 3 jours, 7 jours,
+   * puis chaque mois, 8 fois au plus). Les fiches venues de TVmaze sont rattachées à TMDB par leur identifiant IMDb. Cinq fiches toutes les 15 minutes.
+   */
+  @Cron('*/15 * * * *')
+  async retryTrailers() {
+    if (!this.tmdbKey) return;
+    const rows = await this.prisma.$queryRaw<{ id: string; metaExternalId: string; metaSource: string; metadata: any }[]>`
+      SELECT id, "metaExternalId", "metaSource", metadata FROM "Torrent"
+      WHERE "metaSource" IN ('tmdb', 'tvmaze') AND "metaExternalId" IS NOT NULL AND status::text <> 'REJECTED'
+        AND (metadata IS NULL OR (metadata->'trailer') IS NULL OR jsonb_typeof(metadata->'trailer') = 'null')
+        AND COALESCE((metadata->>'trailerChecks')::int, 0) < 8
+        AND ((metadata->>'trailerCheckedAt') IS NULL
+          OR (metadata->>'trailerCheckedAt')::timestamptz < now() - (CASE COALESCE((metadata->>'trailerChecks')::int, 0)
+               WHEN 1 THEN interval '1 day' WHEN 2 THEN interval '3 days' WHEN 3 THEN interval '7 days' ELSE interval '30 days' END))
+      ORDER BY (metadata->>'trailerCheckedAt') ASC NULLS FIRST, "createdAt" DESC LIMIT 5`;
+    for (const t of rows) {
+      let trailer: Trailer | null = null;
+      try {
+        if (t.metaSource === 'tmdb') {
+          trailer = await this.tmdbTrailerFor(this.galleryKind('tmdb', t.metadata) === 'SERIE' ? 'tv' : 'movie', t.metaExternalId);
+        } else if (t.metadata?.imdbId) {
+          const f = await this.fetchJson(`${TMDB_API}/find/${encodeURIComponent(String(t.metadata.imdbId))}?external_source=imdb_id&api_key=${this.tmdbKey}`, 'TMDB');
+          const tv = f?.tv_results?.[0]; const movie = f?.movie_results?.[0];
+          if (tv || movie) trailer = await this.tmdbTrailerFor(tv ? 'tv' : 'movie', (tv ?? movie).id);
+        }
+      } catch (err: any) {
+        this.logger.warn(`Bande-annonce de ${t.id} : ${err?.message ?? err}`);
+      }
+      try {
+        const cur = await this.prisma.torrent.findUnique({ where: { id: t.id }, select: { metadata: true } });
+        const m = ((cur?.metadata ?? {}) as Record<string, any>);
+        await this.prisma.torrent.update({ where: { id: t.id }, data: { metadata: { ...m, ...(trailer && !m.trailer ? { trailer } : {}), trailerCheckedAt: new Date().toISOString(), trailerChecks: (Number(m.trailerChecks) || 0) + 1 } as any } });
+      } catch { /* la fiche a pu être supprimée entre-temps */ }
     }
   }
 

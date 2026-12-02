@@ -46,7 +46,7 @@
 .ctl-dev-body { padding: 0 16px 16px; display: grid; gap: 12px; }
 .ctl-np { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 14px; border-radius: 10px; overflow: hidden; background: var(--bg-panel-raised); }
 .ctl-np-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(26px) brightness(0.4) saturate(1.3); transform: scale(1.3); z-index: 0; }
-.ctl-np > * { position: relative; z-index: 1; }
+.ctl-np > :not(.ctl-np-bg) { position: relative; z-index: 1; } /* sans le fond flou : il doit rester en position absolue, sinon il prend la première colonne de la grille */
 .ctl-np img { width: 96px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6); }
 .ctl-np h4 { margin: 0; font-size: 17px; line-height: 1.25; text-wrap: balance; }
 .ctl-scrub { width: 100%; accent-color: var(--gold); margin: 6px 0 0; padding: 0; background: none; border: 0; }

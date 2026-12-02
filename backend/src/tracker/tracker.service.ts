@@ -1,5 +1,6 @@
 import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { vodAccess } from '../common/utils/vod';
+import { vodEvent } from '../common/utils/vod-event';
 import { PrismaService } from '../common/prisma.service';
 import { PeerEvent } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
@@ -166,7 +167,7 @@ export class TrackerService {
       this.prisma.personalFreeleech.findUnique({ where: { userId_torrentId: { userId: user.id, torrentId: torrent.id } } }),
     ]);
     // Lecture du catalogue vidéo : le spectateur n'a pas de ratio à gérer (ni de ratio minimum ni de hit & run), seuls ceux qui seedent comptent. Le marqueur ne vaut que pour un compte qui a droit au catalogue.
-    const vodFree = params.vod === true && vodAccess(user) !== null;
+    const vodFree = params.vod === true && vodAccess(user, new Date(), vodEvent.name) !== null;
     const isFree = torrent.freeleech || !!globalFreeleech || (!!personal && personal.expiresAt > new Date())
       || (!!user.freeleechUntil && user.freeleechUntil > new Date()) || vodFree;
 
