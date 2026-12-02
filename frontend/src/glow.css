@@ -1,0 +1,57 @@
+/* ============================================================================
+   Lueur (glow) du thème Prestige et de ses ambiances.
+   Chargée en dernier. La teinte est celle de l'accent du site (--acc-rgb) : la lueur suit donc la couleur choisie, la couleur libre et « l'accent suit la catégorie ».
+   --gl règle l'intensité de partout à la fois : 1 en sombre, plus douce en clair, plus marquée pour l'ambiance Terminal. Pour tout couper : --gl: 0.
+   ============================================================================ */
+:root[data-theme="prestige"] { --gl: 1; --gl-a: rgba(var(--acc-rgb), calc(0.30 * var(--gl))); --gl-b: rgba(var(--acc-rgb), calc(0.55 * var(--gl))); --gl-c: rgba(var(--acc-rgb), calc(0.80 * var(--gl))); }
+:root[data-theme="prestige"][data-mode="light"] { --gl: 0.38; }
+:root[data-theme="prestige"][data-ambiance="terminal"] { --gl: 1.5; }
+:root[data-theme="prestige"][data-ambiance="cinema"] { --gl: 1.15; }
+
+/* ---------- Surfaces : un halo d'accent très discret autour des cadres, qui se renforce au survol des cartes ---------- */
+:root[data-theme="prestige"] :is(.panel, .hr-card, .fy-card, .st-board, .ha-btn, .community-tile, .home-cust-panel, .dm-window, .account-menu) {
+  box-shadow: var(--s5-shadow), 0 0 34px -14px var(--gl-a), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+:root[data-theme="prestige"] :is(.hr-card, .fy-card, .ha-btn, .community-tile, .stat-tile, .badge-tile):hover {
+  border-color: rgba(var(--acc-rgb), 0.55);
+  box-shadow: var(--s5-shadow), 0 0 0 1px rgba(var(--acc-rgb), 0.18), 0 0 38px -8px var(--gl-b), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+:root[data-theme="prestige"] .poster-card:hover .poster-art { box-shadow: 0 24px 44px -14px var(--gl-b), 0 0 30px -6px var(--gl-a); }
+:root[data-theme="prestige"] .stat-tile { box-shadow: 0 0 30px -16px var(--gl-a); }
+
+/* ---------- Boutons : lueur par filtre (n'entre pas en conflit avec les ombres existantes) ---------- */
+:root[data-theme="prestige"] :is(button:not(.secondary):not(.icon-btn):not(.danger):not(.rail-btn):not(.rail2-btn):not(.side-burger):not([class*="hs-"]):not([class*="top-"]):not([class*="cr-"]), .download-btn, a.download-btn):not(:disabled) {
+  filter: drop-shadow(0 0 7px var(--gl-a));
+}
+:root[data-theme="prestige"] :is(button:not(.secondary):not(.icon-btn):not(.danger):not(.rail-btn):not(.rail2-btn):not(.side-burger):not([class*="hs-"]):not([class*="top-"]):not([class*="cr-"]), .download-btn, a.download-btn):not(:disabled):hover {
+  filter: drop-shadow(0 0 14px var(--gl-c)) brightness(1.06);
+}
+:root[data-theme="prestige"] button.secondary:not(:disabled):hover { box-shadow: 0 0 18px -6px var(--gl-b); }
+
+/* ---------- Champs : le focus s'allume ---------- */
+:root[data-theme="prestige"] :is(input, select, textarea):focus { box-shadow: 0 0 0 4px rgba(var(--acc-rgb), 0.2), 0 0 24px -2px var(--gl-b); }
+
+/* ---------- Titres et icônes ---------- */
+:root[data-theme="prestige"] h1 { text-shadow: 0 0 34px var(--gl-a); }
+:root[data-theme="prestige"] .panel-title .title-icon, :root[data-theme="prestige"] .top-grp.here .top-ico { filter: drop-shadow(0 0 6px var(--gl-b)); }
+:root[data-theme="prestige"] .side-brand img, :root[data-theme="prestige"] .top-brand img, :root[data-theme="prestige"] .brand img { filter: drop-shadow(0 0 10px var(--gl-b)); }
+
+/* ---------- Navigation et onglets actifs ---------- */
+:root[data-theme="prestige"] .top-grp.here .top-grp-btn { box-shadow: 0 0 22px -8px var(--gl-b), inset 0 0 0 1px rgba(var(--acc-rgb), 0.22); }
+:root[data-theme="prestige"] :is(.tabs button.on, .np-tab.on, .ctl-tabs button.on) { box-shadow: 0 0 22px -8px var(--gl-b); text-shadow: 0 0 12px var(--gl-a); }
+
+/* ---------- Pastilles, barres, points d'état ---------- */
+:root[data-theme="prestige"] .badge { box-shadow: 0 0 14px -5px var(--gl-a); }
+:root[data-theme="prestige"] :is(.fy-bar > i, .hr-bar > i, .rank-progress-fill) { box-shadow: 0 0 14px var(--gl-b); }
+:root[data-theme="prestige"] .live-dot:not(.off) { box-shadow: 0 0 10px 1px currentColor; }
+:root[data-theme="prestige"] .live-ctl-dot.good, :root[data-theme="prestige"] .live-ctl-dot.ok, :root[data-theme="prestige"] .live-ctl-dot.bad { box-shadow: 0 0 9px currentColor; }
+
+/* ---------- Ambiances ---------- */
+/* Terminal : le texte phosphorescent des écrans à tube */
+:root[data-ambiance="terminal"] :is(h1, h2, h3, .panel-title, a, button, .badge) { text-shadow: 0 0 8px rgba(var(--acc-rgb), 0.45); }
+/* Papier : une feuille ne brille pas, on garde juste un souffle sur les boutons */
+:root[data-ambiance="papier"] :is(.panel, .hr-card, .fy-card) { box-shadow: var(--s5-shadow); }
+:root[data-ambiance="papier"] h1 { text-shadow: none; }
+
+/* ---------- Respect des préférences : pas d'effet pour qui demande moins de mouvement et de contraste ---------- */
+@media (prefers-contrast: more) { :root[data-theme="prestige"] { --gl: 0; } }

@@ -1560,16 +1560,19 @@ a.pill:hover { background: rgba(var(--acc-rgb),0.12); color: var(--gold-bright);
   .shell.collapsed .side-head .side-brand { padding: 4px 0; }
 }
 
-/* ---- Pastille de categorie sur les affiches (une couleur par type de contenu) ---- */
+/* ---- Pastille de categorie : style « ultra net ». Verre sombre teinté, filet de la couleur de la catégorie, barre pleine à gauche et lueur (la couleur vient de --cat, posée par CategoryTag.tsx) ---- */
 .cat-tag {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 9px; border-radius: 4px;
-  font-size: 10.5px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap;
-  color: #0b0f1e; box-shadow: 0 3px 10px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.35); overflow: hidden; text-overflow: ellipsis;
-  /* Un aplat de couleur pastel (voir CATEGORY_STYLE) posé sur un fond sombre paraissait plat : ce dégradé (clair en
-     haut, plus sombre en bas) donne un peu de relief sans changer la teinte de chaque catégorie. Superposé via
-     background-image (la couleur elle-même vient de backgroundColor en style inline, sur CategoryTag.tsx). */
-  background-image: linear-gradient(160deg, rgba(255,255,255,0.5), rgba(255,255,255,0) 45%, rgba(0,0,0,0.22) 100%);
+  --cat: #e0b84a;
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 9px 3px 10px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--cat) 58%, #fff);
+  background-color: color-mix(in srgb, var(--cat) 14%, #080b17);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--cat) 20%, transparent), transparent 70%);
+  border: 1px solid color-mix(in srgb, var(--cat) 58%, transparent);
+  box-shadow: inset 3px 0 0 var(--cat), 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 14px -2px color-mix(in srgb, var(--cat) 38%, transparent), 0 4px 10px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 0 9px color-mix(in srgb, var(--cat) 60%, transparent);
 }
+.cat-tag[role="link"]:hover { border-color: var(--cat); box-shadow: inset 3px 0 0 var(--cat), 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 22px 0 color-mix(in srgb, var(--cat) 60%, transparent), 0 4px 10px rgba(0, 0, 0, 0.45); }
 .poster-badges { align-items: flex-start; }
 
 /* Colonne "Catégorie" de la liste (Browse, vue tableau) : le badge a une hauteur fixe proche de celle de la ligne
@@ -1579,7 +1582,7 @@ a.pill:hover { background: rgba(var(--acc-rgb),0.12); color: var(--gold-bright);
    de façon fiable — d'où une valeur fixe. Le padding normal de la cellule reste, pour garder un espace entre les
    lignes. */
 td.cat-cell { vertical-align: middle; }
-td.cat-cell .cat-tag { display: flex; height: 44px; width: 140px; border-radius: 4px; box-sizing: border-box; justify-content: center; }
+td.cat-cell .cat-tag { display: flex; height: 44px; width: 140px; border-radius: 3px; box-sizing: border-box; justify-content: center; text-align: center; white-space: normal; line-height: 1.15; font-size: 10px; letter-spacing: 0.05em; text-overflow: clip; }
 .entity-card { position: relative; }
 .entity-card .entity-cat { position: absolute; top: 8px; left: 8px; z-index: 2; max-width: calc(100% - 16px); }
 

@@ -75,3 +75,13 @@ html:root[data-mode="light"][data-theme="prestige"][data-ev][data-evc] {
 :root[data-mode="light"] .recharts-default-tooltip { background: #fff !important; border-color: rgba(15, 23, 42, 0.16) !important; color: #131828 !important; box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.35); }
 :root[data-mode="light"] .recharts-default-tooltip .recharts-tooltip-label { color: #131828 !important; }
 :root[data-mode="light"] .recharts-cartesian-axis-tick-value { fill: #5a6480; }
+
+/* Pastille de catégorie en mode clair : fond pâle teinté, texte foncé de la même teinte (la règle générée plus haut repose sur l'ancien aplat de couleur) */
+:root[data-mode="light"] .cat-tag {
+  color: color-mix(in srgb, var(--cat) 72%, #000);
+  background-color: color-mix(in srgb, var(--cat) 13%, #fff);
+  background-image: none;
+  border-color: color-mix(in srgb, var(--cat) 55%, transparent);
+  box-shadow: inset 3px 0 0 var(--cat), 0 1px 6px -1px color-mix(in srgb, var(--cat) 30%, transparent);
+  text-shadow: none;
+}
