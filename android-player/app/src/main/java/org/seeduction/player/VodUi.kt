@@ -89,6 +89,28 @@ fun Context.sharpGlass(color: Int, radiusDp: Float = 3f, strength: Float = 0.14f
     return android.graphics.drawable.LayerDrawable(arrayOf(base, strip)).apply { setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(1, dp(3)) }
 }
 
+/** Barre pleine à gauche (3 dp) sur fond transparent : marque un titre de rangée ou de section, comme les barres des pastilles du site. */
+fun Context.accentBar(color: Int = Ui.GOLD): android.graphics.drawable.Drawable {
+    val strip = GradientDrawable().apply { setColor(color) }
+    return android.graphics.drawable.LayerDrawable(arrayOf(GradientDrawable().apply { setColor(Color.TRANSPARENT) }, strip))
+        .apply { setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(1, dp(3)) }
+}
+
+/** Titre de rangée ou de section « ultra net » : petites capitales espacées avec la barre dorée à gauche. */
+fun Context.sectionTitle(text: String, sizeSp: Float = 14f): TextView = label(text, sizeSp, Ui.TEXT, Ui.black).apply {
+    isAllCaps = true; letterSpacing = 0.08f; background = accentBar(); setPadding(dp(11), dp(3), 0, dp(3))
+}
+
+/** Pastilles défilantes (genres) : une pastille « ultra net » par genre, sur une seule ligne qu'on fait glisser. */
+fun Context.chipStrip(items: List<String>, accent: Int = Color.parseColor("#8A97B8")): View {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    items.forEach { g ->
+        row.addView(label(g, 11f, Ui.TEXT, Ui.bold).apply { isAllCaps = true; letterSpacing = 0.06f; setPadding(dp(12), dp(4), dp(9), dp(4)); background = sharpGlass(accent, 3f, 0.12f) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+    }
+    return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(row) }
+}
+
 fun roundRect(color: Int, radiusPx: Float, stroke: Int? = null, strokePx: Int = 0) = GradientDrawable().apply {
     setColor(color); cornerRadius = radiusPx; if (stroke != null) setStroke(strokePx, stroke)
 }
@@ -282,9 +304,9 @@ fun AppCompatActivity.railView(rail: VodRail): View {
     val side = if (tv) c.dp(48) else c.dp(16)
     val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(18), 0, 0); clipChildren = false; clipToPadding = false }
     val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, 0, c.dp(10), c.dp(8)) }
-    head.addView(c.label(rail.title, 17f, Ui.TEXT, Ui.black).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    head.addView(c.sectionTitle(rail.title, 14.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (rail.more != null) {
-        val more = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(c.dp(12), c.dp(6), c.dp(6), c.dp(6)); background = roundRect(Ui.SURFACE2, c.dpf(16f), Ui.LINE, 1); setOnClickListener { openMore(rail.title, rail.more) }; tvFocus(16f) }
+        val more = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(c.dp(12), c.dp(6), c.dp(6), c.dp(6)); background = c.sharpGlass(Ui.GOLD, 3f, 0.10f, false); setOnClickListener { openMore(rail.title, rail.more) }; tvFocus(3f) }
         more.addView(c.label("Voir tout", 12.5f, Ui.TEXT, Ui.bold)); more.addView(c.icon(R.drawable.ic_chevron, 18, Ui.GOLD))
         head.addView(more)
     }

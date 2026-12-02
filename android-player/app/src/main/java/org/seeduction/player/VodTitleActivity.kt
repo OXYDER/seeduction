@@ -112,8 +112,8 @@ class VodTitleActivity : AppCompatActivity() {
     }
 
     /** Une petite étiquette arrondie (« ★ Recommandé », « ⚡ Le plus rapide », « HDR »). */
-    private fun badge(text: String, fg: Int, bg: Int, stroke: Int? = null) = label(text, 10.5f, fg, Ui.black).apply {
-        letterSpacing = 0.04f; setPadding(dp(8), dp(3), dp(8), dp(3)); background = roundRect(bg, dpf(5f), stroke, if (stroke != null) 1 else 0)
+    private fun badge(text: String, accent: Int) = label(text, 10.5f, Color.rgb((Color.red(accent) + 255 * 2) / 3, (Color.green(accent) + 255 * 2) / 3, (Color.blue(accent) + 255 * 2) / 3), Ui.black).apply {
+        letterSpacing = 0.06f; setPadding(dp(11), dp(3), dp(8), dp(3)); background = sharpGlass(accent, 3f, 0.22f)
     }
 
     /** Ce qui décrit une release : langues en toutes lettres, taille et détails techniques, ce que permettent le torrent et la connexion, sous-titres. */
@@ -130,9 +130,9 @@ class VodTitleActivity : AppCompatActivity() {
     private fun releaseBadges(o: VodOption, many: Boolean): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         fun add(v: View) { box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }) }
-        if (o.recommended && many) add(badge("★ RECOMMANDÉ", Ui.INK, Ui.GOLD))
-        if (o.fastest) add(badge("⚡ LE PLUS RAPIDE", Color.parseColor("#34D399"), Color.parseColor("#0F2A22"), Color.parseColor("#34D399")))
-        if (o.hdr) add(badge("HDR", Ui.GOLD2, Color.parseColor("#2A2310")))
+        if (o.recommended && many) add(badge("★ RECOMMANDÉ", Ui.GOLD))
+        if (o.fastest) add(badge("⚡ LE PLUS RAPIDE", Color.parseColor("#34D399")))
+        if (o.hdr) add(badge("HDR", Ui.GOLD2))
         return box
     }
 
@@ -301,7 +301,7 @@ class VodTitleActivity : AppCompatActivity() {
             col.addView(label(t.title, 30f, Ui.TEXT, Ui.black).apply { maxLines = 2 })
             t.tagline?.let { col.addView(label(it, 13f, Ui.GOLD2).apply { setPadding(0, dp(2), 0, 0); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.ITALIC) }) }
             metaLine(t).takeIf { it.isNotEmpty() }?.let { col.addView(label(it, 13f, Ui.MUTED, Ui.medium).apply { setPadding(0, dp(6), 0, 0) }) }
-            if (t.genres.isNotEmpty()) col.addView(label(t.genres.joinToString("  •  "), 12.5f, Ui.TEXT, Ui.medium).apply { setPadding(0, dp(2), 0, 0) })
+            if (t.genres.isNotEmpty()) col.addView(chipStrip(t.genres).apply { setPadding(0, dp(8), 0, 0) })
             row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             rightCol = col
             content.addView(row)
@@ -322,7 +322,7 @@ class VodTitleActivity : AppCompatActivity() {
             head.addView(label(t.title, 31f, Ui.TEXT, Ui.black).apply { maxLines = 3; setShadowLayer(12f, 0f, 2f, Color.BLACK) })
             t.tagline?.let { head.addView(label(it, 13.5f, Ui.GOLD2).apply { setPadding(0, dp(3), 0, 0); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.ITALIC); setShadowLayer(8f, 0f, 1f, Color.BLACK) }) }
             metaLine(t).takeIf { it.isNotEmpty() }?.let { head.addView(label(it, 13f, Ui.TEXT, Ui.medium).apply { setPadding(0, dp(7), 0, 0) }) }
-            if (t.genres.isNotEmpty()) head.addView(label(t.genres.joinToString("  •  "), 12.5f, Ui.MUTED, Ui.medium).apply { setPadding(0, dp(2), 0, 0) })
+            if (t.genres.isNotEmpty()) head.addView(chipStrip(t.genres).apply { setPadding(0, dp(8), 0, 0) })
             hero.addView(head, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
             content.addView(hero)
         }
@@ -368,13 +368,13 @@ class VodTitleActivity : AppCompatActivity() {
         playEpisode(e, scope)
     }
 
-    private fun section(t: String) = label(t, 17f, Ui.TEXT, Ui.black).apply { setPadding(side(), dp(22), side(), dp(8)) }
+    private fun section(t: String): View = LinearLayout(this).apply { setPadding(side(), dp(22), side(), dp(8)); addView(sectionTitle(t, 14.5f)) }
 
     private fun row(title: String, info: String, infoColor: Int, percent: Int?, num: String? = null, onClick: () -> Unit): View {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = roundRect(Ui.SURFACE, dpf(10f)); setPadding(dp(12), dp(11), dp(10), dp(11))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.10f, false); setPadding(dp(12), dp(11), dp(10), dp(11))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(4), side(), dp(4)) }
-            isClickable = true; isFocusable = true; setOnClickListener { onClick() }; tvFocus(10f)
+            isClickable = true; isFocusable = true; setOnClickListener { onClick() }; tvFocus(4f)
         }
         if (num != null) box.addView(label(num, 22f, Ui.GOLD, Ui.black).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

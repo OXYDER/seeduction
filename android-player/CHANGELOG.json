@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.7",
+    "date": "2026-12-02",
+    "notes": [
+      "Look plus moderne : titres de rangées et de sections avec leur barre dorée, genres en pastilles, étiquettes de qualité, lignes d'épisodes et bouton « Voir tout » au même style que le site."
+    ]
+  },
+  {
     "version": "1.7.6",
     "date": "2026-12-02",
     "notes": [
