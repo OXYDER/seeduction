@@ -1296,6 +1296,29 @@ model ImportEvent {
   @@index([createdAt])
 }
 
+// Erreurs du site regroupées (Admin > Erreurs) : une ligne par erreur distincte, avec un compteur. L'empreinte (clé) regroupe celles qui ne diffèrent que par un identifiant.
+model ErrorLog {
+  fingerprint String   @id
+  category    String // api | sql | serveur | tache | site
+  level       String // error | warn
+  message     String
+  context     String?
+  route       String?
+  method      String?
+  status      Int?
+  code        String?
+  stack       String?
+  userId      String?
+  userAgent   String?
+  count       Int      @default(1)
+  firstAt     DateTime @default(now())
+  lastAt      DateTime @default(now())
+  resolved    Boolean  @default(false)
+
+  @@index([lastAt])
+  @@index([category, lastAt])
+}
+
 // Lien de réinitialisation de mot de passe émis par le staff (à usage unique, court).
 model PasswordReset {
   id        String    @id @default(uuid())

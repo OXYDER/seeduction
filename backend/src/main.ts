@@ -1,9 +1,12 @@
-import { NestFactory } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { MetricsService } from './monitoring/metrics.service';
 import { lockState } from './lockdown/lockdown-state';
+import { CapturingLogger } from './common/capturing-logger';
+import { ErrorCaptureFilter } from './common/error-capture.filter';
+import { noteCrash } from './common/crash-file';
 
 // Les champs Prisma BigInt (ratio, tailles de torrent, ...) font planter
 // JSON.stringify par défaut ; on les sérialise en string pour tous les endpoints.
@@ -11,8 +14,12 @@ import { lockState } from './lockdown/lockdown-state';
   return this.toString();
 };
 
+// Arrêt brutal (exception ou promesse rejetée jamais traitée) : la cause est notée avant la mort du processus, pour Admin > Erreurs. N'empêche pas l'arrêt, ne change rien d'autre.
+process.on('uncaughtExceptionMonitor', (err, origin) => noteCrash(err, origin));
+
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, logger: new CapturingLogger() });
+  app.useGlobalFilters(new ErrorCaptureFilter(app.get(HttpAdapterHost).httpAdapter));
 
   // Adresse IP réelle du visiteur (limites de débit, journaux) : on fait confiance à N proxys devant le backend (2 par défaut : Nginx Proxy Manager + le nginx du site ; 3 avec Cloudflare).
   (app.getHttpAdapter().getInstance() as any).set('trust proxy', Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS ?? 2) || 2));

@@ -16,8 +16,10 @@ import './ambiances.css';
 import './app.css';
 import './store/sessionCleanup';
 import { watchSystemMode } from './lib/theme';
+import { watchErrors } from './lib/errorReport';
 
 watchSystemMode(); // « Auto » : suit le système en direct
+watchErrors(); // erreurs JavaScript du navigateur -> Admin > Erreurs
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

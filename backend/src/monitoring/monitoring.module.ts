@@ -11,11 +11,13 @@ import { SportsModule } from '../sports/sports.module';
 import { TelegramModule } from '../telegram/telegram.module';
 import { PresenceModule } from '../presence/presence.module';
 import { SiteHistoryService } from './site-history.service';
+import { ErrorLogService } from './error-log.service';
+import { ErrorClientController, ErrorLogController } from './error-log.controller';
 
 @Module({
   imports: [NotificationsModule, SportsModule, TelegramModule, PresenceModule],
-  controllers: [MonitoringController, CspReportController],
-  providers: [MonitoringService, MetricsService, HealthService, SecurityWatchService, CspReportService, SiteHistoryService],
+  controllers: [MonitoringController, CspReportController, ErrorLogController, ErrorClientController],
+  providers: [MonitoringService, MetricsService, HealthService, SecurityWatchService, CspReportService, SiteHistoryService, ErrorLogService],
   exports: [MetricsService, HealthService],
 })
 export class MonitoringModule {}

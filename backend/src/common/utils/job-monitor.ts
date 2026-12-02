@@ -16,6 +16,8 @@ export interface JobState {
   lastError: string | null;
 }
 
+import { recordError } from './error-sink';
+
 export class JobMonitor {
   private jobs = new Map<string, JobState>();
   private startedAt = Date.now();
@@ -38,6 +40,7 @@ export class JobMonitor {
     const s = this.state(name);
     s.fails++; s.lastRunFailed = true; s.lastFailAt = Date.now();
     s.lastError = String((error as Error)?.message ?? error).slice(0, 300);
+    recordError({ category: 'tache', context: name, message: String((error as Error)?.message ?? error), stack: (error as Error)?.stack }); // visible dans Admin > Erreurs
   }
 
   snapshot(): JobState[] { return [...this.jobs.values()].sort((a, b) => a.name.localeCompare(b.name)); }
