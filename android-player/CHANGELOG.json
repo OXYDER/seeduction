@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.6",
+    "date": "2026-12-02",
+    "notes": [
+      "Écran de chargement lisible sur toutes les pochettes : les informations (titre, mémoire tampon, pairs, débit) s'affichent sur un panneau sombre, même quand l'image est très claire."
+    ]
+  },
+  {
     "version": "1.7.5",
     "date": "2026-12-02",
     "notes": [

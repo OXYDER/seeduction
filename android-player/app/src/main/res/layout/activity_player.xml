@@ -23,7 +23,7 @@
             android:id="@+id/bgCover"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:alpha="0.30"
+            android:alpha="0.20"
             android:scaleType="centerCrop" />
 
         <ImageView
@@ -36,12 +36,18 @@
             android:src="@drawable/ic_back" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:layout_marginHorizontal="32dp"
+            android:background="@drawable/bg_load_panel"
             android:gravity="center_horizontal"
+            android:minWidth="340dp"
             android:orientation="vertical"
-            android:paddingHorizontal="40dp">
+            android:paddingStart="34dp"
+            android:paddingTop="22dp"
+            android:paddingEnd="30dp"
+            android:paddingBottom="22dp">
 
             <TextView
                 android:id="@+id/loadTitle"
@@ -51,6 +57,10 @@
                 android:gravity="center"
                 android:maxLines="2"
                 android:textColor="#F5F7FC"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="6"
                 android:textSize="22sp" />
 
             <ProgressBar
@@ -80,6 +90,10 @@
                 android:maxWidth="420dp"
                 android:text="Connexion à Seeduction…"
                 android:textColor="#F5F7FC"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="6"
                 android:textSize="15sp" />
 
             <TextView
@@ -89,7 +103,11 @@
                 android:layout_marginTop="6dp"
                 android:gravity="center"
                 android:maxWidth="460dp"
-                android:textColor="#9BA3BA"
+                android:textColor="#C3CAE0"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="6"
                 android:textSize="12.5sp" />
 
             <TextView
