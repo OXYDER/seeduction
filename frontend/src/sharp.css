@@ -35,3 +35,20 @@
 :root[data-theme="prestige"] .perk-card.perk-tv { --c: #e0b84a; grid-column: 1 / -1; background-color: color-mix(in srgb, var(--c) 12%, #080b17); }
 :root[data-theme="prestige"] .perk-card ul { margin: 2px 0 6px; padding-left: 20px; display: grid; gap: 3px; color: var(--text-dim); }
 :root[data-theme="prestige"][data-mode="light"] .perk-card { background-color: color-mix(in srgb, var(--c) 8%, #fff); box-shadow: inset 3px 0 0 var(--c); }
+
+/* ---------- Statistiques (Vue d'ensemble de l'administration, page Statistiques) : chaque thème dans son propre cadre, avec une barre de titre ---------- */
+:root[data-theme="prestige"] .st-section {
+  position: relative; gap: 12px; padding: 0 0 16px; overflow: hidden; border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--acc1) 30%, var(--s5-line, rgba(255, 255, 255, 0.1)));
+  background: linear-gradient(180deg, rgba(var(--acc-rgb), 0.05), transparent 110px), rgba(8, 11, 23, 0.5);
+  box-shadow: inset 3px 0 0 var(--acc1), 0 0 28px -14px var(--gl-a);
+}
+:root[data-theme="prestige"] .st-section > h2 {
+  margin: 0; padding: 11px 16px 10px 20px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  background: rgba(var(--acc-rgb), 0.10); border-bottom: 1px solid color-mix(in srgb, var(--acc1) 30%, transparent); text-shadow: 0 0 12px var(--gl-a);
+}
+:root[data-theme="prestige"] .st-section > :not(h2) { margin-left: 18px; margin-right: 14px; }
+:root[data-theme="prestige"] .st-section > .grid { gap: 10px; }
+:root[data-theme="prestige"][data-mode="light"] .st-section { background: linear-gradient(180deg, rgba(var(--acc-rgb), 0.06), transparent 110px), rgba(255, 255, 255, 0.75); box-shadow: inset 3px 0 0 var(--acc1); }
+:root[data-theme="prestige"][data-mode="light"] .st-section > h2 { text-shadow: none; }
+
