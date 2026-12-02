@@ -53,5 +53,23 @@
 :root[data-ambiance="papier"] :is(.panel, .hr-card, .fy-card) { box-shadow: var(--s5-shadow); }
 :root[data-ambiance="papier"] h1 { text-shadow: none; }
 
+/* ---------- Deuxième passe : le reste du site ---------- */
+/* Lignes et cartes de torrents, groupes de versions : une barre et une lueur d'accent au survol */
+:root[data-theme="prestige"] :is(.tv-comfy-row, .tv-detail-card, .tv-compact-row, .vg):hover {
+  box-shadow: inset 3px 0 0 var(--acc1), 0 0 24px -10px var(--gl-b); border-color: rgba(var(--acc-rgb), 0.4);
+}
+/* Tableaux : la ligne survolée s'allume */
+:root[data-theme="prestige"] tbody tr:hover > td { background: rgba(var(--acc-rgb), calc(0.07 * var(--gl))); }
+:root[data-theme="prestige"] tbody tr:hover > td:first-child { box-shadow: inset 3px 0 0 var(--acc1); }
+/* Menus déroulants, fenêtres, infobulles et messages : un halo autour de ce qui flotte */
+:root[data-theme="prestige"] :is(.top-menu, .toast-mini, .trailer-modal-inner, .notif-panel, .dm-dock .dm-window) { filter: drop-shadow(0 0 16px var(--gl-a)); }
+/* Lecture en cours sur l'accueil */
+:root[data-theme="prestige"] .cw-card.playing .cw-poster { box-shadow: 0 0 28px -4px var(--gl-b); }
+/* Liens, cases cochées */
+:root[data-theme="prestige"] a:not(.download-btn):not(.poster-card):hover { text-shadow: 0 0 12px var(--gl-a); }
+:root[data-theme="prestige"] input[type="checkbox"]:checked, :root[data-theme="prestige"] input[type="radio"]:checked { filter: drop-shadow(0 0 5px var(--gl-b)); }
+/* Messages du forum et du chat : une fine lueur sur le cadre */
+:root[data-theme="prestige"] :is(.forum-post) { box-shadow: 0 0 26px -16px var(--gl-a); }
+
 /* ---------- Respect des préférences : pas d'effet pour qui demande moins de mouvement et de contraste ---------- */
 @media (prefers-contrast: more) { :root[data-theme="prestige"] { --gl: 0; } }
