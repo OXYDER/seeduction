@@ -4301,6 +4301,9 @@ button.hl-cash:disabled { opacity: 0.45; filter: grayscale(0.5); }
 .cw-eq b:nth-child(4) { animation-delay: 0.1s; }
 @keyframes cw-eq { 0%, 100% { height: 25%; } 50% { height: 100%; } }
 .cw-now { color: var(--gold-bright, #f3d47a); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cw-card.paused .cw-wave i, .cw-card.paused .cw-eq b { animation-play-state: paused; } /* en pause : les vagues et l'égaliseur s'arrêtent */
+.cw-card.paused .cw-wave { opacity: 0.45; }
+.cw-dev { display: block; color: var(--acc-light, var(--text-dim)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .cw-wave i, .cw-eq b { animation: none; } }
 .cw-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border-radius: 50%; display: none; place-items: center; font-size: 11px; background: rgba(8, 10, 22, 0.85); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); cursor: pointer; z-index: 2; }
 .cw-card:hover .cw-x, .cw-x:focus-visible { display: grid; }
