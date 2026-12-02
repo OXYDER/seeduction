@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { AdultService } from '../adult/adult.service';
 import { PrismaService } from '../common/prisma.service';
 import { spendDonatedFirst } from '../common/utils/points';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -8,7 +9,7 @@ const LIKE_BONUS_POINTS = 1;
 
 @Injectable()
 export class SocialService {
-  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService, private adult: AdultService) {}
 
   // ------------------------------------------------------------------ « merci » sur un torrent
 
@@ -116,7 +117,7 @@ export class SocialService {
   async notifyFollowers(torrentId: string) {
     const torrent = await this.prisma.torrent.findUnique({
       where: { id: torrentId },
-      select: { id: true, name: true, uploaderId: true, entities: { select: { entityId: true, entity: { select: { name: true } } } } },
+      select: { id: true, name: true, uploaderId: true, categoryId: true, entities: { select: { entityId: true, entity: { select: { name: true } } } } },
     });
     if (!torrent || torrent.entities.length === 0) return;
 
@@ -128,6 +129,8 @@ export class SocialService {
     // Une seule notification par membre, même s'il suit plusieurs éléments de ce torrent.
     const firstMatch = new Map<string, string>();
     for (const f of follows) if (!firstMatch.has(f.userId)) firstMatch.set(f.userId, nameById.get(f.entityId) ?? '');
+    // Un torrent de catégorie adulte ne prévient que ceux qui ont activé le contenu pour adultes
+    for (const userId of [...firstMatch.keys()]) if ((await this.adult.hiddenFor(userId)).includes(torrent.categoryId)) firstMatch.delete(userId);
     if (firstMatch.size === 0) return;
 
     await this.notifications.notifyMany([...firstMatch.entries()].map(([userId, entityName]) => ({

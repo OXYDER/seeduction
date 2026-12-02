@@ -2,6 +2,7 @@ import { playerFromUserAgent } from '../common/utils/player-agent';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { TorrentsService } from '../torrents/torrents.service';
+import { AdultService } from '../adult/adult.service';
 import { PrismaService } from '../common/prisma.service';
 import { isFinished, isResumable, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from '../common/utils/watch-progress';
 
@@ -53,7 +54,7 @@ export class StreamService {
   private sessions = new Map<string, Session>(); // clé = id du torrent en base
   private playSessions = new Map<string, PlaySession>(); // clé = jeton à usage unique remis au lecteur desktop
 
-  constructor(private torrents: TorrentsService, private prisma: PrismaService) {
+  constructor(private torrents: TorrentsService, private prisma: PrismaService, private adult: AdultService) {
     setInterval(() => this.cleanupIdle(), 5 * 60_000).unref();
   }
 
@@ -164,19 +165,20 @@ export class StreamService {
 
   /**
    * « Continuer à regarder » de l'accueil : ce que le membre a commencé sans finir (le plus récent d'abord, un seul épisode par série), et pour les séries dont le dernier épisode vu est terminé,
-   * l'épisode suivant s'il est déjà sur Seeduction (même résolution et même langue de préférence). Le contenu adulte n'y figure jamais.
+   * l'épisode suivant s'il est déjà sur Seeduction (même résolution et même langue de préférence). Le contenu adulte n'y figure que si le membre l'a activé dans son compte (`viewerId` : le profil qui regarde).
    */
-  async continueWatching(accountId: string) {
+  async continueWatching(accountId: string, viewerId?: string) {
+    const hidden = await this.adult.hiddenFor(viewerId ?? accountId);
     const rows = await this.prisma.playbackPosition.findMany({
       where: { userId: accountId, updatedAt: { gt: new Date(Date.now() - 90 * 86_400_000) } },
       orderBy: { updatedAt: 'desc' },
       take: 150,
       select: {
         torrentId: true, fileIndex: true, positionSeconds: true, durationSeconds: true, updatedAt: true,
-        torrent: { select: { id: true, name: true, coverImage: true, status: true, season: true, episode: true, metaSource: true, metaExternalId: true, resolution: true, language: true, category: { select: { name: true, adult: true, parent: { select: { adult: true } } } } } },
+        torrent: { select: { id: true, categoryId: true, name: true, coverImage: true, status: true, season: true, episode: true, metaSource: true, metaExternalId: true, resolution: true, language: true, category: { select: { name: true, adult: true, parent: { select: { adult: true } } } } } },
       },
     });
-    const usable = rows.filter((r) => r.torrent.status === 'APPROVED' && !r.torrent.category?.adult && !r.torrent.category?.parent?.adult);
+    const usable = rows.filter((r) => r.torrent.status === 'APPROVED' && !hidden.includes(r.torrent.categoryId));
     const seenTorrent = new Set<string>();
     const seenSeries = new Set<string>();
     const resume: any[] = [];
@@ -206,7 +208,7 @@ export class StreamService {
         const options = await this.prisma.torrent.findMany({
           where: {
             status: 'APPROVED', metaSource: t.metaSource, metaExternalId: t.metaExternalId, season: { in: numVariants(cand.season) }, episode: { in: numVariants(cand.episode) },
-            category: { adult: false, OR: [{ parentId: null }, { parent: { adult: false } }] },
+            ...(hidden.length ? { categoryId: { notIn: hidden } } : {}),
           },
           take: 12, select: { id: true, name: true, coverImage: true, resolution: true, language: true, seeders: true },
         });

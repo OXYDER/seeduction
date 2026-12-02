@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { AdultService } from '../adult/adult.service';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -24,7 +25,7 @@ export interface Viewer { accountId: string; role: string }
 export class TeamsService implements OnModuleInit {
   private log = new Logger('Teams');
 
-  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService, private adult: AdultService) {}
 
   // ------------------------------------------------------------------ détection automatique
 
@@ -175,7 +176,8 @@ export class TeamsService implements OnModuleInit {
         return { id: a.id, message: a.message, proof: a.proof, createdAt: a.createdAt, user: u ? { id: u.id, username: u.username, avatarUrl: u.avatarUrl, memberClass: u.memberClass } : null, uploaded: Number(u?.uploaded ?? 0), downloaded: Number(u?.downloaded ?? 0), torrents: u?._count.torrentsUploaded ?? 0, memberSince: u?.createdAt ?? null };
       });
     }
-    const releases = await this.prisma.torrent.findMany({ where: { releaseGroup: team.slug, status: 'APPROVED' }, orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, name: true, size: true, seeders: true, leechers: true, createdAt: true, coverImage: true, resolution: true } });
+    const hiddenCats = await this.adult.hiddenFor(v.accountId);
+    const releases = await this.prisma.torrent.findMany({ where: { releaseGroup: team.slug, status: 'APPROVED', ...(hiddenCats.length ? { categoryId: { notIn: hiddenCats } } : {}) }, orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, name: true, size: true, seeders: true, leechers: true, createdAt: true, coverImage: true, resolution: true } });
     const mineTeam = await this.prisma.teamMember.findFirst({ where: { userId: v.accountId } });
     return {
       id: team.id, name: team.name, tag: team.tag, description: team.description, requirements: team.requirements, logoUrl: team.logoUrl, bannerUrl: team.bannerUrl, slogan: team.slogan, accent: team.accent, monthlyGoal: team.monthlyGoal, recruiting: team.recruiting, createdAt: team.createdAt,
@@ -334,13 +336,15 @@ export class TeamsService implements OnModuleInit {
     const hidden = (userId: string) => { const r = rows.find((x) => x.userId === userId); return !!(r?.anonymous || uById.get(userId)?.anonymousTeam) && !manage && userId !== v.accountId; };
     const nameOf = (userId: string) => (hidden(userId) ? 'Anonyme' : uById.get(userId)?.username ?? '(ancien membre)');
     const base = { releaseGroup: team.slug, status: 'APPROVED' as const };
+    const hiddenCats = await this.adult.hiddenFor(v.accountId);
+    const shown = { ...base, ...(hiddenCats.length ? { categoryId: { notIn: hiddenCats } } : {}) }; // listes de noms : sans le contenu pour adultes masqué par le membre
     const [monthRel, monthAgg, seedAgg, byUploader, recent, weak] = await Promise.all([
       this.prisma.torrent.count({ where: { ...base, createdAt: { gte: monthStart } } }),
       this.prisma.torrent.aggregate({ where: { ...base, createdAt: { gte: monthStart } }, _sum: { size: true } }),
       this.prisma.torrent.aggregate({ where: base, _sum: { seeders: true, leechers: true } }),
       this.prisma.torrent.groupBy({ by: ['uploaderId'], where: { ...base, createdAt: { gte: monthStart }, uploaderId: { in: ids } }, _count: { _all: true }, _sum: { size: true }, orderBy: { _count: { uploaderId: 'desc' } }, take: 10 }),
-      this.prisma.torrent.findMany({ where: base, orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, name: true, createdAt: true, uploaderId: true, anonymousUpload: true } }),
-      manage ? this.prisma.torrent.findMany({ where: { ...base, seeders: { lte: 2 } }, orderBy: { seeders: 'asc' }, take: 8, select: { id: true, name: true, seeders: true, leechers: true } }) : Promise.resolve([] as { id: string; name: string; seeders: number; leechers: number }[]),
+      this.prisma.torrent.findMany({ where: shown, orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, name: true, createdAt: true, uploaderId: true, anonymousUpload: true } }),
+      manage ? this.prisma.torrent.findMany({ where: { ...shown, seeders: { lte: 2 } }, orderBy: { seeders: 'asc' }, take: 8, select: { id: true, name: true, seeders: true, leechers: true } }) : Promise.resolve([] as { id: string; name: string; seeders: number; leechers: number }[]),
     ]);
     const posts = await this.prisma.teamPost.findMany({ where: { teamId: id }, orderBy: { createdAt: 'desc' }, take: 5, select: { id: true, title: true, kind: true, createdAt: true } });
     const online = users.filter((u) => u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < 15 * 60_000).length;

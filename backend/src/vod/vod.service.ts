@@ -352,7 +352,7 @@ export class VodService {
     const idsRail = async (ids: string[]) => (ids.length ? (await get({ ids, sort: 'seeders', limit: 24 })).items.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : []);
 
     const [cont, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked] = await Promise.all([
-      this.streams.continueWatching(viewer.accountId).catch(() => ({ resume: [], next: [] } as any)),
+      this.streams.continueWatching(viewer.accountId, viewer.userId).catch(() => ({ resume: [], next: [] } as any)),
       get({ sort: 'new', limit: 24 }),
       get({ sort: 'seeders', limit: 24 }),
       get({ kinds: ['SERIE'], sort: 'new', limit: 20 }),

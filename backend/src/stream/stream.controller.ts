@@ -75,7 +75,7 @@ export class StreamController {
   @UseGuards(JwtAuthGuard)
   @Get('continue')
   continueWatching(@Req() req: any) {
-    return this.streamService.continueWatching(req.user.accountId ?? req.user.userId);
+    return this.streamService.continueWatching(req.user.accountId ?? req.user.userId, req.user.userId);
   }
 
   /** Retire un titre de « Continuer à regarder ». */

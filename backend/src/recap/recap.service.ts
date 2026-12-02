@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { AdultService } from '../adult/adult.service';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -17,7 +18,7 @@ export class RecapService {
   private readonly logger = new Logger(RecapService.name);
   private cmp = new Map<string, { at: number; up: Map<string, number>; pts: Map<string, number> }>();
 
-  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService, private adult: AdultService) {}
 
   /** Les 12 derniers mois (le mois en cours compris), du plus récent au plus ancien. */
   months(createdAt: Date) {
@@ -89,12 +90,13 @@ export class RecapService {
   private async period(userId: string, range: MonthRange, current: boolean) {
     const until = new Date(range.end.getTime() + 12 * 3_600_000);
     const inMonth = { gte: range.start, lt: range.end };
+    const hiddenCats = await this.adult.hiddenFor(userId); // le contenu pour adultes ne figure dans le récap que si le membre l'a activé
 
     const [snaps, base, positions, ledger, badgeRows, completed, uploadsApproved, comments, forumPosts, everyone] = await Promise.all([
       this.prisma.ratioSnapshot.findMany({ where: { userId, takenAt: { gte: range.start, lt: until } }, orderBy: { takenAt: 'asc' }, select: { takenAt: true, uploaded: true, downloaded: true } }),
       this.prisma.ratioSnapshot.findFirst({ where: { userId, takenAt: { lt: range.start } }, orderBy: { takenAt: 'desc' }, select: { takenAt: true, uploaded: true, downloaded: true } }),
       this.prisma.playbackPosition.findMany({
-        where: { userId, updatedAt: inMonth, torrent: { category: { adult: false, OR: [{ parentId: null }, { parent: { adult: false } }] } } },
+        where: { userId, updatedAt: inMonth, ...(hiddenCats.length ? { torrent: { categoryId: { notIn: hiddenCats } } } : {}) },
         select: { torrentId: true, fileIndex: true, positionSeconds: true, durationSeconds: true, torrent: { select: { name: true, season: true, episode: true, metaSource: true, metaExternalId: true, coverImage: true } } },
         take: 2000,
       }),

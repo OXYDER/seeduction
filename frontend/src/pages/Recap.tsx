@@ -145,7 +145,7 @@ export default function Recap() {
           {d.watching.other.length > 0 && (
             <div className="muted" style={{ fontSize: 13 }}>Films et autres : {d.watching.other.map((o) => o.title + ' (' + hours(o.seconds) + ')').join(' · ')}</div>
           )}
-          <span className="muted" style={{ fontSize: 12 }}>Seul ce qui est lu dans Seeduction TV compte (jamais le contenu pour adultes). Le temps est approximatif.</span>
+          <span className="muted" style={{ fontSize: 12 }}>Seul ce qui est lu dans Seeduction TV compte (le contenu pour adultes n'y figure que si tu l'as activé dans ton compte). Le temps est approximatif.</span>
         </div>
       )}
 

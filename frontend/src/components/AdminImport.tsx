@@ -48,7 +48,7 @@ export function ImportAdmin() {
 
   useEffect(() => {
     loadSources(); loadEvents(); loadStatus(); loadRobot();
-    api.get('/categories').then((r) => setLeafCats((r.data as any[]).flatMap((c) => (c.children?.length ? c.children : [c]).map((x: any) => x.name)))).catch(() => undefined);
+    api.get('/categories', { params: { includeAdult: 1 } }).then((r) => setLeafCats((r.data as any[]).flatMap((c) => (c.children?.length ? c.children : [c]).map((x: any) => x.name)))).catch(() => undefined);
   }, [loadSources, loadEvents, loadStatus]);
   // Suivi en direct : plus rapide quand un import tourne.
   useEffect(() => {
