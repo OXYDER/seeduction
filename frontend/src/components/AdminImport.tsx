@@ -28,7 +28,8 @@ const Go = (n: number) => `${(n / 1e9).toFixed(2)} Go`;
 /** Admin > Import : releases terminées d'un qBittorrent -> Seeduction, automatiquement (NFO par FTP, approbation, seed). */
 export function ImportAdmin() {
   const [sources, setSources] = useState<Source[] | null>(null);
-  const [running, setRunning] = useState<{ sourceId: string; dryRun: boolean } | null>(null);
+  const [running, setRunning] = useState<{ sourceId: string; dryRun: boolean; startedAt?: number; last?: string } | null>(null);
+  const [queued, setQueued] = useState<{ id: string; dryRun: boolean } | null>(null);
   const [events, setEvents] = useState<ImportEvent[]>([]);
   const [robot, setRobot] = useState<any>(null);
   const [leafCats, setLeafCats] = useState<string[]>([]);
@@ -43,7 +44,7 @@ export function ImportAdmin() {
   const loadSources = useCallback(() => api.get('/importer/sources').then((r) => setSources(r.data)).catch((e) => setError(e.response?.data?.message ?? 'Chargement impossible')), []);
   const loadEvents = useCallback(() => api.get('/importer/events', { params: { limit: 80 } }).then((r) => setEvents(r.data)).catch(() => undefined), []);
   const loadRobot = useCallback(() => api.get('/importer/bot').then((r) => setRobot(r.data)).catch(() => undefined), []);
-  const loadStatus = useCallback(() => api.get('/importer/status').then((r) => setRunning(r.data.running)).catch(() => undefined), []);
+  const loadStatus = useCallback(() => api.get('/importer/status').then((r) => { setRunning(r.data.running); setQueued(r.data.queued ?? null); }).catch(() => undefined), []);
 
   useEffect(() => {
     loadSources(); loadEvents(); loadStatus(); loadRobot();
@@ -62,7 +63,7 @@ export function ImportAdmin() {
     try { await api.patch(`/importer/sources/${s.id}`, { enabled: !s.enabled }); ok(s.enabled ? 'Import désactivé' : 'Import activé : la prochaine passe aura lieu dans la minute'); loadSources(); } catch (e) { fail(e); }
   }
   async function runNow(s: Source, dryRun: boolean) {
-    try { await api.post(`/importer/sources/${s.id}/run`, { dryRun }); ok(dryRun ? 'Essai lancé : voir le journal ci-dessous' : 'Import lancé : voir le journal ci-dessous'); loadStatus(); setTimeout(loadEvents, 800); } catch (e) { fail(e); }
+    try { const r = await api.post(`/importer/sources/${s.id}/run`, { dryRun }); ok(r.data?.queued ? 'Demande mise en file : elle démarre dès que la passe en cours est terminée (voir le bandeau ci-dessous)' : dryRun ? 'Essai lancé : voir le journal ci-dessous' : 'Import lancé : voir le journal ci-dessous'); loadStatus(); setTimeout(loadEvents, 800); } catch (e) { fail(e); }
   }
   async function remove(s: Source) {
     if (!window.confirm(`Supprimer la source « ${s.name} » et sa mémoire ? Les torrents déjà envoyés restent sur le site.`)) return;
@@ -152,6 +153,12 @@ export function ImportAdmin() {
         </div>
       )}
 
+      {running && (
+        <div className="panel muted" style={{ fontSize: 13 }}>
+          ⏳ {running.dryRun ? 'Essai' : 'Passe'} en cours sur « {sources?.find((x) => x.id === running.sourceId)?.name ?? '…'} »{running.startedAt ? ` depuis ${Math.max(0, Math.round((Date.now() - running.startedAt) / 60000))} min` : ''}
+          {running.last ? ` · étape : ${running.last}` : ''}{queued ? ` · une demande de « ${sources?.find((x) => x.id === queued.id)?.name ?? '…'} » attend derrière` : ''}
+        </div>
+      )}
       {sources === null && <Loading />}
       {sources?.length === 0 && !editing && <div className="panel"><p className="muted">Aucune source pour l'instant.</p></div>}
 
@@ -173,8 +180,8 @@ export function ImportAdmin() {
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               <button type="button" onClick={() => toggle(s)}>{s.enabled ? 'Désactiver' : '▶ Activer'}</button>
               <button type="button" className="secondary" onClick={() => test(s)}>🔎 Tester</button>
-              <button type="button" className="secondary" disabled={!!running} onClick={() => runNow(s, true)}>Essai</button>
-              <button type="button" className="secondary" disabled={!!running} onClick={() => runNow(s, false)}>Lancer maintenant</button>
+              <button type="button" className="secondary" disabled={!!queued} title={running ? "Une passe est en cours : ta demande sera mise en file" : undefined} onClick={() => runNow(s, true)}>Essai</button>
+              <button type="button" className="secondary" disabled={!!queued} title={running ? "Une passe est en cours : ta demande sera mise en file" : undefined} onClick={() => runNow(s, false)}>Lancer maintenant</button>
               {((s.counts.REVIEW ?? 0) + (s.counts.READY ?? 0)) > 0 && <button type="button" onClick={() => setOpenReview(openReview === s.id ? null : s.id)}>🔍 À vérifier ({(s.counts.REVIEW ?? 0) + (s.counts.READY ?? 0)})</button>}
               <button type="button" className="secondary" onClick={() => showItems(s)}>Historique</button>
               <button type="button" className="secondary" onClick={() => setEditing(s)}>✏️ Modifier</button>

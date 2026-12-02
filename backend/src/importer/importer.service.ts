@@ -50,7 +50,12 @@ const regexList = (v: any, what: string): string[] => {
 @Injectable()
 export class ImporterService {
   private readonly logger = new Logger(ImporterService.name);
-  private running: { sourceId: string; dryRun: boolean; startedAt: number } | null = null;
+  private running: { sourceId: string; dryRun: boolean; startedAt: number; last: string } | null = null;
+  /** Lancement manuel demandé pendant une autre passe : il démarre dès qu'elle se termine. */
+  private queued: { id: string; dryRun: boolean } | null = null;
+
+  /** Étape en cours (pour dire où une passe est restée bloquée). */
+  private step(what: string) { if (this.running) this.running.last = what.slice(0, 200); }
   private warnedNoNfo = new Set<string>();
   /** Échecs de suite d'une même release (par processus) : au bout de MAX_REPEATED_FAILURES passes, elle passe dans « À vérifier ». */
   private repeatedFailures = new Map<string, number>();
@@ -168,7 +173,7 @@ export class ImporterService {
   }
 
   status() {
-    return { running: this.running };
+    return { running: this.running, queued: this.queued };
   }
 
   private async event(sourceId: string | null, level: 'INFO' | 'WARN' | 'ERROR', message: string) {
@@ -213,17 +218,25 @@ export class ImporterService {
   /** Planification : toutes les minutes, les sources actives dont la dernière passe date de plus de `intervalMinutes`. */
   @Cron('* * * * *')
   async tick() {
-    if (this.running) return;
+    if (this.running) {
+      // Chien de garde : une passe qui dure plus de 30 minutes est bloquée (FTP ou client qui ne répond plus). Sans cela, elle empêcherait toutes les suivantes, y compris l'envoi des releases validées à la main.
+      const age = Date.now() - this.running.startedAt;
+      if (age < 30 * 60_000) return;
+      const r = this.running;
+      this.running = null;
+      this.logger.warn(`Import : passe bloquée depuis ${Math.round(age / 60_000)} min (dernière étape : ${r.last}), abandonnée`);
+      await this.event(r.sourceId, 'ERROR', `La passe était bloquée depuis ${Math.round(age / 60_000)} min (dernière étape : ${r.last}) : elle est abandonnée, la suivante reprend dans une minute.`).catch(() => undefined);
+      return;
+    }
     try {
-      const sources = await this.prisma.importSource.findMany({ where: { enabled: true } });
-      for (const s of sources) {
-        const cfg = s.config as unknown as ImportConfig;
-        const ready = await this.prisma.importItem.count({ where: { sourceId: s.id, status: 'READY' } });
-        if (s.lastRunAt && Date.now() - s.lastRunAt.getTime() < (cfg.intervalMinutes ?? 10) * 60_000) { if (ready) await this.execute(s.id, false, true); continue; }
-        await this.execute(s.id, false);
-      }
-      // Sources désactivées : seuls les éléments validés à la main sont envoyés.
-      for (const s of await this.prisma.importSource.findMany({ where: { enabled: false, items: { some: { status: 'READY' } } } })) await this.execute(s.id, false, true);
+      // 1. Releases validées à la main d'abord, pour toutes les sources (même désactivées) : elles n'attendent plus derrière de longues passes.
+      for (const s of await this.prisma.importSource.findMany({ where: { items: { some: { status: 'READY' } } }, select: { id: true } })) await this.execute(s.id, false, true);
+      // 2. Passes complètes : la source qui n'a pas tourné depuis le plus longtemps passe en premier. Avant, l'ordre était toujours le même : quand les passes des premières
+      //    sources duraient plus que l'intervalle, la dernière de la liste n'avait jamais son tour.
+      const due = (await this.prisma.importSource.findMany({ where: { enabled: true } }))
+        .filter((s) => !s.lastRunAt || Date.now() - s.lastRunAt.getTime() >= ((s.config as unknown as ImportConfig).intervalMinutes ?? 10) * 60_000)
+        .sort((a, b) => (a.lastRunAt?.getTime() ?? 0) - (b.lastRunAt?.getTime() ?? 0));
+      for (const s of due) await this.execute(s.id, false);
       // Journal : on ne garde que 14 jours.
       if (new Date().getMinutes() === 0) await this.prisma.importEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 14 * 86400_000) } } });
     } catch (err: any) {
@@ -233,10 +246,11 @@ export class ImporterService {
 
   /** Lancement à la demande (bouton « Lancer maintenant » / « Essai ») : en arrière-plan, le suivi se lit dans le journal. */
   async start(id: string, dryRun: boolean) {
-    if (this.running) throw new BadRequestException('Un import est déjà en cours : patiente quelques instants');
     if (!(await this.prisma.importSource.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException('Source introuvable');
+    // Une passe est déjà en cours (parfois sur une autre source, plusieurs minutes) : la demande est mise en file et part dès qu'elle est finie, avant les passes automatiques.
+    if (this.running) { this.queued = { id, dryRun }; return { started: true, queued: true }; }
     void this.execute(id, dryRun);
-    return { started: true };
+    return { started: true, queued: false };
   }
 
   /** Releases terminées : une ou plusieurs catégories qBittorrent (séparées par des virgules), ou une étiquette, ou tout. */
@@ -460,12 +474,13 @@ export class ImporterService {
 
   private async execute(id: string, dryRun: boolean, onlyReady = false) {
     if (this.running) return;
-    this.running = { sourceId: id, dryRun, startedAt: Date.now() };
+    const mine = { sourceId: id, dryRun, startedAt: Date.now(), last: 'démarrage' };
+    this.running = mine;
     const src = await this.prisma.importSource.findUnique({ where: { id } });
-    if (!src) { this.running = null; return; }
+    if (!src) { if (this.running === mine) this.running = null; return; }
     const cfg = src.config as unknown as ImportConfig;
     const secrets = openSecrets(src.secrets);
-    const ev = (level: 'INFO' | 'WARN' | 'ERROR', msg: string) => this.event(id, level, (dryRun ? '(essai) ' : '') + msg);
+    const ev = (level: 'INFO' | 'WARN' | 'ERROR', msg: string) => { mine.last = msg.slice(0, 200); return this.event(id, level, (dryRun ? '(essai) ' : '') + msg); };
     let lastError: string | null = null;
     try {
       if (!dryRun && !onlyReady) await this.prisma.importSource.update({ where: { id }, data: { lastRunAt: new Date() } });
@@ -474,9 +489,12 @@ export class ImporterService {
       const uploaderId = robot.id;
       if (src.uploaderId !== robot.id) await this.prisma.importSource.update({ where: { id }, data: { uploaderId: robot.id } }).catch(() => undefined);
       const q = new Qbit(cfg.qbit.url, cfg.qbit.username, secrets.qbitPassword);
+      this.step('connexion à qBittorrent');
       await q.login();
+      this.step('mise en seed des torrents envoyés');
       await this.seedPass(src.id, uploaderId, cfg, q, dryRun, ev);
 
+      this.step('liste des releases terminées dans qBittorrent');
       const list = (await this.listCompleted(q, cfg)).sort((a, b) => (a.completion_on || a.added_on) - (b.completion_on || b.added_on));
       await this.readyPass(id, uploaderId, cfg, secrets, q, list, dryRun, ev);
       if (onlyReady) { await this.seedPass(src.id, uploaderId, cfg, q, dryRun, ev); return; }
@@ -512,6 +530,7 @@ export class ImporterService {
 
         let buf: Buffer; let nfo = '';
         try {
+          this.step(`export du .torrent et lecture du NFO / MediaInfo : ${t.name}`);
           buf = await q.exportTorrent(t.hash);
           if (!buf.length || buf[0] !== 0x64) throw new Error("le fichier exporté n'est pas un .torrent");
           nfo = await nfoFor(cfg, secrets, id, t);
@@ -532,6 +551,7 @@ export class ImporterService {
           continue;
         }
         if (dryRun) { await ev('INFO', `enverrait : ${t.name} → ${chosen.name}`); sent++; continue; }
+        this.step(`envoi sur Seeduction : ${t.name}`);
         if (await this.publish(id, uploaderId, cfg, q, t, buf, nfo, chosen, ev)) sent++;
         if (cfg.delaySeconds) await sleep(cfg.delaySeconds * 1000);
       }
@@ -542,7 +562,11 @@ export class ImporterService {
       await ev('ERROR', lastError);
     } finally {
       if (!dryRun) await this.prisma.importSource.update({ where: { id }, data: { lastError } }).catch(() => undefined);
-      this.running = null;
+      if (this.running === mine) { // une passe abandonnée par le chien de garde ne doit pas libérer la suivante
+        this.running = null;
+        const next = this.queued;
+        if (next) { this.queued = null; void this.execute(next.id, next.dryRun); }
+      }
     }
   }
 
@@ -650,6 +674,7 @@ export class ImporterService {
       const detail: any = it.detail ?? {};
       const o = detail.override ?? {};
       if (dryRun) { await ev('INFO', `enverrait (validé à la main) : ${it.name} → ${o.categoryName ?? '?'}`); continue; }
+      this.step(`envoi d'une release validée à la main : ${it.name}`);
       const t = list.find((x) => x.hash === it.key);
       if (!t) { await ev('WARN', `${it.name} — introuvable dans qBittorrent (supprimé ou hors catégorie)`); await back('introuvable dans qBittorrent : vérifie la catégorie, puis valide à nouveau'); continue; }
       if (!o.categoryId) { await back('catégorie manquante'); continue; }
