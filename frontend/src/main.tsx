@@ -17,10 +17,11 @@ import './glow.css';
 import './sharp.css';
 import './app.css';
 import './store/sessionCleanup';
-import { watchSystemMode } from './lib/theme';
+import { applyRadii, readRadii, watchSystemMode } from './lib/theme';
 import { watchErrors } from './lib/errorReport';
 
 watchSystemMode(); // « Auto » : suit le système en direct
+applyRadii(readRadii()); // angles choisis (droits par défaut)
 watchErrors(); // erreurs JavaScript du navigateur -> Admin > Erreurs
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

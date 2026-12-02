@@ -2,7 +2,7 @@ import { playGoalHorn } from '../lib/goalHorn';
 import Ic from './Ic';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import HeaderPopover from './HeaderPopover';
-import { ACCENTS, AMBIANCES, setAccent, setAmbiance, setCustomAccent, readCustom, useAccent, useAmbiance, useCategoryAccentEnabled, setCategoryAccentEnabled, setMode, useMode, type Mode } from '../lib/theme';
+import { ACCENTS, AMBIANCES, RADIUS_GROUPS, setRadius, useRadii, setAccent, setAmbiance, setCustomAccent, readCustom, useAccent, useAmbiance, useCategoryAccentEnabled, setCategoryAccentEnabled, setMode, useMode, type Mode } from '../lib/theme';
 import { fitAccent, MIN_CONTRAST } from '../lib/accentColor';
 import { useEventTheme } from '../store/eventTheme';
 import { ART } from '../lib/eventArt';
@@ -15,6 +15,7 @@ export default function ThemeSwitcher() {
   const accent = useAccent();
   const mode = useMode();
   const ambiance = useAmbiance();
+  const radii = useRadii();
   const forced = AMBIANCES.find((a) => a.value === ambiance)?.forced;
   const custom = accent === 'custom' ? readCustom() : null;
   const [free, setFree] = useState(() => readCustom()?.hex ?? '#e0457b');
@@ -52,6 +53,19 @@ export default function ThemeSwitcher() {
             ))}
           </div>
           )}
+          <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Angles</div>
+          <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+            {RADIUS_GROUPS.map((g) => (
+              <div key={g.key}>
+                <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>{g.label}</div>
+                <div className="view-toggle" role="group" aria-label={g.label} style={{ flexWrap: 'wrap', width: '100%' }}>
+                  {g.options.map((o) => (
+                    <button key={o.px} type="button" className={radii[g.key] === o.px ? 'on' : ''} aria-pressed={radii[g.key] === o.px} onClick={() => setRadius(g.key, o.px)} style={{ fontSize: 11.5, padding: '4px 9px' }}>{o.label}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
           <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Couleur d'accent</div>
           <div className="accent-grid">
             {ACCENTS.map((a) => (

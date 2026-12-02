@@ -247,3 +247,48 @@ export function setCustomAccent(hex: string, notify = true): { dark: FittedAccen
   if (notify) window.dispatchEvent(new Event('seeduction-theme'));
   return { dark, light };
 }
+
+/* ───────────── Angles : droits par défaut, arrondis au choix de chaque membre ─────────────
+ * Trois réglages indépendants : les cadres et sections, les boutons / champs / onglets, les pastilles et étiquettes.
+ * Gardés dans le navigateur (clé « seeduction-radius ») et posés en variables CSS sur <html> (--r-card, --r-ctl, --r-chip) ;
+ * public/theme-init.js les applique avant le premier rendu. Voir sharp.css pour les éléments concernés. */
+export const RADIUS_STORAGE_KEY = 'seeduction-radius';
+export type RadiusGroup = 'card' | 'ctl' | 'chip';
+export type Radii = Record<RadiusGroup, number>;
+export const RADIUS_GROUPS: { key: RadiusGroup; label: string; options: { px: number; label: string }[] }[] = [
+  { key: 'card', label: 'Cadres et sections', options: [{ px: 0, label: 'Droits' }, { px: 4, label: 'Légers' }, { px: 8, label: 'Moyens' }, { px: 14, label: 'Arrondis' }, { px: 22, label: 'Très arrondis' }] },
+  { key: 'ctl', label: 'Boutons, champs et onglets', options: [{ px: 0, label: 'Droits' }, { px: 3, label: 'Légers' }, { px: 6, label: 'Moyens' }, { px: 10, label: 'Arrondis' }, { px: 999, label: 'Pilule' }] },
+  { key: 'chip', label: 'Pastilles et étiquettes', options: [{ px: 0, label: 'Droites' }, { px: 3, label: 'Légères' }, { px: 6, label: 'Moyennes' }, { px: 999, label: 'Pilule' }] },
+];
+export const DEFAULT_RADII: Radii = { card: 0, ctl: 0, chip: 0 };
+
+export function readRadii(): Radii {
+  const out = { ...DEFAULT_RADII };
+  try {
+    const raw = JSON.parse(localStorage.getItem(RADIUS_STORAGE_KEY) ?? 'null');
+    for (const g of RADIUS_GROUPS) if (raw && g.options.some((o) => o.px === raw[g.key])) out[g.key] = raw[g.key];
+  } catch { /* stockage indisponible ou valeur illisible : angles droits */ }
+  return out;
+}
+
+export function applyRadii(r: Radii) {
+  const root = document.documentElement.style;
+  for (const g of RADIUS_GROUPS) root.setProperty(`--r-${g.key}`, `${r[g.key]}px`);
+}
+
+export function setRadius(group: RadiusGroup, px: number) {
+  const next = { ...readRadii(), [group]: px };
+  try { localStorage.setItem(RADIUS_STORAGE_KEY, JSON.stringify(next)); } catch { /* le choix vaut pour cette visite */ }
+  applyRadii(next);
+  window.dispatchEvent(new Event('seeduction-theme'));
+}
+
+export function useRadii(): Radii {
+  const [r, setR] = useState<Radii>(readRadii);
+  useEffect(() => {
+    const update = () => setR(readRadii());
+    window.addEventListener('seeduction-theme', update);
+    return () => window.removeEventListener('seeduction-theme', update);
+  }, []);
+  return r;
+}

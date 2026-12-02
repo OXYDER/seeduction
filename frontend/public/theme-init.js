@@ -17,6 +17,11 @@
     var mode = localStorage.getItem('seeduction-mode');
     var light = amb ? amb === 'papier' : mode === 'light' || (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
     if (light) root.setAttribute('data-mode', 'light');
+    var rd = JSON.parse(localStorage.getItem('seeduction-radius') || 'null');
+    if (rd) {
+      var ok = { card: [0, 4, 8, 14, 22], ctl: [0, 3, 6, 10, 999], chip: [0, 3, 6, 999] };
+      for (var g in ok) if (ok[g].indexOf(rd[g]) >= 0) root.style.setProperty('--r-' + g, rd[g] + 'px');
+    }
     if (accent === 'custom') {
       var c = JSON.parse(localStorage.getItem('seeduction-accent-custom') || 'null');
       var vars = c && (light ? c.light : c.dark);
