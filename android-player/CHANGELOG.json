@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.9",
+    "date": "2026-12-02",
+    "notes": [
+      "Bandes-annonces : plus d'« erreur 152 » quand YouTube refuse la lecture intégrée. L'application se présente correctement à YouTube et, si le propriétaire de la vidéo interdit tout de même l'intégration, elle l'ouvre automatiquement dans l'application YouTube."
+    ]
+  },
+  {
     "version": "1.7.8",
     "date": "2026-12-02",
     "notes": [

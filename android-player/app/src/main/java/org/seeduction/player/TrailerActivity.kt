@@ -44,9 +44,16 @@ class TrailerActivity : AppCompatActivity() {
                 custom?.let { root.removeView(it) }; custom = null; customCb?.onCustomViewHidden(); customCb = null; w.visibility = View.VISIBLE
             }
         }
-        val html = "<html><body style='margin:0;background:#000'><iframe src='https://www.youtube.com/embed/$key?autoplay=1&rel=0&playsinline=1&modestbranding=1' " +
-            "style='position:fixed;inset:0;width:100%;height:100%;border:0' allow='autoplay; fullscreen; encrypted-media; picture-in-picture' allowfullscreen></iframe></body></html>"
-        w.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
+        // Lecteur YouTube par son API : la page se présente avec l'adresse du site (YouTube exige une origine connue : sans elle, « erreur 152 / 153 »), et on est prévenu
+        // quand le propriétaire de la vidéo interdit la lecture intégrée (codes 101, 150, 152, 153) : on l'ouvre alors tout de suite dans l'application YouTube.
+        val origin = Config.SITE
+        val html = "<html><body style='margin:0;background:#000'><div id='p' style='position:fixed;inset:0;width:100%;height:100%'></div>" +
+            "<script src='https://www.youtube.com/iframe_api'></script>" +
+            "<script>function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'$key'," +
+            "playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,origin:'$origin'}," +
+            "events:{onReady:function(e){e.target.playVideo();},onError:function(e){AndroidTrailer.onError(e.data);}}});}</script></body></html>"
+        w.addJavascriptInterface(object { @android.webkit.JavascriptInterface fun onError(code: Int) { runOnUiThread { embedRefused(key, code) } } }, "AndroidTrailer")
+        w.loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
         root.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(8), dp(12), dp(8)) }
@@ -58,6 +65,17 @@ class TrailerActivity : AppCompatActivity() {
         })
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         setContentView(root)
+    }
+
+    /** La lecture intégrée est refusée (vidéo non intégrable, restreinte, introuvable...) : on l'ouvre dans l'application YouTube, ou à défaut dans le navigateur. */
+    private fun embedRefused(key: String, code: Int) {
+        Journal.log("Bande-annonce $key : lecture intégrée refusée (code $code)")
+        android.widget.Toast.makeText(this, "Cette bande-annonce ne peut pas être lue ici : ouverture dans YouTube.", android.widget.Toast.LENGTH_LONG).show()
+        val app = Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$key"))
+        try { startActivity(app) } catch (_: ActivityNotFoundException) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key"))) } catch (_: ActivityNotFoundException) { return }
+        }
+        finish()
     }
 
     @Deprecated("Deprecated in Java")
