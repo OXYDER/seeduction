@@ -52,3 +52,41 @@
 :root[data-theme="prestige"][data-mode="light"] .st-section { background: linear-gradient(180deg, rgba(var(--acc-rgb), 0.06), transparent 110px), rgba(255, 255, 255, 0.75); box-shadow: inset 3px 0 0 var(--acc1); }
 :root[data-theme="prestige"][data-mode="light"] .st-section > h2 { text-shadow: none; }
 
+/* ============================================================================
+   Le langage des pastilles partout : verre sombre teinté, filet de 1 px, barre pleine à gauche pour ce qui est actif ou important, angles courts.
+   ============================================================================ */
+
+/* ---------- Cadres et cartes : filet d'accent et barre à gauche ---------- */
+:root[data-theme="prestige"] :is(.panel, .hr-card, .fy-card, .st-board, .community-tile, .home-cust-panel, .account-menu) {
+  border-color: color-mix(in srgb, var(--acc1) 26%, var(--s5-line, rgba(255, 255, 255, 0.1)));
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--acc1) 80%, transparent), var(--s5-shadow), 0 0 34px -14px var(--gl-a);
+}
+
+/* ---------- Onglets, bascules et sélecteurs : une pastille chacun, l'actif est teinté avec sa barre ---------- */
+:root[data-theme="prestige"] :is(.tabs button, .np-tab, .ctl-tabs button, .view-toggle button, .st-periods button, .lm-bar .view-toggle button) {
+  border-radius: 3px; border: 1px solid color-mix(in srgb, var(--acc1) 24%, transparent); background-color: rgba(8, 11, 23, 0.5);
+  font-weight: 800; letter-spacing: 0.05em; box-shadow: none; text-shadow: none;
+}
+:root[data-theme="prestige"] :is(.tabs button, .np-tab, .ctl-tabs button, .view-toggle button, .st-periods button):hover:not(:disabled) { border-color: color-mix(in srgb, var(--acc1) 55%, transparent); }
+:root[data-theme="prestige"] :is(.tabs button.on, .np-tab.on, .ctl-tabs button.on, .view-toggle button.on, .st-periods button.on, .view-toggle button[aria-pressed="true"], .np-tab[aria-selected="true"]) {
+  background-color: color-mix(in srgb, var(--acc1) 22%, #080b17); border-color: color-mix(in srgb, var(--acc1) 62%, transparent);
+  box-shadow: inset 3px 0 0 var(--acc1), 0 0 16px -4px var(--gl-b); text-shadow: 0 0 10px var(--gl-a);
+}
+/* le trait de soulignement des anciens onglets fait double emploi avec la barre */
+:root[data-theme="prestige"] .tabs.admin-tabs button::after, :root[data-theme="prestige"] .tabs.admin-tabs button.on::after { display: none; }
+
+/* ---------- Boutons secondaires : verre sombre et filet ; la barre apparaît au survol ---------- */
+:root[data-theme="prestige"] button.secondary { border-color: color-mix(in srgb, var(--acc1) 30%, transparent); background-color: rgba(8, 11, 23, 0.45); }
+:root[data-theme="prestige"] button.secondary:hover:not(:disabled) { border-color: color-mix(in srgb, var(--acc1) 65%, transparent); box-shadow: inset 3px 0 0 var(--acc1), 0 0 18px -6px var(--gl-b); }
+
+/* ---------- Champs : au focus, la barre d'accent s'allume ---------- */
+:root[data-theme="prestige"] :is(input, select, textarea):focus { box-shadow: inset 3px 0 0 var(--acc1), 0 0 0 1px color-mix(in srgb, var(--acc1) 50%, transparent), 0 0 24px -2px var(--gl-b); }
+
+/* ---------- Menus : l'entrée survolée prend sa barre ---------- */
+:root[data-theme="prestige"] :is(.top-menu, .account-menu) :is(a, button):hover { background: rgba(var(--acc-rgb), 0.12); box-shadow: inset 3px 0 0 var(--acc1); }
+
+/* ---------- Mode clair ---------- */
+:root[data-theme="prestige"][data-mode="light"] :is(.tabs button, .np-tab, .ctl-tabs button, .view-toggle button, .st-periods button) { background-color: rgba(255, 255, 255, 0.75); }
+:root[data-theme="prestige"][data-mode="light"] :is(.tabs button.on, .np-tab.on, .ctl-tabs button.on, .view-toggle button.on, .st-periods button.on, .view-toggle button[aria-pressed="true"], .np-tab[aria-selected="true"]) { background-color: color-mix(in srgb, var(--acc1) 14%, #fff); text-shadow: none; box-shadow: inset 3px 0 0 var(--acc1); }
+:root[data-theme="prestige"][data-mode="light"] button.secondary { background-color: rgba(255, 255, 255, 0.7); }
+
