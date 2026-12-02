@@ -86,7 +86,8 @@ function run(cmd, argv, cwd, env = {}) {
 function build(platform, version) {
   const dir = path.join(ROOT, 'android-player');
   if (!noBuild) {
-    const javaHome = process.env.JAVA_HOME || ['C:\\Program Files\\Android\\Android Studio\\jbr', '/Applications/Android Studio.app/Contents/jbr/Contents/Home'].find(existsSync);
+    // Le Java d'Android Studio (JDK 21) passe avant JAVA_HOME : le Gradle du projet refuse un JDK trop récent (25 : « BUILD FAILED … 25.0.3 »).
+    const javaHome = ['C:\\Program Files\\Android\\Android Studio\\jbr', '/Applications/Android Studio.app/Contents/jbr/Contents/Home'].find(existsSync) || process.env.JAVA_HOME;
     // Chemin complet entre guillemets : sous Windows, l'interpréteur ne cherche pas dans le dossier courant.
     run(process.platform === 'win32' ? `"${path.join(dir, 'gradlew.bat')}"` : './gradlew', ['--no-daemon', 'assembleRelease', '-q'], dir, javaHome ? { JAVA_HOME: javaHome } : {});
   }
