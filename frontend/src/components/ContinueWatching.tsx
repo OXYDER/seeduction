@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { formatClock } from '../lib/format';
 import HomeSection from './HomeSection';
-import { KIND_ICON, useDevices, useVodStatus, type Device } from '../lib/vodLive';
+import { KIND_ICON, deviceLabel, useDevices, useVodStatus, type Device } from '../lib/vodLive';
 
 interface ResumeItem { torrentId: string; title: string; name: string; cover: string | null; fileIndex: number; season: number | null; episode: number | null; positionSeconds: number; durationSeconds: number | null; percent: number | null; playingNow?: boolean }
 interface NextItem { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number }
@@ -60,7 +60,7 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
           {data.resume.map((t) => { const dev = deviceOf(t); const paused = isPaused(t); return (
             <div key={t.torrentId} className={t.playingNow ? `cw-card playing${paused ? ' paused' : ''}` : 'cw-card'}>
               {t.playingNow ? (
-                <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title={`${paused ? 'Lecture en pause' : 'Lecture en cours'}${dev ? ` sur ${dev.name}` : ' dans Seeduction TV'}`} aria-label={`${t.title} : ${paused ? 'lecture en pause' : 'en cours de lecture'}`}>
+                <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title={`${paused ? 'Lecture en pause' : 'Lecture en cours'}${dev ? ` sur ${deviceLabel(dev)}` : ' dans Seeduction TV'}`} aria-label={`${t.title} : ${paused ? 'lecture en pause' : 'en cours de lecture'}`}>
                   {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-wave" aria-hidden><i /><i /></span>
                   <span className="cw-live">{paused ? <span aria-hidden>⏸</span> : <span className="cw-eq" aria-hidden><b /><b /><b /><b /></span>}{paused ? 'Lecture en pause' : 'En cours de lecture'}</span>
@@ -75,7 +75,7 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
               )}
               <div className="cw-info">
                 <Link to={`/torrents/${t.torrentId}`} title={t.name} className="cw-title">{t.title}</Link>
-                {dev && t.playingNow && <small className="cw-dev" title={`Appareil : ${dev.name}`}><span aria-hidden>{KIND_ICON[dev.kind] ?? '📱'}</span> {dev.name}</small>}
+                {dev && t.playingNow && <small className="cw-dev" title={`Appareil : ${deviceLabel(dev)}`}><span aria-hidden>{KIND_ICON[dev.kind] ?? '📱'}</span> {deviceLabel(dev)}</small>}
                 <small className={t.playingNow ? 'cw-now' : 'muted'}>{ep(t.season, t.episode)}{ep(t.season, t.episode) ? ' · ' : ''}{t.playingNow ? (paused ? 'en pause : ' : 'en lecture : ') : 'à '}{formatClock(t.positionSeconds + live(t))}{t.durationSeconds ? ` / ${formatClock(t.durationSeconds)}` : ''}</small>
               </div>
               {!t.playingNow && <button type="button" className="cw-x" onClick={() => forget(t)} title="Retirer de cette liste" aria-label={`Retirer ${t.title}`}>✕</button>}

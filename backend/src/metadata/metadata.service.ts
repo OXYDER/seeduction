@@ -1159,25 +1159,46 @@ export class MetadataService {
           OR (metadata->>'trailerCheckedAt')::timestamptz < now() - (CASE COALESCE((metadata->>'trailerChecks')::int, 0)
                WHEN 1 THEN interval '1 day' WHEN 2 THEN interval '3 days' WHEN 3 THEN interval '7 days' ELSE interval '30 days' END))
       ORDER BY (metadata->>'trailerCheckedAt') ASC NULLS FIRST, "createdAt" DESC LIMIT 5`;
-    for (const t of rows) {
-      let trailer: Trailer | null = null;
-      try {
-        if (t.metaSource === 'tmdb') {
-          trailer = await this.tmdbTrailerFor(this.galleryKind('tmdb', t.metadata) === 'SERIE' ? 'tv' : 'movie', t.metaExternalId);
-        } else if (t.metadata?.imdbId) {
-          const f = await this.fetchJson(`${TMDB_API}/find/${encodeURIComponent(String(t.metadata.imdbId))}?external_source=imdb_id&api_key=${this.tmdbKey}`, 'TMDB');
-          const tv = f?.tv_results?.[0]; const movie = f?.movie_results?.[0];
-          if (tv || movie) trailer = await this.tmdbTrailerFor(tv ? 'tv' : 'movie', (tv ?? movie).id);
-        }
-      } catch (err: any) {
-        this.logger.warn(`Bande-annonce de ${t.id} : ${err?.message ?? err}`);
+    for (const t of rows) await this.checkTrailer(t);
+  }
+
+  /** Cherche la bande-annonce de ce torrent (TMDB ; les fiches TVmaze passent par leur identifiant IMDb) et note la vérification dans sa fiche. */
+  private async checkTrailer(t: { id: string; metaExternalId: string; metaSource: string; metadata: any }): Promise<Trailer | null> {
+    let trailer: Trailer | null = null;
+    try {
+      if (t.metaSource === 'tmdb') {
+        trailer = await this.tmdbTrailerFor(this.galleryKind('tmdb', t.metadata) === 'SERIE' ? 'tv' : 'movie', t.metaExternalId);
+      } else if (t.metadata?.imdbId) {
+        const f = await this.fetchJson(`${TMDB_API}/find/${encodeURIComponent(String(t.metadata.imdbId))}?external_source=imdb_id&api_key=${this.tmdbKey}`, 'TMDB');
+        const tv = f?.tv_results?.[0]; const movie = f?.movie_results?.[0];
+        if (tv || movie) trailer = await this.tmdbTrailerFor(tv ? 'tv' : 'movie', (tv ?? movie).id);
       }
-      try {
-        const cur = await this.prisma.torrent.findUnique({ where: { id: t.id }, select: { metadata: true } });
-        const m = ((cur?.metadata ?? {}) as Record<string, any>);
-        await this.prisma.torrent.update({ where: { id: t.id }, data: { metadata: { ...m, ...(trailer && !m.trailer ? { trailer } : {}), trailerCheckedAt: new Date().toISOString(), trailerChecks: (Number(m.trailerChecks) || 0) + 1 } as any } });
-      } catch { /* la fiche a pu être supprimée entre-temps */ }
+    } catch (err: any) {
+      this.logger.warn(`Bande-annonce de ${t.id} : ${err?.message ?? err}`);
     }
+    try {
+      const cur = await this.prisma.torrent.findUnique({ where: { id: t.id }, select: { metadata: true } });
+      const m = ((cur?.metadata ?? {}) as Record<string, any>);
+      await this.prisma.torrent.update({ where: { id: t.id }, data: { metadata: { ...m, ...(trailer && !m.trailer ? { trailer } : {}), trailerCheckedAt: new Date().toISOString(), trailerChecks: (Number(m.trailerChecks) || 0) + 1 } as any } });
+    } catch { /* la fiche a pu être supprimée entre-temps */ }
+    return trailer;
+  }
+
+  private trailerAsked = new Map<string, number>();
+
+  /**
+   * Bande-annonce d'un torrent dont la fiche n'en a pas : recherche tout de suite (ouverture d'une fiche dans Seeduction TV), au plus une fois par heure et par torrent
+   * pour ne pas solliciter TMDB à chaque ouverture. Renvoie null si rien n'est trouvé (la reprise automatique réessaie les jours suivants).
+   */
+  async ensureTrailer(torrentId: string): Promise<Trailer | null> {
+    if (!this.tmdbKey) return null;
+    const last = this.trailerAsked.get(torrentId) ?? 0;
+    if (Date.now() - last < 3_600_000) return null;
+    if (this.trailerAsked.size > 2000) this.trailerAsked.clear();
+    this.trailerAsked.set(torrentId, Date.now());
+    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true, metaSource: true, metaExternalId: true, metadata: true } });
+    if (!t?.metaSource || !t.metaExternalId || !['tmdb', 'tvmaze'].includes(t.metaSource)) return null;
+    return this.checkTrailer({ id: t.id, metaSource: t.metaSource, metaExternalId: t.metaExternalId, metadata: t.metadata });
   }
 
   /** Type de contenu à passer à `richRaw` pour retrouver la fiche d'un torrent selon son fournisseur. */

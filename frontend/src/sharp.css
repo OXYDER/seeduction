@@ -1,0 +1,25 @@
+/* ============================================================================
+   Style « ultra net » par défaut (thème Prestige) : celui des pastilles de catégorie, étendu au site.
+   Angles courts (3 px pour les contrôles, 8 px pour les cadres), verre sombre teinté, filet de 1 px et barre pleine à gauche de la couleur de l'élément, lueur.
+   Chargée après glow.css. Les ambiances (Cinéma, Terminal, Papier) gardent leurs propres angles : leurs règles sont plus précises.
+   ============================================================================ */
+:root[data-theme="prestige"] { --s5-r: 8px; --s5-rs: 3px; }
+
+/* ---------- Pastilles : étiquettes (FL, 2x, nouveau...) et pastilles de caractéristiques (langue, résolution, source...) ----------
+   La couleur de chaque pastille (déjà définie par sa variante) pilote le filet, la barre de gauche, le fond teinté et la lueur. */
+:root[data-theme="prestige"] :is(.badge, .vr-chip) {
+  border-radius: 3px; letter-spacing: 0.06em; font-weight: 800; padding-left: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  background-color: color-mix(in srgb, currentColor 13%, #080b17);
+  box-shadow: inset 3px 0 0 currentColor, 0 0 12px -4px color-mix(in srgb, currentColor 40%, transparent);
+}
+
+/* ---------- Titres de cadres : même barre à gauche ---------- */
+:root[data-theme="prestige"] .panel-title { border-left: 3px solid var(--acc1); padding-left: 10px; }
+:root[data-theme="prestige"] .panel-title .title-icon { border-radius: 4px; }
+
+/* ---------- Tuiles et cartes ---------- */
+:root[data-theme="prestige"] .stat-tile { border-radius: 8px; box-shadow: inset 3px 0 0 var(--acc1), 0 0 30px -16px var(--gl-a); }
+:root[data-theme="prestige"] .badge-tile { border-radius: 8px; }
+:root[data-theme="prestige"] .poster-card .poster-art { border-radius: 6px; }
+:root[data-theme="prestige"] .dc-seg { border-radius: 6px; }

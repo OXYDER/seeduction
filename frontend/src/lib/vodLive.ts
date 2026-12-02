@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 
 export interface Playing { torrentId: string; fileIndex: number; title: string; subtitle: string | null; cover: string | null; position: number; duration: number; paused: boolean; ageSeconds: number }
-export interface Device { id: string; name: string; kind: 'phone' | 'tablet' | 'tv' | string; appVersion: string | null; online: boolean; lastSeenAt: string; playing: Playing | null }
+export interface Device { id: string; name: string; room?: string | null; kind: 'phone' | 'tablet' | 'tv' | string; appVersion: string | null; online: boolean; lastSeenAt: string; playing: Playing | null }
 export interface VodPromo { movies: number; series: number; fresh: number; hoursWeek: number; covers: string[]; watchingNow: number }
 export interface VodStatus { eligible: boolean; reason: string | null; label: string | null; rule: string; promo: VodPromo | null }
+
+/** Nom de l'appareil suivi de son emplacement s'il en a un : « Télé Google TV Streamer · Salon ». */
+export const deviceLabel = (d: { name: string; room?: string | null }) => (d.room ? `${d.name} · ${d.room}` : d.name);
 
 export const KIND_ICON: Record<string, string> = { phone: '📱', tablet: '📲', tv: '📺' };
 

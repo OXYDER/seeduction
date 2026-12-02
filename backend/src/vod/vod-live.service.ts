@@ -97,7 +97,7 @@ export class VodLiveService {
       const l = byId.get(d.id);
       const online = !!l && now - l.at < ONLINE_MS;
       return {
-        id: d.id, name: d.name, kind: d.kind, appVersion: d.appVersion, online,
+        id: d.id, name: d.name, room: d.room, kind: d.kind, appVersion: d.appVersion, online,
         lastSeenAt: l ? new Date(Math.max(l.at, d.lastSeenAt.getTime())) : d.lastSeenAt,
         playing: online && l!.playing ? { ...l!.playing, ageSeconds: Math.round((now - l!.at) / 1000) } : null,
       };
@@ -126,11 +126,18 @@ export class VodLiveService {
     return { ok: true };
   }
 
-  async rename(accountId: string, id: string, name: string) {
+  /** Nom et/ou emplacement (Salon, Chambre...) d'un appareil ; ce qui n'est pas fourni ne change pas, un emplacement vide l'efface. */
+  async rename(accountId: string, id: string, name?: string, room?: string | null) {
     const d = await this.owned(accountId, id);
-    const clean = String(name ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
-    if (!clean) throw new ConflictException('Donne un nom à cet appareil.');
-    await this.prisma.vodDevice.update({ where: { id: d.id }, data: { name: clean } });
+    const data: { name?: string; room?: string | null } = {};
+    if (name !== undefined) {
+      const clean = String(name ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
+      if (!clean) throw new ConflictException('Donne un nom à cet appareil.');
+      data.name = clean;
+    }
+    if (room !== undefined) data.room = String(room ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 30) || null;
+    if (Object.keys(data).length === 0) throw new ConflictException('Rien à modifier.');
+    await this.prisma.vodDevice.update({ where: { id: d.id }, data });
     return { ok: true };
   }
 

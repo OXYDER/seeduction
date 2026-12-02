@@ -182,10 +182,10 @@ export class VodController {
 
   @UseGuards(JwtAuthGuard)
   @Patch('devices/:id')
-  async rename(@Param('id') id: string, @Body() body: { name?: string }, @Req() req: any) {
+  async rename(@Param('id') id: string, @Body() body: { name?: string; room?: string | null }, @Req() req: any) {
     const v = viewerOf(req);
     await this.vod.assertAccess(v.accountId);
-    return this.live.rename(v.accountId, id, body?.name ?? '');
+    return this.live.rename(v.accountId, id, body?.name, body?.room);
   }
 
   @UseGuards(JwtAuthGuard)

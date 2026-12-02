@@ -65,6 +65,38 @@ function Devices() {
   );
 }
 
+const ROOMS = ['Salon', 'Chambre', 'Chambre des enfants', 'Cuisine', 'Bureau', 'Sous-sol', 'Chalet'];
+
+/** Emplacement d'un appareil (Salon, Chambre...) : listé partout où l'appareil est nommé, pour savoir sur quelle télé on lance un titre. */
+function RoomPicker({ d, reload, say }: { d: Device; reload: () => void; say: (t: string) => void }) {
+  const [other, setOther] = useState<string | null>(null);
+  const save = async (room: string) => {
+    try { await api.patch(`/vod/devices/${d.id}`, { room }); setOther(null); reload(); } catch { say('Enregistrement impossible.'); }
+  };
+  const current = d.room ?? '';
+  const custom = !!current && !ROOMS.includes(current);
+  return (
+    <div className="row" style={{ gap: 6, alignItems: 'center', margin: '2px 0 4px', flexWrap: 'wrap' }}>
+      <span className="muted" style={{ fontSize: 12 }}>📍 Emplacement</span>
+      {other === null ? (
+        <select value={custom ? '__custom' : current} aria-label={`Emplacement de ${d.name}`} style={{ padding: '2px 6px', fontSize: 12.5 }}
+          onChange={(e) => { const v = e.target.value; if (v === '__other') setOther(custom ? current : ''); else if (v !== '__custom') void save(v); }}>
+          <option value="">Non précisé</option>
+          {ROOMS.map((r) => <option key={r} value={r}>{r}</option>)}
+          {custom && <option value="__custom">{current}</option>}
+          <option value="__other">Autre…</option>
+        </select>
+      ) : (
+        <>
+          <input autoFocus value={other} maxLength={30} placeholder="ex. Garage" aria-label="Emplacement personnalisé" onChange={(e) => setOther(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void save(other); if (e.key === 'Escape') setOther(null); }} style={{ padding: '2px 8px', fontSize: 12.5, width: 150 }} />
+          <button type="button" className="secondary" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => save(other)}>OK</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function DeviceCard({ d, reload, say }: { d: Device; reload: () => void; say: (t: string) => void }) {
   const p = d.playing;
   const pos = useTicking(p);
@@ -93,6 +125,7 @@ function DeviceCard({ d, reload, say }: { d: Device; reload: () => void; say: (t
               : <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') void saveName(); if (e.key === 'Escape') setName(null); }} style={{ padding: '3px 8px' }} aria-label="Nom de l'appareil" />}
             <span className={`live-dot${d.online ? '' : ' off'}`} title={d.online ? 'En ligne' : 'Hors ligne'} />
           </div>
+          <RoomPicker d={d} reload={reload} say={say} />
           <div className="ctl-dev-meta">{d.online ? (p ? 'En lecture' : 'Connecté, rien en lecture') : `Hors ligne · vu ${new Date(d.lastSeenAt).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}`}{d.appVersion ? ` · v${d.appVersion}` : ''}</div>
         </div>
         <button type="button" className="secondary" title="Renommer" onClick={() => setName(d.name)} style={{ padding: '4px 9px' }}>✏️</button>

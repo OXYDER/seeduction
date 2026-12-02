@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { MetadataService } from '../metadata/metadata.service';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomInt } from 'crypto';
@@ -116,6 +117,7 @@ export class VodService {
     private recommendations: RecommendationsService,
     private live: VodLiveService,
     private episodeInfo: EpisodeInfoService,
+    private metadata: MetadataService,
   ) {}
 
   /** Le compte a-t-il (encore) droit au catalogue ? Vérifié à chaque appel : un don qui expire coupe l'accès. */
@@ -565,11 +567,19 @@ export class VodService {
     const people = (...roles: string[]) => crew.filter((e) => roles.includes(e.role)).map((e) => ({ id: e.entity.id, name: e.entity.name, photo: e.entity.imageUrl ?? null, character: e.detail ?? null }));
     const community = await this.live.ratingOf(viewer.userId, key);
     const strs = (v: unknown, n: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x).slice(0, n) : []);
-    const trailerKey = typeof m.trailer?.key === 'string' && /^[\w-]{6,20}$/.test(m.trailer.key) ? m.trailer.key : null;
+    // Bande-annonce : celle de cette version, sinon celle d'une autre version du même titre, sinon une recherche tout de suite (TMDB, toutes langues) : l'application en propose toujours une quand elle existe
+    const okTrailer = (x: any): { key: string; name: string | null } | null => (typeof x?.key === 'string' && /^[\w-]{6,20}$/.test(x.key) ? { key: x.key, name: typeof x.name === 'string' ? x.name.slice(0, 120) : null } : null);
+    let found = okTrailer(m.trailer);
+    if (!found) {
+      const sibs = await this.prisma.torrent.findMany({ where: { id: { in: rows.slice(0, 12).map((r: any) => r.id) } }, select: { metadata: true } }).catch(() => []);
+      for (const s of sibs) { found = okTrailer((s.metadata as any)?.trailer); if (found) break; }
+    }
+    if (!found) found = okTrailer(await Promise.race([this.metadata.ensureTrailer(t.id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]));
+    const trailerKey = found?.key ?? null;
     return {
       id: t.id, title: titleOf(t), year: t.year ?? null, kind, cover: t.coverImage ?? null,
       tagline: typeof m.tagline === 'string' && m.tagline.trim() ? m.tagline.trim() : null,
-      trailer: trailerKey ? { key: trailerKey, name: typeof m.trailer?.name === 'string' ? m.trailer.name.slice(0, 120) : null } : null,
+      trailer: trailerKey ? { key: trailerKey, name: found?.name ?? null } : null,
       released: typeof m.releaseDate === 'string' ? m.releaseDate : null,
       countries: strs(m.countries, 4), languages: strs(m.languages, 4), status: typeof m.status === 'string' ? m.status : null,
       imdbId: typeof m.imdbId === 'string' ? m.imdbId : null, seasons: Number(m.seasons) || null, episodesCount: Number(m.episodes) || null,

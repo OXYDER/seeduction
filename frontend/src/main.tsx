@@ -14,6 +14,7 @@ import './skin-light.css';
 import './skin-light-fixes.css';
 import './ambiances.css';
 import './glow.css';
+import './sharp.css';
 import './app.css';
 import './store/sessionCleanup';
 import { watchSystemMode } from './lib/theme';

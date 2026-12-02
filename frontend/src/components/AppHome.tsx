@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import { KIND_ICON, clock, useDevices, useTicking, useVodStatus, type Device, type VodPromo } from '../lib/vodLive';
+import { KIND_ICON, clock, useDevices, useTicking, useVodStatus, type Device, type VodPromo, deviceLabel } from '../lib/vodLive';
 
 /** Une commande vers un appareil (pause, avance...) : l'application l'exécute à son prochain message, en moins de 4 secondes en lecture. */
 export async function sendCommand(id: string, body: Record<string, unknown>): Promise<string | null> {
@@ -50,7 +50,7 @@ function NowCard({ d, reload }: { d: Device; reload: () => void }) {
     <div className="appnow-card">
       {p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <div className="ph">🎬</div>}
       <div style={{ minWidth: 0, display: 'grid', gap: 2 }}>
-        <span className="appnow-dev"><span className="live-dot" />{KIND_ICON[d.kind] ?? '📱'} {d.name}</span>
+        <span className="appnow-dev"><span className="live-dot" />{KIND_ICON[d.kind] ?? '📱'} {deviceLabel(d)}</span>
         <div className="appnow-title">{p.title}</div>
         {p.subtitle && <div className="appnow-sub">{p.subtitle}</div>}
         <div className="appnow-bar"><i style={{ width: `${pct}%` }} /></div>
@@ -91,7 +91,7 @@ export default function AppHome() {
         {playing.length === 0 && (
           <div className="ctl-idle" style={{ gridColumn: '1 / -1' }}>
             {items && items.length > 0
-              ? <>Ouvre l'application sur un de tes appareils ({items.slice(0, 3).map((d) => `${KIND_ICON[d.kind] ?? '📱'} ${d.name}`).join(', ')}) : ce qui joue apparaît ici en direct, et tu peux le piloter depuis le site. Ou <Link to="/appareils">lance un titre à distance</Link>.</>
+              ? <>Ouvre l'application sur un de tes appareils ({items.slice(0, 3).map((d) => `${KIND_ICON[d.kind] ?? '📱'} ${deviceLabel(d)}`).join(', ')}) : ce qui joue apparaît ici en direct, et tu peux le piloter depuis le site. Ou <Link to="/appareils">lance un titre à distance</Link>.</>
               : <>Installe Seeduction TV sur ton téléphone ou ta télé : ce que tu regardes s'affichera ici, en direct. <Link to="/application">Comment l'installer →</Link></>}
           </div>
         )}

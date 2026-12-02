@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { formatBytes } from '../lib/format';
-import { KIND_ICON, useDevices, useVodStatus, type Device } from '../lib/vodLive';
+import { KIND_ICON, deviceLabel, useDevices, useVodStatus, type Device } from '../lib/vodLive';
 import { sendCommand } from './AppHome';
 
 const VIDEO_EXT = /\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|wmv|flv|mpg|mpeg)$/i;
@@ -84,7 +84,7 @@ export default function PlayOnTvButton({ torrentId, fileList, title }: { torrent
               {step === 'offline' && (
                 <>
                   <h3 style={{ margin: 0 }}>📺 Aucun appareil en ligne</h3>
-                  <p className="muted" style={{ margin: 0 }}>Ouvre l'application Seeduction TV sur ton téléphone, ta tablette ou ta télé ({(items ?? []).map((d) => d.name).slice(0, 3).join(', ')}) : un appareil est « en ligne » tant que l'application est ouverte dessus. Reviens ensuite ici : la lecture démarrera en quelques secondes.</p>
+                  <p className="muted" style={{ margin: 0 }}>Ouvre l'application Seeduction TV sur ton téléphone, ta tablette ou ta télé ({(items ?? []).map((d) => deviceLabel(d)).slice(0, 3).join(', ')}) : un appareil est « en ligne » tant que l'application est ouverte dessus. Reviens ensuite ici : la lecture démarrera en quelques secondes.</p>
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <Link to="/appareils" className="secondary" onClick={close} style={{ padding: '8px 14px', border: '1px solid var(--border)', borderRadius: 6 }}>🎛️ Mes appareils</Link>
                     <Link to="/application" className="secondary" onClick={close} style={{ padding: '8px 14px', border: '1px solid var(--border)', borderRadius: 6 }}>Installer l'application</Link>
@@ -114,7 +114,7 @@ export default function PlayOnTvButton({ torrentId, fileList, title }: { torrent
                           style={{ textAlign: 'left', display: 'flex', gap: 12, alignItems: 'center', padding: '10px 14px' }}>
                           <span style={{ fontSize: 24 }} aria-hidden="true">{KIND_ICON[d.kind] ?? '📱'}</span>
                           <span style={{ minWidth: 0 }}>
-                            <strong>{d.name}</strong> <span className="live-dot" title="En ligne" />
+                            <strong>{d.name}</strong>{d.room && <span className="badge" style={{ marginLeft: 8 }}>📍 {d.room}</span>} <span className="live-dot" title="En ligne" />
                             <span className="muted" style={{ display: 'block', fontSize: 12.5, overflowWrap: 'anywhere' }}>{d.playing ? `${d.playing.paused ? '⏸ En pause' : '▶ En lecture'} : ${d.playing.title}` : 'Connecté, rien en lecture'}</span>
                           </span>
                         </button>
@@ -126,7 +126,7 @@ export default function PlayOnTvButton({ torrentId, fileList, title }: { torrent
               )}
               {step === 'sent' && (
                 <>
-                  <h3 style={{ margin: 0 }}>▶ Lancement sur « {sentTo?.name} »…</h3>
+                  <h3 style={{ margin: 0 }}>▶ Lancement sur « {sentTo ? deviceLabel(sentTo) : ''} »…</h3>
                   <p className="muted" style={{ margin: 0 }}>La lecture démarre sur l'appareil dans quelques secondes (jusqu'à 12 s). Tu pourras la piloter (pause, avance, volume) depuis ton appareil ou depuis <Link to="/appareils" onClick={close}>Mon espace Seeduction TV</Link>.</p>
                   <button type="button" onClick={close}>OK</button>
                 </>

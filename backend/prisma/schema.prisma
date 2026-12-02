@@ -555,6 +555,7 @@ model VodDevice {
   userId     String // le compte (pas le profil famille)
   deviceKey  String   @db.VarChar(64) // identifiant tiré au hasard par l'application à son premier lancement
   name       String   @db.VarChar(60)
+  room       String?  @db.VarChar(30) // emplacement choisi par le membre : Salon, Chambre...
   kind       String   @default("phone") @db.VarChar(10) // phone | tablet | tv
   appVersion String?  @db.VarChar(20)
   createdAt  DateTime @default(now())
