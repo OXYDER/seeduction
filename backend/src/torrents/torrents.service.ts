@@ -241,7 +241,8 @@ export class TorrentsService implements OnModuleInit {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Utilisateur introuvable');
     // Le staff ne garde l'accès que pour modérer (torrent pas encore approuvé) : un torrent adulte publié reste fermé à qui n'a pas activé l'option, même par lien direct.
-    if ((torrent.status !== 'APPROVED' ? !['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'].includes(user.role) : true) && (await this.adult.hiddenFor(opts?.viewerId ?? userId)).includes(torrent.categoryId)) {
+    // (sauf pour l'uploader lui-même : le robot de l'import remet en seed ses propres envois, même adultes)
+    if (torrent.uploaderId !== userId && (torrent.status !== 'APPROVED' ? !['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'].includes(user.role) : true) && (await this.adult.hiddenFor(opts?.viewerId ?? userId)).includes(torrent.categoryId)) {
       throw new ForbiddenException('Ce contenu est réservé aux adultes : active-le dans ton profil.');
     }
 

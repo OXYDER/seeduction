@@ -27,6 +27,7 @@ import NfoPanel from '../components/NfoPanel';
 import InstallNotes from '../components/InstallNotes';
 import StickyDownloadBar from '../components/StickyDownloadBar';
 import WatchOnlineButton from '../components/WatchOnlineButton';
+import PlayOnTvButton from '../components/PlayOnTvButton';
 import SubtitlesPanel from '../components/SubtitlesPanel';
 import { CATEGORY_STYLE } from '../components/Layout';
 import { applyCategoryAccent } from '../lib/theme';
@@ -152,6 +153,7 @@ export default function TorrentDetail() {
     <>
       <button onClick={download} className="download-btn">⬇ Télécharger le .torrent</button>
       {isVideoKind && <WatchOnlineButton torrentId={torrent.id} fileList={torrent.fileList} />}
+      {isVideoKind && <PlayOnTvButton torrentId={torrent.id} fileList={torrent.fileList} title={torrent.name} />}
     </>
   );
   const secondaryActions = user && (

@@ -683,6 +683,11 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Les autres membres voient sur la page [url=/player]Seeduction TV[/url] que l'accès est réservé, avec un lien pour [url=/soutenir]soutenir le site[/url]. Si un don arrive à son terme, l'accès se ferme tout seul.\n` +
         `• Pendant certains [b]événements[/b] (Noël, Halloween…), l'équipe peut [b]ouvrir Seeduction TV à tous les membres[/b] (Admin > Événements) : le catalogue et l'application sont alors accessibles à tout le monde jusqu'à la fin de l'événement.\n` +
         `\n` +
+        `[b]Lancer un titre depuis le site[/b]\n` +
+        `• Seeduction TV est un service de [b]vidéo à la demande (VOD) basé sur BitTorrent[/b] : chaque titre se lit directement depuis les membres qui le partagent. Le contrôle se fait [b]sur l'appareil[/b] et [b]depuis le site[/b].\n` +
+        `• Sur la fiche d'un film ou d'une série, le bouton [b]📺 Jouer dans Seeduction TV[/b] lance le titre sur un appareil de ton compte où l'application est ouverte. Un seul appareil en ligne : la lecture y démarre tout de suite ; plusieurs : une fenêtre te laisse [b]choisir l'appareil[/b] ; une saison complète : tu choisis d'abord l'épisode.\n` +
+        `• Si l'application n'est pas encore installée, ou si aucun appareil n'est en ligne, la fenêtre explique ce qu'est Seeduction TV, qui peut en profiter et comment l'installer.\n` +
+        `\n` +
         `[b]Pas de ratio à gérer pour celui qui regarde[/b]\n` +
         `• Ce que tu télécharges pendant une lecture n'est [b]pas compté[/b] dans ton ratio, et aucune obligation de partage ni « hit & run » n'en naît.\n` +
         `• Seuls ceux qui [b]seedent[/b] comptent : leur envoi est compté comme d'habitude. Plus un titre est seedé, mieux il démarre : pense à garder tes torrents en seed.\n` +

@@ -118,7 +118,9 @@ const FEATURES: { ic: string; t: string; d: string; hot?: boolean }[] = [
 ];
 
 const FAQ: [string, string][] = [
-  ['Qui peut utiliser l\'application ?', "Les donateurs (tant que leur soutien est actif), les membres fondateurs, les uploaders et l'équipe. Si un don arrive à terme, l'accès se ferme tout seul, et se rouvre dès le prochain don : tes notes et ta progression sont gardées."],
+  ['C\'est quoi, exactement ?', "Un service de vidéo à la demande (VOD) basé sur le protocole BitTorrent : les films et les séries de Seeduction se lisent directement depuis les membres qui les partagent, sans serveur de streaming. Tu le contrôles sur ton appareil et depuis le site."],
+  ['Comment lancer un titre depuis le site ?', "Sur la fiche d'un film ou d'une série, clique sur « Jouer dans Seeduction TV » : si plusieurs de tes appareils ont l'application ouverte, tu choisis celui qui doit jouer. Mon espace Seeduction TV permet ensuite de piloter la lecture (pause, avance, arrêt)."],
+  ['Qui peut utiliser l\'application ?', "Les membres Donateurs (VIP) tant que leur soutien est actif, tout le monde lors de certains événements, et en plus les membres fondateurs, les uploaders et l'équipe. Si un don arrive à terme, l'accès se ferme tout seul, et se rouvre dès le prochain don : tes notes et ta progression sont gardées."],
   ['Est-ce que ça touche à mon ratio ?', "Non. Ton téléchargement dans l'application n'est pas compté, ne crée aucune obligation de partage et n'apparaît pas dans « Mon activité ». Seul l'envoi (le partage) compte, et il compte en ta faveur."],
   ['Sur quels appareils ?', "Téléphones et tablettes Android, télévisions et box Android (mode TV avec télécommande). Le même fichier convient aux appareils 32 bits et 64 bits."],
   ['Pourquoi des fichiers restent sur mon appareil ?', "L'application partage en arrière-plan ce qu'elle a téléchargé (en Wi-Fi seulement par défaut) : c'est ce qui permet aux autres membres de regarder à leur tour. Tu peux tout arrêter ou supprimer depuis Paramètres > Mes téléchargements."],
@@ -163,7 +165,7 @@ export default function PlayerDownload() {
         <div className="sc-hero-in">
           <div className="sc-kicker">Seeduction TV · SDTV · Android, télé et box</div>
           <h1>Ton cinéma privé. <em>Sans ratio.</em> Sur toutes tes télés.</h1>
-          <p>Les films et les séries de Seeduction, rangés comme sur les grandes plateformes : une affiche, un clic, ça se lit. Pas de client BitTorrent à régler, pas de ratio à surveiller, pas de pub.</p>
+          <p>Seeduction TV est le <strong>service de vidéo à la demande (VOD) de Seeduction</strong>, basé sur le <strong>protocole BitTorrent</strong> : les films et les séries du site, rangés comme sur les grandes plateformes, se lisent directement depuis les membres qui les partagent. Une affiche, un clic, ça se lit. Pas de client BitTorrent à régler, pas de ratio à surveiller, pas de pub.</p>
           <div className="sc-cta">
             {eligible
               ? <a href="#installer" className="download-btn big">⬇ Installer l'application</a>
@@ -181,6 +183,16 @@ export default function PlayerDownload() {
           )}
         </div>
       </header>
+
+      <section className="sc-sec" id="quoi">
+        <h2>C'est quoi, Seeduction TV ?</h2>
+        <div className="sc-feats">
+          <article className="sc-feat hot"><span className="ic" aria-hidden>🎬</span><h3>Un service de VOD</h3><p>Un catalogue de films et de séries à la demande, sur téléphone, tablette, télé et box Android : tu choisis, ça se lit.</p></article>
+          <article className="sc-feat hot"><span className="ic" aria-hidden>🧲</span><h3>Propulsé par BitTorrent</h3><p>Rien n'est stocké sur un serveur de streaming : chaque titre vient des membres qui le partagent. Plus un titre est seedé, mieux il démarre. Ce que tu lis participe au partage.</p></article>
+          <article className="sc-feat hot"><span className="ic" aria-hidden>🎛️</span><h3>Deux télécommandes</h3><p>Le contrôle se fait <strong>sur l'appareil</strong> et <strong>depuis le site</strong> : lance un titre depuis une fiche (« Jouer dans Seeduction TV »), choisis l'appareil, mets en pause ou saute dans le film depuis Mon espace.</p></article>
+          <article className="sc-feat"><span className="ic" aria-hidden>🔑</span><h3>Qui peut en profiter ?</h3><p>Les membres <strong>Donateurs (VIP)</strong>, et <strong>tout le monde lors de certains événements</strong> (Noël, Halloween…). Les membres fondateurs, les uploaders et l'équipe y ont aussi accès.</p></article>
+        </div>
+      </section>
 
       <section className="sc-sec">
         <h2>Tout ce que les grandes plateformes ont. Plus ce qu'elles n'ont pas.</h2>
@@ -206,7 +218,7 @@ export default function PlayerDownload() {
         <h2>Comment ça marche</h2>
         <p>Quatre étapes, cinq minutes.</p>
         <div className="sc-steps">
-          <div className="sc-step"><h3>Soutiens Seeduction</h3><p>Un don (même modeste) ouvre l'application tant que ton soutien est actif. Les fondateurs et les uploaders y ont droit d'office.</p></div>
+          <div className="sc-step"><h3>Deviens Donateur (VIP)</h3><p>Un don (même modeste) ouvre l'application tant que ton soutien est actif. Elle s'ouvre aussi à tous lors de certains événements ; les fondateurs, les uploaders et l'équipe y ont droit d'office.</p></div>
           <div className="sc-step"><h3>Installe l'application</h3><p>Un seul fichier pour téléphone, tablette, télé et box Android. Tu l'installes une fois, les mises à jour se proposent toutes seules.</p></div>
           <div className="sc-step"><h3>Connecte-toi</h3><p>Identifiant et mot de passe, ou le QR code de la télé scanné avec ton téléphone. Double authentification et profils famille compris.</p></div>
           <div className="sc-step"><h3>Regarde</h3><p>Choisis une affiche. Pendant que tu regardes, l'application partage : c'est ce qui fait vivre le catalogue pour tout le monde.</p></div>
