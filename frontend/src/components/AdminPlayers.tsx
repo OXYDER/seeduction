@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { formatBytes } from '../lib/format';
+import AppChangelog from './AppChangelog';
 
 interface Release { version: string; size: number; sha256: string; notes: string | null; publishedAt: string }
-interface Overview { windows: Release | null; android: Release | null; code: { windows: string | null; android: string | null }; key: { set: boolean; createdAt: string | null } }
+interface Overview { android: Release | null; code: { android: string | null }; key: { set: boolean; createdAt: string | null } }
 type Platform = 'android';
 
 const CHUNK = 8 * 1024 * 1024;
@@ -96,8 +97,8 @@ function AutoPublish({ info, onChange }: { info: Overview['key']; onChange: () =
     <div className="panel" style={{ display: 'grid', gap: 10 }}>
       <h3 style={{ margin: 0 }}>⚙️ Publication automatique</h3>
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        Le script <code>tools/publier-lecteurs.bat</code> (sur ton PC) fait tout seul : numéro de version suivant, compilation de l'application Android, envoi au site, vérification.
-        Il lui faut une clé de publication, qui ne permet <strong>que</strong> de publier les lecteurs (pas d'accéder à ton compte).
+        Le script <code>tools/publier-lecteurs.bat</code> (sur ton PC) fait tout seul : numéro de version suivant, compilation de l'application Seeduction TV, envoi au site, vérification.
+        Il lui faut une clé de publication, qui ne permet <strong>que</strong> de publier l'application (pas d'accéder à ton compte).
         {info.set ? <> Une clé est active (créée le {info.createdAt ? new Date(info.createdAt).toLocaleString('fr-CA') : '?'}).</> : <> Aucune clé n'est créée.</>}
       </p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -117,7 +118,7 @@ function AutoPublish({ info, onChange }: { info: Overview['key']; onChange: () =
   );
 }
 
-/** Admin > Lecteurs : ce qui est publié sur le site, ce que contient le code, publication manuelle ou automatique. */
+/** Admin > Application : la version de Seeduction TV publiée sur le site, celle du code, publication manuelle ou automatique. */
 export default function AdminPlayers() {
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState('');
@@ -130,7 +131,7 @@ export default function AdminPlayers() {
       <div className="panel" style={{ display: 'grid', gap: 6 }}>
         <h2 style={{ margin: 0 }}>⬇️ Application Seeduction TV</h2>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Les installateurs sont hébergés ici, plus besoin de GitHub. Ci-dessous : ce qui est publié sur le site en ce moment (c'est ce que voit la <a href="/player">page de téléchargement</a>, et ce que les lecteurs comparent à leur version pour proposer une mise à jour),
+          L'application est hébergée ici, plus besoin de GitHub. Ci-dessous : la version publiée sur le site en ce moment (c'est ce que voit la <a href="/application">page de l'application</a>, et ce que l'application compare à sa version pour proposer une mise à jour),
           puis la publication <strong>manuelle</strong> d'un fichier ; plus bas, la publication <strong>automatique</strong>.
         </p>
       </div>
@@ -158,6 +159,7 @@ export default function AdminPlayers() {
                 {code ? (newer ? `⚠ Le projet est en version ${code}${cur ? ` (plus récente que ${cur.version})` : ''} : compile et publie-la.` : `✓ À jour avec le projet (version ${code}).`) : 'Version du projet : non lisible depuis le serveur.'}
               </div>
             </div>
+            <AppChangelog title="Nouveautés du projet (android-player/CHANGELOG.json, publiées avec l'application)" />
             <strong style={{ fontSize: 13 }}>Publier un fichier à la main</strong>
             <Uploader platform={p} current={cur} onDone={load} />
           </div>
@@ -170,14 +172,14 @@ export default function AdminPlayers() {
 
 const PLATFORM_LABEL: Record<string, string> = { WINDOWS: '🖥️ Windows', MAC: '🍎 Mac', LINUX: '🐧 Linux', DESKTOP: '🖥️ Ordinateur', ANDROID: '📱 Android' };
 
-/** Qui utilise les lecteurs Seeduction, et sur quel système (d'après le User-Agent envoyé à chaque lecture). */
+/** Qui utilise Seeduction TV, et sur quel système (d'après le User-Agent envoyé à chaque lecture). */
 export function PlayerUsage() {
   const [d, setD] = useState<any>(null);
   useEffect(() => { api.get('/admin/players/usage').then((r) => setD(r.data)).catch(() => setD(null)); }, []);
   if (!d) return null;
   return (
     <div className="panel" style={{ display: 'grid', gap: 10 }}>
-      <h3 style={{ margin: 0 }}>👥 Qui utilise les lecteurs</h3>
+      <h3 style={{ margin: 0 }}>👥 Qui utilise Seeduction TV</h3>
       <div className="act-tiles">
         <div className="panel act-tile"><div className="muted">Membres</div><div className="act-tile-value">{d.distinctMembers}</div></div>
         {Object.entries(d.totals).map(([k, t]: [string, any]) => <div key={k} className="panel act-tile"><div className="muted">{PLATFORM_LABEL[k] ?? k}</div><div className="act-tile-value">{t.members}</div><div className="muted" style={{ fontSize: 12 }}>{t.last7d} actif{t.last7d > 1 ? 's' : ''} sur 7 jours</div></div>)}

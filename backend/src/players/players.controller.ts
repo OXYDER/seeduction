@@ -10,6 +10,10 @@ export class PlayersPublicController {
   @Get()
   list() { return this.players.publicList(); }
 
+  /** Nouveautés de l'application, version par version (page de l'application et administration). */
+  @Get('changelog')
+  changelog() { return this.players.changelog(); }
+
   @Get(':platform')
   async download(@Param('platform') platform: string, @Res() res: Response) {
     if (!isPlatform(platform)) throw new BadRequestException('Système inconnu.');

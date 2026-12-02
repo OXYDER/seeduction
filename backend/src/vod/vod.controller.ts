@@ -15,6 +15,14 @@ const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId:
 export class VodController {
   constructor(private vod: VodService, private live: VodLiveService) {}
 
+  /** Statistiques de Seeduction TV (page Statistiques du site, administration) : que des totaux, jamais de noms ; ouvert à tout membre connecté. */
+  @UseGuards(JwtAuthGuard)
+  @Get('stats/global')
+  async globalStats() {
+    const [tv, promo] = await Promise.all([this.live.tvStats(), this.vod.promo().catch(() => null)]);
+    return { ...tv, catalogue: promo ? { movies: promo.movies, series: promo.series, fresh: promo.fresh } : null };
+  }
+
   /** Pour la page « Lecteur » du site : ce compte a-t-il droit au catalogue, et pourquoi. */
   @UseGuards(JwtAuthGuard)
   @Get('status')

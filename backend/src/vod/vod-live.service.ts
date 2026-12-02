@@ -175,6 +175,46 @@ export class VodLiveService {
     return n;
   }
 
+  /**
+   * Statistiques d'ensemble de Seeduction TV, sans aucun nom : appareils en ligne, lectures en cours, membres qui l'utilisent, heures regardées, titres les plus regardés,
+   * répartition des appareils et des versions. Sert à la page Statistiques du site et à l'administration.
+   */
+  async tvStats() {
+    const now = Date.now();
+    let devicesOnline = 0, playing = 0, paused = 0;
+    const watchers = new Set<string>();
+    for (const v of this.live.values()) {
+      if (now - v.at >= ONLINE_MS) continue;
+      devicesOnline++;
+      if (v.playing) { if (v.playing.paused) paused++; else { playing++; watchers.add(v.accountId); } }
+    }
+    const since = (d: number) => new Date(now - d * 86_400_000);
+    const hours = (sec: number | null | undefined) => Math.round(((sec ?? 0) / 3600) * 10) / 10;
+    const [devices, byKind, versions, usersAll, u1, u7, u30, w1, w7, w30, titles7, top, seeding, leeching] = await Promise.all([
+      this.prisma.vodDevice.count(),
+      this.prisma.vodDevice.groupBy({ by: ['kind'], _count: { _all: true } }),
+      this.prisma.vodDevice.groupBy({ by: ['appVersion'], _count: { _all: true }, orderBy: { _count: { appVersion: 'desc' } }, take: 6 }),
+      this.prisma.vodDevice.groupBy({ by: ['userId'] }),
+      this.prisma.vodDevice.groupBy({ by: ['userId'], where: { lastSeenAt: { gte: since(1) } } }),
+      this.prisma.vodDevice.groupBy({ by: ['userId'], where: { lastSeenAt: { gte: since(7) } } }),
+      this.prisma.vodDevice.groupBy({ by: ['userId'], where: { lastSeenAt: { gte: since(30) } } }),
+      this.prisma.vodWatch.aggregate({ _sum: { seconds: true }, where: { day: { gte: daysAgo(1) } } }),
+      this.prisma.vodWatch.aggregate({ _sum: { seconds: true }, where: { day: { gte: daysAgo(7) } } }),
+      this.prisma.vodWatch.aggregate({ _sum: { seconds: true }, where: { day: { gte: daysAgo(30) } } }),
+      this.prisma.vodWatch.groupBy({ by: ['torrentId'], where: { day: { gte: daysAgo(7) } } }),
+      this.prisma.vodWatch.groupBy({ by: ['title', 'kind'], where: { day: { gte: daysAgo(7) } }, _sum: { seconds: true }, orderBy: { _sum: { seconds: 'desc' } }, take: 5 }),
+      this.prisma.peer.count({ where: { vod: true, isSeeder: true, lastAnnounceAt: { gt: new Date(now - 45 * 60_000) } } }),
+      this.prisma.peer.count({ where: { vod: true, isSeeder: false, lastAnnounceAt: { gt: new Date(now - 45 * 60_000) } } }),
+    ]);
+    return {
+      now: { devicesOnline, watching: watchers.size, playing, paused, seeding, leeching },
+      users: { total: usersAll.length, last24h: u1.length, last7d: u7.length, last30d: u30.length },
+      devices: { total: devices, byKind: Object.fromEntries(byKind.map((k) => [k.kind, k._count._all])), versions: versions.map((v) => ({ version: v.appVersion ?? 'inconnue', count: v._count._all })) },
+      watch: { hours24h: hours(w1._sum.seconds), hours7d: hours(w7._sum.seconds), hours30d: hours(w30._sum.seconds), titles7d: titles7.length },
+      top: top.map((t) => ({ title: t.title, kind: t.kind, hours: hours(t._sum.seconds) })),
+    };
+  }
+
   /** Heures regardées dans l'application ces 7 derniers jours, tous membres confondus (pour la promo). */
   async hoursThisWeek(): Promise<number> {
     const r = await this.prisma.vodWatch.aggregate({ where: { day: { gte: daysAgo(6) } }, _sum: { seconds: true } });

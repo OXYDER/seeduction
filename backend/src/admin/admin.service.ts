@@ -586,6 +586,53 @@ export class AdminService {
     return report;
   }
 
+  /** « Vue d'ensemble » de l'administration : le maximum de chiffres, par thème (membres, torrents, réseau, activité). */
+  async fullStats() {
+    const now = Date.now();
+    const ago = (ms: number) => new Date(now - ms);
+    const H = 3_600_000, D = 86_400_000;
+    const real = { profileType: { not: 'BOT' as const }, deletedAt: null, parentId: null };
+    const STAFF = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'] as any[];
+    const [members, a24, a7, a30, n7, n30, donors, founders, staff, banned,
+      approved, pending, dead, sizeAgg, t24, t7, completedAgg, noSeeders,
+      seeders, leechers, snatches, traffic,
+      chat24, posts24, comments24, tickets, reports] = await Promise.all([
+      this.prisma.user.count({ where: real }),
+      this.prisma.user.count({ where: { ...real, lastSeenAt: { gte: ago(24 * H) } } }),
+      this.prisma.user.count({ where: { ...real, lastSeenAt: { gte: ago(7 * D) } } }),
+      this.prisma.user.count({ where: { ...real, lastSeenAt: { gte: ago(30 * D) } } }),
+      this.prisma.user.count({ where: { ...real, createdAt: { gte: ago(7 * D) } } }),
+      this.prisma.user.count({ where: { ...real, createdAt: { gte: ago(30 * D) } } }),
+      this.prisma.user.count({ where: { ...real, donorUntil: { gt: new Date() } } }),
+      this.prisma.user.count({ where: { ...real, founderAt: { not: null } } }),
+      this.prisma.user.count({ where: { ...real, role: { in: STAFF } } }),
+      this.prisma.user.count({ where: { ...real, status: 'BANNED' } }),
+      this.prisma.torrent.count({ where: { status: 'APPROVED' } }),
+      this.prisma.torrent.count({ where: { status: 'PENDING', holdAt: null, ...importingExclusion() } }),
+      this.prisma.torrent.count({ where: { status: 'DEAD' } }),
+      this.prisma.torrent.aggregate({ where: { status: 'APPROVED' }, _sum: { size: true } }),
+      this.prisma.torrent.count({ where: { status: 'APPROVED', createdAt: { gte: ago(24 * H) } } }),
+      this.prisma.torrent.count({ where: { status: 'APPROVED', createdAt: { gte: ago(7 * D) } } }),
+      this.prisma.torrent.aggregate({ where: { status: 'APPROVED' }, _sum: { completedCount: true } }),
+      this.prisma.torrent.count({ where: { status: 'APPROVED', seeders: 0 } }),
+      this.prisma.peer.count({ where: { isSeeder: true } }),
+      this.prisma.peer.count({ where: { isSeeder: false } }),
+      this.prisma.snatch.count(),
+      this.prisma.user.aggregate({ where: { ...real, role: { notIn: STAFF } }, _sum: { uploaded: true, downloaded: true } }),
+      this.prisma.message.count({ where: { createdAt: { gte: ago(24 * H) } } }),
+      this.prisma.forumPost.count({ where: { createdAt: { gte: ago(24 * H) } } }),
+      this.prisma.torrentComment.count({ where: { createdAt: { gte: ago(24 * H) } } }),
+      this.prisma.supportTicket.count({ where: { status: 'OPEN' } }),
+      this.prisma.report.count({ where: { status: 'OPEN' } }),
+    ]);
+    return {
+      members: { total: members, active24h: a24, active7d: a7, active30d: a30, new7d: n7, new30d: n30, donors, founders, staff, banned },
+      torrents: { approved, pending, dead, noSeeders, new24h: t24, new7d: t7, size: sizeAgg._sum.size ?? 0n, completed: completedAgg._sum.completedCount ?? 0 },
+      network: { seeders, leechers, peers: seeders + leechers, snatches, uploaded: traffic._sum.uploaded ?? 0n, downloaded: traffic._sum.downloaded ?? 0n },
+      activity: { chat24h: chat24, posts24h: posts24, comments24h: comments24, ticketsOpen: tickets, reportsOpen: reports },
+    };
+  }
+
   stats() {
     return Promise.all([
       this.prisma.user.count({ where: { profileType: { not: 'BOT' }, deletedAt: null } }),

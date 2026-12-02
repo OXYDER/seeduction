@@ -642,6 +642,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Seeduction TV est un service de [b]vidéo à la demande (VOD) basé sur BitTorrent[/b] : chaque titre se lit directement depuis les membres qui le partagent. Le contrôle se fait [b]sur l'appareil[/b] et [b]depuis le site[/b].\n` +
         `• Sur la fiche d'un film ou d'une série, le bouton [b]📺 Jouer dans Seeduction TV[/b] lance le titre sur un appareil de ton compte où l'application est ouverte. Un seul appareil en ligne : la lecture y démarre tout de suite ; plusieurs : une fenêtre te laisse [b]choisir l'appareil[/b] ; une saison complète : tu choisis d'abord l'épisode.\n` +
         `• Sur [b]Mon espace Seeduction TV[/b], chaque appareil a un [b]📍 emplacement[/b] (Salon, Chambre, Cuisine, Bureau… ou le tien) : il s'affiche avec le nom de l'appareil partout où il est cité (choix de l'appareil, « Continuer à regarder », accueil), pratique quand ta télé est dans le salon et une autre dans la chambre. Dans « Continuer à regarder », une lecture en pause est indiquée [b]« Lecture en pause »[/b], avec l'appareil.\n` +
+        `• La page [url=/stats]Statistiques[/url] a un onglet [b]📺 Seeduction TV[/b] : personnes qui regardent en ce moment, lectures en cours et en pause, appareils connectés, membres qui l'utilisent (24 h, 7 j, 30 j), heures regardées, titres les plus regardés de la semaine, appareils par type et versions installées (que des totaux, jamais de noms). L'administration (Vue d'ensemble) montre les mêmes chiffres avec ceux des membres, des torrents, du réseau (seeders, leechers) et de l'activité.\n` +
         `• La fiche d'un titre propose sa [b]bande-annonce[/b] : celle de la version choisie, sinon celle d'une autre version du même titre, sinon elle est cherchée tout de suite sur TMDB (français, anglais, puis d'autres langues).\n` +
         `• Si l'application n'est pas encore installée, ou si aucun appareil n'est en ligne, la fenêtre explique ce qu'est Seeduction TV, qui peut en profiter et comment l'installer.\n` +
         `\n` +
@@ -750,7 +751,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
 ` +
         `[b]Qui utilise les lecteurs (équipe)[/b]
 ` +
-        `Admin > Lecteurs > [b]Qui utilise les lecteurs[/b] : le nombre de membres par système (Windows, Mac, Linux, Android), ceux actifs sur 7 jours, et la liste des membres avec leur système, la version du lecteur, le nombre de lectures et la dernière utilisation. L'usage s'enregistre à chaque lecture lancée depuis Seeduction TV.
+        `Admin > Application > [b]Qui utilise Seeduction TV[/b] : le nombre de membres par système, ceux actifs sur 7 jours, et la liste des membres avec leur système, la version de l'application, le nombre de lectures et la dernière utilisation. L'usage s'enregistre à chaque lecture lancée depuis Seeduction TV.
 
 ` +
         `[b]Statut de présence[/b]\n` +

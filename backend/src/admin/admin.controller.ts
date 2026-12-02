@@ -15,6 +15,11 @@ import { Roles } from '../common/decorators/roles.decorator';
 export class AdminController {
   constructor(private adminService: AdminService, private invites: AdminInvitesService, private siteConfig: SiteConfigService, private audit: AuditService, private memberActivity: MemberActivityService, private metadata: MetadataService) {}
 
+  @Get('stats/full')
+  fullStats() {
+    return this.adminService.fullStats();
+  }
+
   @Get('stats')
   stats() {
     return this.adminService.stats();

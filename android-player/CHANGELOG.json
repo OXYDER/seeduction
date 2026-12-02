@@ -1,0 +1,28 @@
+[
+  {
+    "version": "1.7.5",
+    "date": "2026-12-02",
+    "notes": [
+      "Nouveau look « ultra net » : pastilles de filtre, boutons et étiquettes de démarrage en verre sombre teinté, avec filet et barre de couleur, angles courts."
+    ]
+  },
+  {
+    "version": "1.7.4",
+    "date": "2026-12-02",
+    "notes": [
+      "La touche OK de la télécommande affiche d'abord les commandes ; le deuxième appui active le bouton sélectionné (pause par défaut).",
+      "Un titre lancé depuis le site démarre même quand l'application est en arrière-plan : ouverture automatique si tu l'autorises dans Paramètres, sinon une notification à toucher.",
+      "L'application reste joignable depuis le site pendant 30 minutes en arrière-plan."
+    ]
+  },
+  {
+    "version": "1.7.3",
+    "date": "2026-11-25",
+    "notes": [
+      "Langues en toutes lettres.",
+      "Qualité recommandée selon ta connexion.",
+      "Un seul téléchargement à la fois.",
+      "Images des épisodes."
+    ]
+  }
+]

@@ -6,6 +6,7 @@ import { CLASS_LABEL } from '../lib/memberClass';
 import StatsOverview from '../components/stats/StatsOverview';
 import StatsMembers from '../components/stats/StatsMembers';
 import StatsTorrents from '../components/stats/StatsTorrents';
+import StatsTv from '../components/stats/StatsTv';
 import { Bars, ChartCard, Donut, Section, Tile, gridStyle, shortDate } from '../components/stats/StatsBits';
 import Loading from '../components/Loading';
 
@@ -13,6 +14,7 @@ const TABS = [
   { id: 'overview', label: '📈 Aperçu' },
   { id: 'members', label: '👥 Membres' },
   { id: 'torrents', label: '🎞️ Torrents' },
+  { id: 'tv', label: '📺 Seeduction TV' },
   { id: 'community', label: '💬 Communauté' },
   { id: 'economy', label: '⚙️ Économie' },
 ] as const;
@@ -63,6 +65,7 @@ export default function Stats() {
       {tab === 'overview' && <StatsOverview data={data} me={me} days={days} />}
       {tab === 'members' && <StatsMembers classes={data.extra.memberClasses} />}
       {tab === 'torrents' && <StatsTorrents topCompleted={data.topCompleted} mostCommented={data.extra.mostCommented} deadCount={data.deadCount} />}
+      {tab === 'tv' && <StatsTv />}
       {tab === 'community' && <Community data={data} days={days} />}
       {tab === 'economy' && <Economy data={data} />}
     </div>

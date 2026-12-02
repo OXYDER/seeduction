@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useVodStatus } from '../lib/vodLive';
 import { formatBytes } from '../lib/format';
 import QrCode from '../components/QrCode';
+import AppChangelog from '../components/AppChangelog';
 
 // Même principe pour Android : l'APK (environ 57 Mo) est ajouté à la release GitHub, sous ce nom (voir android-player/README.md).
 const ANDROID_URL = 'https://github.com/OXYDER/seeduction/releases/download/android-player-v0.1.0/Seeduction.Player.apk';
@@ -246,6 +247,7 @@ export default function PlayerDownload() {
             <h3 style={{ margin: '0 0 4px' }}>Seeduction TV pour Android</h3>
             <p className="muted" style={{ margin: '0 0 16px' }}>Un seul fichier pour téléphone, tablette, télé et box Android (le lecteur est intégré : tous les formats, langues audio, sous-titres, reprise, épisode suivant).</p>
             <Meta r={rel.android} />
+            <AppChangelog />
             <a href={andUrl} className="download-btn" style={{ display: 'inline-block', textDecoration: 'none' }}>⬇ Télécharger l'application (.apk)</a>
             <div className="muted" style={{ fontSize: 13, marginTop: 12, textAlign: 'left', lineHeight: 1.7 }}>
               <strong>Installer (une seule fois) :</strong><br />

@@ -1,5 +1,5 @@
 import { PrismaService } from '../common/prisma.service';
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { createReadStream, createWriteStream, promises as fsp } from 'fs';
@@ -9,7 +9,7 @@ import { Transform } from 'stream';
 import { isValidVersion } from '../common/utils/app-version';
 import { SettingsService } from '../settings/settings.service';
 
-export type Platform = 'windows' | 'android';
+export type Platform = 'android';
 
 export interface Release { version: string; file: string; size: number; sha256: string; notes: string | null; publishedAt: string }
 type Manifest = Partial<Record<Platform, Release>>;
@@ -18,28 +18,38 @@ const CHUNK_MAX = 12 * 1024 * 1024;
 const TOTAL_MAX = 400 * 1024 * 1024;
 const STALE_MS = 6 * 3600_000;
 
-/** Ce qu'on accepte pour chaque système : extension, début du fichier (un .exe commence par « MZ », un .apk est une archive « PK ») et nom du téléchargement. */
+/** Ce qu'on accepte : extension, début du fichier (un .apk est une archive « PK ») et nom du téléchargement. */
 const SPEC: Record<Platform, { ext: string; magic: number[]; mime: string; downloadName: (v: string) => string }> = {
-  windows: { ext: '.exe', magic: [0x4d, 0x5a], mime: 'application/vnd.microsoft.portable-executable', downloadName: (v) => `Seeduction Player Setup ${v}.exe` },
   android: { ext: '.apk', magic: [0x50, 0x4b], mime: 'application/vnd.android.package-archive', downloadName: () => 'Seeduction.TV.apk' },
 };
 
-export function isPlatform(v: string): v is Platform { return v === 'windows' || v === 'android'; }
+export function isPlatform(v: string): v is Platform { return v === 'android'; }
 
 /**
- * Les installateurs des lecteurs (Windows et Android) sont hébergés par le site lui-même, dans un dossier du serveur (PLAYER_DOWNLOADS_DIR) :
- * plus besoin de les publier sur GitHub. L'administration les envoie par morceaux (le .exe dépasse les limites du serveur web), avec un numéro de version.
- * Les lecteurs interrogent la liste des versions pour proposer eux-mêmes une mise à jour.
+ * L'application Seeduction TV (APK Android) est hébergée par le site lui-même, dans un dossier du serveur (PLAYER_DOWNLOADS_DIR) :
+ * plus besoin de la publier sur GitHub. L'administration l'envoie par morceaux (elle dépasse les limites du serveur web), avec un numéro de version.
+ * L'application interroge la liste des versions pour proposer elle-même une mise à jour.
  */
 @Injectable()
-export class PlayersService {
+export class PlayersService implements OnModuleInit {
   private readonly log = new Logger(PlayersService.name);
   /** Envois en cours (en mémoire) : un envoi interrompu par un redémarrage du serveur recommence simplement. */
   private uploads = new Map<string, { platform: Platform; received: number; bytes: number; at: number }>();
 
   constructor(private settings: SettingsService, private prisma: PrismaService) {}
 
-  /** Qui utilise les lecteurs : totaux par système et liste des membres (dernière utilisation d'abord). */
+  /** Il n'y a plus de logiciel Windows : l'ancien installateur publié est retiré du serveur au démarrage. */
+  async onModuleInit() {
+    try {
+      const m = (await this.readManifest()) as Record<string, Release | undefined>;
+      if (!m.windows) return;
+      try { await fsp.unlink(path.join(this.dir(), m.windows.file)); } catch { /* déjà absent */ }
+      delete m.windows;
+      await this.writeManifest(m as Manifest);
+    } catch { /* le ménage se refera au prochain démarrage */ }
+  }
+
+  /** Qui utilise Seeduction TV : totaux par système et liste des membres (dernière utilisation d'abord). */
   async usage() {
     const rows = await this.prisma.playerUse.findMany({ orderBy: { lastAt: 'desc' }, take: 300 });
     const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, username: true, avatarUrl: true } });
@@ -71,7 +81,7 @@ export class PlayersService {
   async publicList() {
     const m = await this.readManifest();
     const out: Record<string, unknown> = {};
-    for (const p of ['windows', 'android'] as Platform[]) {
+    for (const p of ['android'] as Platform[]) {
       const r = m[p];
       if (r) out[p] = { version: r.version, size: r.size, sha256: r.sha256, notes: r.notes, publishedAt: r.publishedAt, url: `/api/downloads/players/${p}` };
     }
@@ -92,7 +102,7 @@ export class PlayersService {
   async overview() {
     const m = await this.readManifest();
     const key = await this.keyInfo();
-    return { windows: m.windows ?? null, android: m.android ?? null, code: await this.codeVersions(), key };
+    return { android: m.android ?? null, code: await this.codeVersions(), key };
   }
 
   // ── Clé de publication (script « publier-lecteurs » : compile et publie sans mot de passe) ──
@@ -121,16 +131,25 @@ export class PlayersService {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
-  /** Versions inscrites dans le code du projet (dossier monté en lecture seule dans le conteneur) : celles du prochain lecteur à compiler. */
-  async codeVersions(): Promise<{ windows: string | null; android: string | null }> {
+  /** Version inscrite dans le code du projet (dossier monté en lecture seule dans le conteneur) : celle de la prochaine application à compiler. */
+  async codeVersions(): Promise<{ android: string | null }> {
     const root = process.env.PROJECT_DIR ?? '/host/project';
     const read = async (rel: string) => { try { return await fsp.readFile(path.join(root, rel), 'utf8'); } catch { return null; } };
-    const pkg = await read('desktop-player/package.json');
     const gradle = await read('android-player/app/build.gradle.kts');
-    let windows: string | null = null;
-    try { windows = pkg ? (JSON.parse(pkg).version ?? null) : null; } catch { windows = null; }
     const android = gradle ? (/versionName\s*=\s*"([^"]+)"/.exec(gradle)?.[1] ?? null) : null;
-    return { windows: isValidVersion(windows) ? windows : null, android: isValidVersion(android) ? android : null };
+    return { android: isValidVersion(android) ? android : null };
+  }
+
+  /** Nouveautés de chaque version de l'application (android-player/CHANGELOG.json, tenu à jour à chaque modification), la plus récente d'abord. */
+  async changelog(): Promise<{ version: string; date: string; notes: string[] }[]> {
+    const root = process.env.PROJECT_DIR ?? '/host/project';
+    try {
+      const raw = JSON.parse(await fsp.readFile(path.join(root, 'android-player/CHANGELOG.json'), 'utf8'));
+      return (Array.isArray(raw) ? raw : [])
+        .filter((e: any) => isValidVersion(e?.version) && Array.isArray(e?.notes))
+        .slice(0, 12)
+        .map((e: any) => ({ version: String(e.version), date: String(e.date ?? '').slice(0, 10), notes: e.notes.filter((n: unknown) => typeof n === 'string').map((n: string) => n.slice(0, 300)).slice(0, 12) }));
+    } catch { return []; }
   }
 
   async startUpload(platform: Platform) {
