@@ -10,7 +10,7 @@ interface NextItem { torrentId: string; title: string; name: string; cover: stri
 
 const ep = (s: number | null, e: number | null) => (s != null && e != null ? `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}` : '');
 
-/** Accueil : « Continuer à regarder » (reprendre là où le lecteur Seeduction s'est arrêté) et « Épisode suivant » des séries dont le dernier épisode est terminé. N'affiche rien s'il n'y a rien à reprendre. */
+/** Accueil : « Continuer à regarder » (reprendre là où Seeduction TV s'est arrêté) et « Épisode suivant » des séries dont le dernier épisode est terminé. N'affiche rien s'il n'y a rien à reprendre. */
 export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = {}) {
   const [data, setData] = useState<{ resume: ResumeItem[]; next: NextItem[] } | null>(null);
   const [error, setError] = useState('');
@@ -48,19 +48,19 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <div className="panel-title"><span className="title-icon"><Emo e="▶️" size={16} /></span>Continuer à regarder</div>
         {error && <span style={{ color: 'var(--danger)', fontSize: 13 }}>{error}</span>}
-        {hint && <span className="muted" style={{ fontSize: 13 }}>Le lecteur Seeduction ne s'est pas ouvert ? <Link to="/player">Installe-le ici</Link>.</span>}
+        {hint && <span className="muted" style={{ fontSize: 13 }}>Seeduction TV ne s'est pas ouvert ? <Link to="/application">Découvre l'application</Link>.</span>}
         <div className="cw-rail">
           {data.resume.map((t) => (
             <div key={t.torrentId} className={t.playingNow ? 'cw-card playing' : 'cw-card'}>
               {t.playingNow ? (
-                <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title="Lecture en cours dans le lecteur Seeduction" aria-label={`${t.title} : en cours de lecture`}>
+                <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title="Lecture en cours dans Seeduction TV" aria-label={`${t.title} : en cours de lecture`}>
                   {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-wave" aria-hidden><i /><i /></span>
                   <span className="cw-live"><span className="cw-eq" aria-hidden><b /><b /><b /><b /></span>En cours de lecture</span>
                   {t.durationSeconds ? <span className="cw-bar"><span style={{ width: `${Math.min(99, Math.round(((t.positionSeconds + live(t)) / t.durationSeconds) * 100))}%` }} /></span> : null}
                 </Link>
               ) : (
-                <button type="button" className="cw-poster" onClick={() => resume(t)} title="Reprendre dans le lecteur Seeduction" aria-label={`Reprendre ${t.title}`}>
+                <button type="button" className="cw-poster" onClick={() => resume(t)} title="Reprendre dans Seeduction TV" aria-label={`Reprendre ${t.title}`}>
                   {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-play" aria-hidden>▶</span>
                   {t.percent != null && <span className="cw-bar"><span style={{ width: `${t.percent}%` }} /></span>}

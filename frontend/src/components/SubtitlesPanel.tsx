@@ -56,7 +56,7 @@ export default function SubtitlesPanel({ torrentId }: { torrentId: string }) {
         <h3 style={{ margin: 0 }}>💬 Sous-titres <span className="muted" style={{ fontSize: 13, fontWeight: 400 }}>({data.items.length})</span></h3>
         <button type="button" className="secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open}>＋ Ajouter des sous-titres</button>
       </div>
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Le lecteur Seeduction charge ces sous-titres tout seul quand tu regardes ce torrent (la langue est choisie dans le lecteur : touche <kbd>V</kbd> de VLC).</p>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Seeduction TV charge ces sous-titres tout seul quand tu regardes ce torrent (la langue se choisit dans le lecteur de l'application).</p>
       {error && <span style={{ color: 'var(--danger)', fontSize: 13 }}>{error}</span>}
       {note && <span style={{ color: 'var(--success)', fontSize: 13 }}>{note}</span>}
       {open && (

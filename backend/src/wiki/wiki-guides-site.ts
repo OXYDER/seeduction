@@ -57,7 +57,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Choisis le dossier d'enregistrement, puis valide : le téléchargement démarre.\n` +
         `• Sur une seedbox (ruTorrent, etc.) : envoie le .torrent par l'interface web du client.\n\n` +
         `[b]6. Autre façon : regarder directement[/b]\n` +
-        `Pour un film ou une série, le bouton [b]« Ouvrir dans le lecteur Seeduction »[/b] lance la lecture sans attendre la fin du téléchargement : [url=/wiki/guide-lecteur]Le lecteur Seeduction[/url]. Ça compte comme un téléchargement normal.\n\n` +
+        `Pour un film ou une série, le bouton [b]« Jouer dans Seeduction TV »[/b] lance la lecture sur ton appareil où l'application est ouverte, sans attendre la fin d'un téléchargement : [url=/wiki/guide-cinema]Seeduction TV[/url]. Ce que tu regardes ne compte pas dans ton ratio.\n\n` +
         `[b]7. Après le téléchargement : seeder[/b]\n` +
         `Garde le torrent dans ton client au moins [b]72 heures[/b] (ou jusqu'à un ratio de 1 sur ce torrent). Suivi de tes obligations : page [b]🌱 Mes seeds[/b]. Voir [url=/wiki/guide-ratio-seed]Garder un bon ratio[/url].\n\n` +
         `[b]8. Remercier et noter[/b]\n` +
@@ -625,58 +625,13 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `Référence : [url=/wiki/demandes]Demandes (bounties)[/url].`,
     },
     {
-      title: 'Le lecteur Seeduction : regarder sans attendre',
-      slug: 'guide-lecteur',
-      keywords: 'lecteur, desktop, vlc, regarder, streaming, installer, smartscreen, reprendre, ouvrir dans le lecteur',
-      content:
-        `[b]Le lecteur Windows et le lecteur Android distincts sont remplacés par [url=/wiki/guide-cinema]Seeduction TV[/url][/b] (lecteur intégré, catalogue façon Netflix). Ce guide reste valable pour les liens « Ouvrir dans le lecteur Seeduction » déjà installés.\n\n` +
-        `Le lecteur Seeduction permet de [b]regarder un film ou une série pendant qu'il se télécharge[/b], sans limite de format. C'est un vrai client BitTorrent avec une copie de VLC incluse.\n\n` +
-        `[b]Installer (une seule fois)[/b]\n` +
-        `1. Ouvre la page [url=/player]Le lecteur Seeduction[/url] et télécharge l'installateur pour ton système.\n` +
-        `2. Lance-le. Windows peut afficher un avertissement SmartScreen (logiciel récent) : clique sur « Informations complémentaires » puis « Exécuter quand même ».\n` +
-        `3. L'installation inclut tout (VLC compris). Le logiciel se lance aussi avec Windows et reste dans la zone de notification.\n\n` +
-        `[b]Sur Android[/b]\n` +
-        `Il existe aussi une application pour [b]Android[/b] (page [url=/player]Le lecteur Seeduction[/url], bouton « Télécharger l'application (.apk) »). Les donateurs, fondateurs et uploaders y trouvent aussi [b]Seeduction TV[/b], le catalogue vidéo à la demande ([url=/wiki/guide-cinema]voir le guide[/url]). Autorise l'installation depuis ton navigateur (« Sources inconnues ») puis, sur la fiche d'un film, touche « Ouvrir dans le lecteur Seeduction » : l'application télécharge ce qu'il faut, lance la vidéo (tous les formats, pistes audio, sous-titres) et signale « en train de regarder » comme sur PC. Une notification discrète indique le partage en cours : c'est elle qui permet de continuer à seeder écran éteint. Le partage se met en pause sur données mobiles (réglage « Partager seulement en Wi-Fi »). Ta position de lecture te suit d'un appareil à l'autre. Double-tape à gauche ou à droite de l'écran : retour ou avance de 10 secondes.\n\n` +
-        `[b]Regarder quelque chose[/b]\n` +
-        `1. Ouvre la fiche d'un film ou d'une série.\n` +
-        `2. Clique sur [b]🖥️ « Ouvrir dans le lecteur Seeduction »[/b].\n` +
-        `3. Ton navigateur demande la permission d'ouvrir le logiciel : coche « Toujours autoriser » pour ne plus avoir à confirmer.\n` +
-        `4. La lecture démarre pendant que le fichier se télécharge.\n\n` +
-        `[b]Ce qui se passe en coulisses[/b]\n` +
-        `• Le fichier est enregistré dans [b]Téléchargements/Seeduction[/b] (modifiable dans les paramètres du lecteur).\n` +
-        `• Le torrent [b]continue de seeder après la lecture[/b] : il est soumis aux mêmes règles que n'importe quel client (ratio, 72 h ou ratio 1 : [url=/wiki/guide-ratio-seed]Garder un bon ratio[/url]).\n` +
-        `• Fermer puis rouvrir le logiciel reprend tes sessions.\n` +
-        `• Dans la fenêtre « Client Seeduction » (icône de la zone de notification) : progression, ouvrir le dossier, arrêter ou supprimer un fichier, limiter la vitesse. Un fichier dont le temps de partage n'est pas terminé ne peut pas être supprimé.\n\n` +
-        `[b]Reprendre là où tu t'étais arrêté[/b]\n` +
-        `Le bouton [b]▶ Reprendre[/b] repart quelques secondes avant ta dernière position. Pendant que tu regardes, ton statut affiche « 🎬 Regarde … » (jamais pour du contenu adulte). Voir [url=/wiki/reprise-et-statut-en-train-de-regarder]Reprise et statut[/url].\n\n` +
-        `[b]Continuer à regarder (accueil)[/b]\n` +
-        `• Sur l'accueil, la rangée [b]▶️ Continuer à regarder[/b] montre ce que tu as commencé sans finir : l'affiche (avec une barre de progression), le titre, l'épisode et où tu t'es arrêté. Clique sur l'affiche pour [b]reprendre[/b] directement dans le lecteur Seeduction ; clique sur le titre pour ouvrir la fiche ; le ✕ (au survol) retire le titre de la liste.\n` +
-        `• La rangée se place [b]sous « À la une »[/b], avant « Mon activité », et n'apparaît que si tu as déjà utilisé le lecteur Seeduction. Pendant une lecture, la carte affiche [b]« En cours de lecture »[/b] avec un petit effet de vagues sur l'affiche, et le temps avance en direct (la page se met à jour toute seule, sans la recharger).\n` +
-        `• Pour une série, une seule ligne : le dernier épisode vu. Quand tu as [b]fini[/b] un épisode (ou presque), la carte [b]Épisode suivant[/b] te propose le suivant s'il est déjà sur Seeduction (ou le premier de la saison suivante), dans la même qualité et la même langue si possible.\n` +
-        `• Seul ce qui a été regardé dans le lecteur Seeduction compte ; le contenu adulte n'y apparaît jamais.\n\n` +
-        `[b]Un pack avec beaucoup de fichiers[/b]\n` +
-        `• La fenêtre « Quel fichier regarder ? » défile et ne montre que les vidéos (un bouton affiche aussi les images et sous-titres) ; au-delà de 8 fichiers, un champ [b]Filtrer[/b] (ex : S01E05) retrouve vite le bon épisode.\n\n` +
-        `[b]Sous-titres partagés[/b]\n` +
-        `• Sur la fiche d'un torrent vidéo (onglet Fichiers), le cadre [b]💬 Sous-titres[/b] liste les sous-titres envoyés par les membres, par langue : [b]⬇ .srt[/b] pour les télécharger, [b]＋ Ajouter des sous-titres[/b] pour partager les tiens (fichier .srt ou .vtt, 600 Ko au plus ; l'encodage est corrigé tout seul).\n` +
-        `• Le [b]lecteur Seeduction[/b] les charge automatiquement quand tu regardes ce torrent : ils sont dans le menu Sous-titres de VLC (touche [b]V[/b] pour passer de l'un à l'autre, le français est préféré).\n` +
-        `• Pour un pack de saison, choisis l'épisode (le fichier) auquel les sous-titres vont. [b]Synchronisation[/b] : si les sous-titres arrivent trop tôt ou trop tard, l'auteur (ou l'équipe) les décale de 0,5 s avec les boutons −0,5 s / +0,5 s, et tout le monde en profite, y compris dans le lecteur. Dans VLC, [b]G[/b] et [b]H[/b] règlent aussi le décalage pour toi seulement.\n` +
-        `• Tu peux supprimer les tiens ; l'équipe peut retirer un sous-titre mauvais ou déplacé. Limites : 30 envois par jour, 8 sous-titres par langue et par fichier.\n\n` +
-        `[b]Mises à jour[/b]\n` +
-        `• Le lecteur [b]te prévient tout seul[/b] quand une nouvelle version est publiée sur le site : au démarrage puis toutes les 6 heures (Windows), à l'ouverture de l'application (Android). Tu choisis « Télécharger et installer », « Plus tard » ou « Ignorer cette version ».\n` +
-        `• Tu peux aussi vérifier à la main : clic droit sur l'icône du lecteur (zone de notification) > [b]Rechercher une mise à jour[/b], ou le bouton du même nom dans l'application Android.\n` +
-        `• La [url=/player]page de téléchargement[/url] indique la version actuelle, la taille, la date et les nouveautés. Tes partages sont conservés pendant une mise à jour.\n` +
-        `\n` +
-        `[b]Quand utiliser le lecteur ?[/b]\n` +
-        `Pour regarder vite, sur un ordinateur de bureau. Pour des téléchargements en masse ou une seedbox, préfère un client classique ([url=/wiki/guide-telecharger]Télécharger un torrent[/url]).\n\n` +
-        `Références : [url=/wiki/installer-le-lecteur]Installer le lecteur[/url], [url=/wiki/fonctionnement-du-lecteur]Comment fonctionne le lecteur[/url].`,
-    },
-    {
       title: 'Seeduction TV (SDTV) : films et séries sur Android et télé',
       slug: 'guide-cinema',
+      supersedes: ['guide-lecteur', 'installer-le-lecteur', 'fonctionnement-du-lecteur'],
       keywords: 'seeduction tv, sdtv, application, android, télé, box, netflix, appareils, télécommande, statistiques, notes, étoiles, casting, bande-annonce, épisode manquant, catalogue, vidéo à la demande, donateur, fondateur, uploader, ratio, seeders, connexion, qr code, lecteur, sous-titres, audio, vitesse, épisode suivant, top 10, sagas, genres',
       content:
         `Seeduction TV (SDTV) : films et séries sur Android et télé\n` +
-        `[b]Seeduction TV[/b] (« SDTV » pour faire court) est une seule application, façon Netflix, pour regarder les films et les séries de Seeduction sur téléphone, tablette, télé et box Android. Elle remplace le lecteur Seeduction pour Windows et pour Android : le lecteur est maintenant intégré. Tu ouvres, tu choisis une affiche, ça se lit.\n` +
+        `[b]Seeduction TV[/b] (« SDTV » pour faire court) est une seule application, façon Netflix, pour regarder les films et les séries de Seeduction sur téléphone, tablette, télé et box Android. Le lecteur est intégré à l'application. Tu ouvres, tu choisis une affiche, ça se lit.\n` +
         `\n` +
         `[b]Qui y a accès ?[/b]\n` +
         `• Les [b]donateurs[/b] (tant que leur soutien est actif), les [b]membres fondateurs[/b] et les [b]uploaders[/b], ainsi que l'équipe.\n` +
@@ -750,7 +705,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Chaque année, une pastille [b]🎆[/b] apparaît en haut de page environ 30 jours avant minuit et compte les jours, les heures et les minutes jusqu'au 1er janvier. Dans les dernières 24 heures elle affiche aussi les secondes, les dix dernières secondes s'affichent en grand au milieu de l'écran, et à minuit pile : « Bonne année ! » et des confettis (avec les décors en mode « Complets »).\n` +
         `• Une pastille [b]🏒[/b] donne le score des [b]Canadiens de Montréal[/b] à chaque match : en direct (score, période et temps restant, avec « BUT ! » quand le Canadien marque), le résultat final ensuite, puis l'heure du prochain match. Les logos des deux équipes sont affichés ; sur téléphone la pastille a sa propre ligne, avec les logos et le score. Le chrono du match avance en direct, seconde par seconde. Clique dessus pour voir les tirs au but, la chaîne de télé, les 5 derniers résultats et les 3 prochains matchs. Les données viennent de la LNH et se mettent à jour toutes les 10 secondes pendant un match.\n` +
         `• [b]Même sans match aujourd'hui[/b], l'icône du Canadien reste en haut de la page (avec la date du prochain match) : clique dessus pour voir les derniers résultats et les prochains matchs. Tu peux la cacher dans les réglages d'affichage, comme la pastille du match.\n` +
-        `• La [b]sirène de but[/b] est [b]désactivée par défaut[/b]. Pour l'activer (elle retentit alors quand le Canadien marque, si ton navigateur l'autorise : il faut avoir cliqué sur la page au moins une fois), coche « Sirène quand le Canadien marque » soit dans la fenêtre du match (clique sur la pastille du score), soit dans la fenêtre [b]🎨[/b]. Tu peux aussi l'écouter depuis la fenêtre 🎨. Sur la page [b]Canadiens en direct[/b], le score, le « BUT ! », la sirène et la notification de but sont [b]retardés comme l'image[/b] (le lecteur a quelques secondes de retard) pour ne pas gâcher le but : le décalage exact est réglé par l'équipe du site (Admin > Canadiens en direct). Ailleurs sur le site, rien n'est retardé. Quand l'équipe choisit « Convertir l'image et le son » (Admin > Canadiens en direct), le [b]logo de Seeduction[/b] est écrit directement dans la vidéo : 8 secondes toutes les 38 secondes dans le coin bas droit, avec les logos des deux équipes, le pointage, la période, le temps restant et « Go HABS Go! » quand le Canadien est à égalité ou devant. Il apparaît donc aussi dans VLC, le lecteur Seeduction et les applications. Si tu quittes la page [b]Canadiens en direct[/b] pendant que l'image joue, le site demande « Voulez-vous continuer à visionner le match durant la navigation sur Seeduction? » : en répondant oui, le match continue [b]en petit en bas à droite[/b], avec le son, pendant que tu parcours le site (boutons pour couper le son, revenir à la page du direct ou fermer).\n` +
+        `• La [b]sirène de but[/b] est [b]désactivée par défaut[/b]. Pour l'activer (elle retentit alors quand le Canadien marque, si ton navigateur l'autorise : il faut avoir cliqué sur la page au moins une fois), coche « Sirène quand le Canadien marque » soit dans la fenêtre du match (clique sur la pastille du score), soit dans la fenêtre [b]🎨[/b]. Tu peux aussi l'écouter depuis la fenêtre 🎨. Sur la page [b]Canadiens en direct[/b], le score, le « BUT ! », la sirène et la notification de but sont [b]retardés comme l'image[/b] (le lecteur a quelques secondes de retard) pour ne pas gâcher le but : le décalage exact est réglé par l'équipe du site (Admin > Canadiens en direct). Ailleurs sur le site, rien n'est retardé. Quand l'équipe choisit « Convertir l'image et le son » (Admin > Canadiens en direct), le [b]logo de Seeduction[/b] est écrit directement dans la vidéo : 8 secondes toutes les 38 secondes dans le coin bas droit, avec les logos des deux équipes, le pointage, la période, le temps restant et « Go HABS Go! » quand le Canadien est à égalité ou devant. Il apparaît donc aussi dans Seeduction TV et dans les autres applications. Si tu quittes la page [b]Canadiens en direct[/b] pendant que l'image joue, le site demande « Voulez-vous continuer à visionner le match durant la navigation sur Seeduction? » : en répondant oui, le match continue [b]en petit en bas à droite[/b], avec le son, pendant que tu parcours le site (boutons pour couper le son, revenir à la page du direct ou fermer).\n` +
         `• Ces deux pastilles se masquent : le compte à rebours avec « Désactivés » dans les décors de saison, le score des Canadiens avec la case [b]Score des Canadiens en direct[/b] de la fenêtre 🎨. Les administrateurs peuvent aussi les couper pour tout le site (Admin > Événements > Autres animations).\n\n` +
         `[b]Mon mur et le fil des membres[/b]\n` +
         `Ton [b]profil s'ouvre sur ton mur[/b], comme celui des autres membres : statuts, images, liens et torrents partagés, mêlés à ce qui s'est passé (envois, badges obtenus, arrivée dans une team). À chaque publication tu choisis qui la lit : [b]Moi seul[/b], [b]Mes amis[/b] ou [b]Tous les membres du site[/b]. En haut de l'accueil, la barre [b]« Qu'avez-vous en tête ? »[/b] publie directement sur ton mur ; si tu fais partie d'une team, choisis [b]Publier comme[/b] pour écrire sur le mur de ta team. Sur une fiche torrent, le bouton [b]📣 Partager sur mon mur[/b] publie la carte du torrent. Les images doivent être envoyées sur le site, et un lien n'est jamais ouvert automatiquement. Le menu [b]Communauté > Fil des membres[/b] réunit les publications de tes amis, de ta team et des teams que tu suis. Écris [b]@pseudo[/b] pour mentionner un membre (des suggestions s'affichent) : il est prévenu s'il a le droit de lire la publication. Un lien collé s'affiche avec un [b]aperçu[/b] (titre, description, site), sans image, chargé par le serveur et jamais depuis ton navigateur. Avec ✏️, tu [b]modifies[/b] tes publications et tes commentaires (la mention « modifié » apparaît). Tu peux signaler (🚩) ou, pour les tiens, supprimer (🗑️) une publication ou un commentaire. Limite : 30 publications et 100 commentaires par jour. Si tu es [b]anonyme sur le site[/b], ton mur est introuvable. Rien du mur n'est visible en dehors de Seeduction.\n\n` +
@@ -793,7 +748,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
 ` +
         `[b]Qui utilise les lecteurs (équipe)[/b]
 ` +
-        `Admin > Lecteurs > [b]Qui utilise les lecteurs[/b] : le nombre de membres par système (Windows, Mac, Linux, Android), ceux actifs sur 7 jours, et la liste des membres avec leur système, la version du lecteur, le nombre de lectures et la dernière utilisation. L'usage s'enregistre à chaque lecture lancée depuis un lecteur Seeduction.
+        `Admin > Lecteurs > [b]Qui utilise les lecteurs[/b] : le nombre de membres par système (Windows, Mac, Linux, Android), ceux actifs sur 7 jours, et la liste des membres avec leur système, la version du lecteur, le nombre de lectures et la dernière utilisation. L'usage s'enregistre à chaque lecture lancée depuis Seeduction TV.
 
 ` +
         `[b]Statut de présence[/b]\n` +
@@ -854,7 +809,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]📦 Envoi[/b] : torrents approuvés (1, 5, 10, 25, 50, 100, 250).\n` +
         `• [b]🌾 Partage et seed[/b] : volume envoyé (100 Go, 500 Go, 2 To, 10 To, 50 To), ratio (2,0 ; ratio d'or 5,0 ; ratio de légende 10,0), [b]heures de seed cumulées[/b] (Gardien : 500 h, Phare : 2000 h, Sentinelle : 5000 h, Éternel : 20 000 h), torrents dont le partage obligatoire est rempli (Bon élève : 25, Exemplaire : 100, Parole tenue : 250), torrents terminés (100, 500), et [b]Irréprochable[/b] (50 torrents terminés et aucun hit & run en cours).\n` +
         `• [b]🤝 Entraide[/b] : parrainer (3, 10, 25 membres), [b]Mentor[/b] (3 puis 10 parrainés devenus de vrais membres, au-delà du rang « Nouveau »), demandes comblées (5, 25), [b]sous-titres partagés[/b] (5, 30, 100).\n` +
-        `• [b]💬 Communauté[/b] : messages du forum (20, 100, 500), commentaires sur des torrents (25, 100, 500), points bonus accumulés, torrents notés, fichiers regardés dans le lecteur Seeduction, quiz quotidiens terminés, tours de roue, pronostics LNH gagnés, et des badges de [b]collection[/b] (10 puis 30 badges).\n` +
+        `• [b]💬 Communauté[/b] : messages du forum (20, 100, 500), commentaires sur des torrents (25, 100, 500), points bonus accumulés, torrents notés, fichiers regardés dans Seeduction TV, quiz quotidiens terminés, tours de roue, pronostics LNH gagnés, et des badges de [b]collection[/b] (10 puis 30 badges).\n` +
         `• [b]⏳ Ancienneté[/b] : 3 mois, 1 an, 2, 3, 4 et 5 ans.\n` +
         `\n` +
         `[b]Des points bonus à chaque badge[/b]\n` +
@@ -928,7 +883,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `\n` +
         `[b]Ce qu'il contient[/b]\n` +
         `• [b]Partage[/b] : volume envoyé et reçu, nombre de jours de partage et ton [b]meilleur jour[/b] (avec un graphique par jour). Le relevé se fait chaque nuit ; l'upload comprend le double upload.\n` +
-        `• [b]Ce que tu as regardé[/b] : les séries (avec le nombre d'épisodes) et les films lus dans le [url=/wiki/guide-lecteur]lecteur Seeduction[/url], et le temps approximatif. Le contenu pour adultes n'y apparaît jamais.\n` +
+        `• [b]Ce que tu as regardé[/b] : les séries (avec le nombre d'épisodes) et les films lus dans [url=/wiki/guide-cinema]Seeduction TV[/url], et le temps approximatif. Le contenu pour adultes n'y apparaît jamais.\n` +
         `• [b]Points[/b] : combien tu en as gagné et dépensé, [b]par source[/b] (partage, jeux, badges, parrainage...).\n` +
         `• [b]Badges[/b] obtenus dans le mois ([url=/wiki/guide-badges]Badges et réalisations[/url]) et un résumé de ton activité (torrents terminés et approuvés, commentaires, forum).\n` +
         `• [b]Ta place parmi les membres[/b] : « tu dépasses X % des membres actifs », avec la médiane et la moyenne. La comparaison est [b]anonyme[/b] : personne n'est nommé, et seuls les membres actifs du mois sont comptés (le robot du site et les comptes supprimés ne le sont pas). Ce n'est pas un classement, juste de quoi te situer.\n` +
@@ -956,7 +911,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Regarder[/b]\n` +
         `• L'image démarre [b]sans le son[/b] : clique sur le haut-parleur de la vidéo pour l'activer.\n` +
         `• [b]La toute première connexion peut prendre quelques secondes[/b] : le direct n'est lancé que lorsque quelqu'un le regarde, c'est normal.\n` +
-        `• [b]Pas de son, ou un son particulier (5.1, plusieurs langues) ?[/b] Touche [b]Ouvrir dans le lecteur Seeduction[/b] : le [url=/wiki/guide-lecteur]lecteur Seeduction[/url] (Windows ou Android) lit le direct avec le son et l'image d'origine, et te laisse choisir la piste audio. Sur Android, le lecteur doit être installé.
+        `• [b]Pas de son, ou un son particulier (5.1, plusieurs langues) ?[/b] Touche [b]Ouvrir dans Seeduction TV[/b] : l'application ([url=/wiki/guide-cinema]Seeduction TV[/url]) lit le direct avec le son et l'image d'origine, et te laisse choisir la piste audio. Elle doit être installée sur ton appareil.
 ` +
         `• [b]Chat et réactions[/b] : pendant une diffusion, le nombre de [b]membres qui regardent[/b] (👁) s'affiche sur l'image ([b]passe la souris sur l'œil[/b], ou touche-le sur téléphone, pour voir [b]qui regarde[/b] ; les membres anonymes ou « invisibles » ne sont pas nommés et sont comptés à part), les [b]réactions[/b] en émojis flottent par-dessus et un [b]chat[/b] est à côté du lecteur. Les réactions sont limitées (quelques-unes par seconde et par minute), le chat a un mode lent, les liens y sont refusés, et l'équipe peut retirer un message ou réduire un membre au silence. Rien n'est conservé : le chat repart à zéro à chaque diffusion.\n` +
         `• [b]Pour être tranquille[/b] : le bouton [b]💬 Chat et réactions[/b], en haut à droite de l'image, coupe d'un coup le chat, les réactions et le compteur (ton choix est retenu). Le bouton ⛶ met le lecteur, le chat et les réactions en plein écran.\n` +

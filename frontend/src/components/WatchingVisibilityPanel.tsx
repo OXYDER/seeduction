@@ -21,9 +21,9 @@ export default function WatchingVisibilityPanel({ value }: { value: boolean }) {
 
   return (
     <div className="panel">
-      <h3>🎬 Lecteur Seeduction</h3>
+      <h3>🎬 Seeduction TV</h3>
       <p className="muted">
-        Afficher « 🎬 Regarde... » à ta place pendant que le lecteur Seeduction joue un fichier (jamais pour du
+        Afficher « 🎬 Regarde... » à ta place pendant que Seeduction TV joue un fichier (jamais pour du
         contenu adulte, quel que soit ce réglage).
       </p>
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>

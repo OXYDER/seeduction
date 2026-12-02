@@ -4,11 +4,10 @@ import { formatBytes } from '../lib/format';
 
 interface Release { version: string; size: number; sha256: string; notes: string | null; publishedAt: string }
 interface Overview { windows: Release | null; android: Release | null; code: { windows: string | null; android: string | null }; key: { set: boolean; createdAt: string | null } }
-type Platform = 'windows' | 'android';
+type Platform = 'android';
 
 const CHUNK = 8 * 1024 * 1024;
 const META: Record<Platform, { title: string; icon: string; accept: string; hint: string }> = {
-  windows: { title: 'Lecteur Windows', icon: '🖥️', accept: '.exe', hint: 'Le fichier « Seeduction Player Setup X.Y.Z.exe » compilé dans desktop-player/dist.' },
   android: { title: 'Seeduction TV (Android)', icon: '📱', accept: '.apk', hint: 'Le fichier « app-release.apk » compilé dans android-player ; il se télécharge sous le nom « Seeduction.TV.apk ».' },
 };
 
@@ -97,7 +96,7 @@ function AutoPublish({ info, onChange }: { info: Overview['key']; onChange: () =
     <div className="panel" style={{ display: 'grid', gap: 10 }}>
       <h3 style={{ margin: 0 }}>⚙️ Publication automatique</h3>
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        Le script <code>tools/publier-lecteurs.bat</code> (sur ton PC) fait tout seul : numéro de version suivant, compilation du lecteur Windows et de l'application Android, envoi au site, vérification.
+        Le script <code>tools/publier-lecteurs.bat</code> (sur ton PC) fait tout seul : numéro de version suivant, compilation de l'application Android, envoi au site, vérification.
         Il lui faut une clé de publication, qui ne permet <strong>que</strong> de publier les lecteurs (pas d'accéder à ton compte).
         {info.set ? <> Une clé est active (créée le {info.createdAt ? new Date(info.createdAt).toLocaleString('fr-CA') : '?'}).</> : <> Aucune clé n'est créée.</>}
       </p>
@@ -129,7 +128,7 @@ export default function AdminPlayers() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="panel" style={{ display: 'grid', gap: 6 }}>
-        <h2 style={{ margin: 0 }}>⬇️ Lecteurs Seeduction</h2>
+        <h2 style={{ margin: 0 }}>⬇️ Application Seeduction TV</h2>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           Les installateurs sont hébergés ici, plus besoin de GitHub. Ci-dessous : ce qui est publié sur le site en ce moment (c'est ce que voit la <a href="/player">page de téléchargement</a>, et ce que les lecteurs comparent à leur version pour proposer une mise à jour),
           puis la publication <strong>manuelle</strong> d'un fichier ; plus bas, la publication <strong>automatique</strong>.

@@ -103,7 +103,7 @@ export default function Recap() {
       </div>
       {d.month.current && <p className="muted" style={{ margin: 0 }}>{week ? "La semaine n'est pas finie" : "Le mois n'est pas fini"} : les chiffres de partage se mettent à jour chaque nuit.</p>}
       {!quiet && <ShareTextToWall text={shareText(d, week)} label="📣 Partager mon résumé sur mon mur" />}
-      {quiet && <div className="panel"><p style={{ margin: 0 }}>Rien à raconter pour {week ? 'cette semaine' : 'ce mois-ci'}. Seede quelques torrents, regarde un film dans le <Link to="/player">lecteur Seeduction</Link>, joue aux <Link to="/jeux">jeux</Link> : ton récap se remplira tout seul.</p></div>}
+      {quiet && <div className="panel"><p style={{ margin: 0 }}>Rien à raconter pour {week ? 'cette semaine' : 'ce mois-ci'}. Seede quelques torrents, regarde un film dans <Link to="/application">Seeduction TV</Link>, joue aux <Link to="/jeux">jeux</Link> : ton récap se remplira tout seul.</p></div>}
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
         <Stat icon="⬆️" label="Envoyé" value={formatBytes(d.sharing.uploaded)} sub={d.sharing.activeDays + ' jour(s) de partage'} />
@@ -145,7 +145,7 @@ export default function Recap() {
           {d.watching.other.length > 0 && (
             <div className="muted" style={{ fontSize: 13 }}>Films et autres : {d.watching.other.map((o) => o.title + ' (' + hours(o.seconds) + ')').join(' · ')}</div>
           )}
-          <span className="muted" style={{ fontSize: 12 }}>Seul ce qui est lu dans le lecteur Seeduction compte (jamais le contenu pour adultes). Le temps est approximatif.</span>
+          <span className="muted" style={{ fontSize: 12 }}>Seul ce qui est lu dans Seeduction TV compte (jamais le contenu pour adultes). Le temps est approximatif.</span>
         </div>
       )}
 

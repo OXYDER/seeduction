@@ -170,7 +170,7 @@ function OffAir({ s, now }: { s: LiveState; now: number }) {
   );
 }
 
-/** Ouvre le direct dans le lecteur Seeduction (VLC) : son et image d'origine, sans conversion sur le relais. */
+/** Ouvre le direct dans Seeduction TV : son et image d'origine, sans conversion sur le relais. */
 function OpenInPlayer() {
   const [state, setState] = useState<'idle' | 'opening' | 'hint'>('idle');
   const [error, setError] = useState('');
@@ -180,21 +180,21 @@ function OpenInPlayer() {
       const { data } = await api.post('/live/player');
       setState('opening');
       window.location.href = `seeduction://live/${data.token}`;
-      // Même astuce que la fiche torrent : si la page garde le focus, le lecteur n'est probablement pas installé.
+      // Si la page garde le focus, l'application n'est probablement pas installée.
       window.setTimeout(() => setState(document.hidden ? 'idle' : 'hint'), 1500);
     } catch (err: any) {
-      setError(err.response?.data?.message ?? "Impossible d'ouvrir le lecteur.");
+      setError(err.response?.data?.message ?? "Impossible d'ouvrir Seeduction TV.");
     }
   }
   return (
     <div style={{ display: 'grid', gap: 6 }}>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" onClick={open} title="Le lecteur Seeduction lit le son et l'image d'origine, même quand le navigateur ne peut pas">🖥️ Ouvrir dans le lecteur Seeduction</button>
-        <span className="muted" style={{ fontSize: 12.5 }}>Pas de son ici ? Le lecteur lit tous les formats.</span>
+        <button type="button" onClick={open} title="Seeduction TV lit le son et l'image d'origine, même quand le navigateur ne peut pas">📺 Ouvrir dans Seeduction TV</button>
+        <span className="muted" style={{ fontSize: 12.5 }}>Pas de son ici ? L'application lit tous les formats.</span>
       </div>
       {error && <p style={{ color: 'var(--danger)', margin: 0 }}>{error}</p>}
       {state === 'hint' && (
-        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Rien ne s'est ouvert ? Le lecteur n'est peut-être pas installé sur ce PC : <Link to="/player">comment l'installer</Link>.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Rien ne s'est ouvert ? Seeduction TV n'est peut-être pas installée sur cet appareil : <Link to="/application">en savoir plus</Link>.</p>
       )}
     </div>
   );

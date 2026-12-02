@@ -153,8 +153,8 @@ export const WIKI_SEED: WikiSeedCategory[] = [
           `Le temps de partage reste la règle, donc effacer coûte volontairement bien plus cher que de seeder (un torrent seedé rapporte environ 1 point par heure) : [b]250 points de base + 5 points par heure de seed manquante[/b], + 100 points pour chaque hit & run déjà effacé ces 30 derniers jours, maximum 900 points. Le torrent est alors considéré comme régularisé et l'avertissement automatique correspondant est retiré. Le staff peut ajuster ces prix dans Admin > Paramètres.\n\n` +
           `[b]Ce qui se passe si tu accumules des hit & run non régularisés[/b]\n` +
           `Au-delà de [b]5 hit & run non régularisés[/b], tes nouveaux téléchargements sont bloqués (le seed, lui, continue normalement) jusqu'à ce que tu en régularises assez — reprends le seed des torrents concernés (visibles sur ton profil) pour débloquer ton compte.\n\n` +
-          `[b]Le lecteur Seeduction compte pareil[/b]\n` +
-          `Depuis que le lecteur desktop est un vrai client BitTorrent qui garde le fichier et continue de seeder après la lecture, un téléchargement complété via le lecteur suit exactement les mêmes règles qu'un téléchargement classique — voir [url=/wiki/fonctionnement-du-lecteur]Comment fonctionne le lecteur[/url].`,
+          `[b]Seeduction TV et ton ratio[/b]\n` +
+          `Ce que tu regardes dans l'application [url=/wiki/guide-cinema]Seeduction TV[/url] n'est [b]pas compté[/b] dans ton ratio et ne crée aucun hit & run ; seul ce que l'application partage compte, et il compte en ta faveur.`,
       },
       {
         title: 'Freeleech, tous les types',
@@ -321,7 +321,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
           `Une case permet aussi de ne plus afficher d'info-bulles. Ton choix te suit sur tous tes appareils. Sur écran tactile, il n'y a pas d'info-bulle (pas de survol).\n\n` +
           `[b]« Tu pourrais aimer » : les offres de torrents[/b]\n` +
           `Sur l'accueil, sur chaque fiche torrent (« Dans la même veine »), dans tes favoris, tes collections et quand une recherche ne donne rien, le site te propose des torrents que tu n'as pas encore, d'après ton activité :\n` +
-          `• ce que tu as téléchargé, regardé dans le lecteur Seeduction, mis de côté, remercié, noté ou rangé dans une collection, et ce que tu seedes en ce moment ;\n` +
+          `• ce que tu as téléchargé, regardé dans Seeduction TV, mis de côté, remercié, noté ou rangé dans une collection, et ce que tu seedes en ce moment ;\n` +
           `• les acteurs, studios, artistes et genres que tu suis ;\n` +
           `• regarder un film pèse plus que le télécharger, et une mauvaise note joue contre.\n` +
           `Chaque affiche dit pourquoi elle t'est proposée (« Avec... », « Réalisé par... », « Comme... »). Les contenus que tu as déjà (même dans une autre version) et le contenu adulte masqué ne sont jamais proposés. Sur une fiche torrent, « Dans la même veine » reste dans [b]l'univers de la fiche[/b] : une série te propose des séries, un film des films, et jamais de contenu adulte à partir d'une fiche qui n'en est pas, même si tu en regardes ailleurs. Sans historique, tu vois ce qui est populaire en ce moment.`,
@@ -381,42 +381,17 @@ export const WIKI_SEED: WikiSeedCategory[] = [
     ],
   },
   {
-    name: 'Le lecteur Seeduction',
+    name: 'Seeduction TV',
     slug: 'lecteur-seeduction',
-    icon: '🖥️',
+    icon: '📺',
     articles: [
-      {
-        title: 'Installer le lecteur Seeduction',
-        slug: 'installer-le-lecteur',
-        keywords: 'desktop player, télécharger, installation, vlc',
-        isFaq: true,
-        content:
-          `Le lecteur Seeduction est un petit logiciel à installer une fois sur ton PC (voir la page [url=/player]Le lecteur Seeduction[/url] pour le téléchargement et le pas-à-pas complet, avec captures d'écran).\n\n` +
-          `Une fois installé :\n` +
-          `• Clique sur [b]🖥️ Ouvrir dans le lecteur Seeduction[/b] sur n'importe quelle fiche vidéo.\n` +
-          `• Ton navigateur te demande la permission d'ouvrir le lien avec le logiciel : coche « Toujours autoriser » pour ne plus avoir à confirmer ensuite.\n` +
-          `• Une copie de VLC (« Seeduction VLC ») est fournie avec l'installateur — rien d'autre à installer.\n\n` +
-          `Windows peut afficher un avertissement SmartScreen au premier lancement (logiciel récent, pas encore « connu » de Microsoft) : c'est normal, clique sur « Informations complémentaires » puis « Exécuter quand même ».`,
-      },
-      {
-        title: 'Comment fonctionne le lecteur',
-        slug: 'fonctionnement-du-lecteur',
-        keywords: 'seed, ratio, hit and run, dossier téléchargement',
-        isFaq: true,
-        content:
-          `Le lecteur Seeduction est un [b]vrai client BitTorrent[/b], pas un simple lecteur vidéo :\n\n` +
-          `• Il rejoint le swarm directement depuis ton PC (aucune charge sur le serveur), avec ton .torrent personnalisé — ça compte pour ton ratio exactement comme un téléchargement classique.\n` +
-          `• Le fichier va dans ton dossier [b]Téléchargements/Seeduction[/b] par défaut (modifiable dans les paramètres du lecteur), pas dans un dossier caché.\n` +
-          `• Le torrent [b]continue de seeder après la lecture[/b] — et comme tout autre client, il est soumis aux mêmes règles de ratio et de hit & run (voir [url=/wiki/hit-and-run]Hit & Run[/url]).\n` +
-          `• Les sessions reprennent automatiquement si tu fermes puis rouvres le logiciel, qui se lance aussi avec Windows.\n\n` +
-          `Depuis la fenêtre « Client Seeduction » (icône dans la zone de notification), tu peux voir la progression de chaque téléchargement, ouvrir le dossier d'un fichier, l'arrêter (le fichier reste) ou le supprimer, et régler une limite de vitesse. [b]Arrêter ou supprimer un fichier dont le temps de partage obligatoire n'est pas terminé est bloqué[/b], pour éviter de te laisser un hit & run sans t'en rendre compte.`,
-      },
       {
         title: 'Reprendre une lecture et voir "en train de regarder"',
         slug: 'reprise-et-statut-en-train-de-regarder',
+        supersedes: ['installer-le-lecteur', 'fonctionnement-du-lecteur'],
         keywords: 'resume, reprendre, watching, statut de visionnage',
         content:
-          `Le bouton [b]▶ Visionner[/b] (ou [b]▶ Reprendre[/b] s'il connaît ta position) relance un fichier déjà téléchargé ou en cours, en reprenant automatiquement quelques secondes avant l'endroit où tu t'étais arrêté.\n\n` +
+          `Dans [b]Seeduction TV[/b], la lecture reprend automatiquement quelques secondes avant l'endroit où tu t'étais arrêté, sur n'importe lequel de tes appareils.\n\n` +
           `Pendant que tu regardes quelque chose, ton statut de présence affiche automatiquement « 🎬 Regarde [i]titre[/i] » à la place de ton message habituel (visible dans le menu et dans l'infobulle de ton profil), et redevient ton message normal dès que tu fermes la vidéo. [b]Jamais affiché pour du contenu adulte[/b], quel que soit ton réglage — et tu peux désactiver complètement cette fonction depuis Profil > Compte si tu préfères la discrétion.`,
       },
     ],

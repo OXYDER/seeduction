@@ -79,7 +79,7 @@ export const SUGGESTED_FORUMS: SuggestedCategory[] = [
           { name: 'Seedbox et hébergement', icon: '☁️', qa: true, description: 'Choisir et configurer une seedbox, un serveur, un NAS.' },
         ],
       },
-      { name: 'Lecteur Seeduction et streaming', icon: '▶️', qa: true, description: 'Le lecteur de bureau, la lecture dans le navigateur, les sous-titres et les pistes audio.' },
+      { name: 'Seeduction TV et streaming', icon: '📺', qa: true, description: "L'application Seeduction TV, la lecture, les sous-titres et les pistes audio." },
       { name: 'Qualité, encodage et sous-titres', icon: '📐', description: 'Codecs, résolutions, MediaInfo, synchronisation et création de sous-titres.' },
     ],
   },

@@ -64,7 +64,7 @@ export default function AdminLivePage({ initial, onSaved }: { initial: LivePageC
       <div style={group}>
         <strong style={{ fontSize: 13.5 }}>Lecteur</strong>
         {check('startMuted', 'Démarrer la vidéo sans le son', 'Recommandé : les navigateurs bloquent souvent la lecture automatique avec le son. Décoché, la page essaie avec le son et se rabat sur une lecture muette si le navigateur refuse.')}
-        {check('showPlayerButton', 'Afficher « Ouvrir dans le lecteur Seeduction »')}
+        {check('showPlayerButton', 'Afficher « Ouvrir dans Seeduction TV »')}
         {check('showDescription', 'Afficher la description des diffusions')}
         {check('showEndTime', 'Afficher l\'heure de fin des diffusions')}
       </div>

@@ -104,7 +104,7 @@ export const DEFAULT_CATEGORIES = [
   { name: 'Ratio, points et hit & run', icon: '📊', description: 'Ratio, points bonus, hit & run, freeleech' },
   { name: 'Torrents et téléchargements', icon: '⬇️', description: 'Client BitTorrent, erreur de tracker, torrent mort' },
   { name: 'Envoi de torrents', icon: '⬆️', description: 'Règles d’upload, torrent refusé, fiche, NFO' },
-  { name: 'Lecteur Seeduction', icon: '🖥️', description: 'Application de bureau et lecture en ligne' },
+  { name: 'Seeduction TV', icon: '📺', description: "L'application Seeduction TV (Android et télé)" },
   { name: 'Signaler un problème', icon: '🐞', description: 'Bug du site, contenu à retirer' },
   { name: 'Autre', icon: '💬', description: 'Tout le reste' },
 ];

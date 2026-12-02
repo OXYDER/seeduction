@@ -52,6 +52,7 @@ export class WikiService implements OnModuleInit {
       const cat = WIKI_SEED[i];
       let category = await this.prisma.wikiCategory.findUnique({ where: { slug: cat.slug } });
       if (!category) category = await this.prisma.wikiCategory.create({ data: { name: cat.name, slug: cat.slug, icon: cat.icon, order: i } });
+      else if (category.name === 'Le lecteur Seeduction' && cat.name !== category.name) category = await this.prisma.wikiCategory.update({ where: { id: category.id }, data: { name: cat.name, icon: cat.icon } }); // ancien nom du lecteur PC
 
       for (let j = 0; j < cat.articles.length; j++) {
         const art = cat.articles[j];
