@@ -1,4 +1,5 @@
 import { AnonymityService } from '../anonymity/anonymity.service';
+import { importingExclusion } from '../common/utils/import-inflight';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { forgetIdentity } from '../common/utils/session-identity';
 import { SeriesFollowService } from '../series-follow/series-follow.service';
@@ -84,7 +85,7 @@ export class AdminService {
   /** Compteurs de la file de modération (pastille du menu « Modération »). */
   async queueCounts() {
     const [pendingTorrents, openReports, pendingFixes] = await Promise.all([
-      this.prisma.torrent.count({ where: { status: 'PENDING', holdAt: null } }), // les torrents en attente de correction ne sont pas à examiner
+      this.prisma.torrent.count({ where: { status: 'PENDING', holdAt: null, ...importingExclusion() } }), // les torrents en attente de correction ne sont pas à examiner
       this.prisma.report.count({ where: { status: 'OPEN' } }),
       this.prisma.torrentFix.count({ where: { status: 'PENDING' } }),
     ]);
@@ -97,7 +98,7 @@ export class AdminService {
    */
   async pendingQueue() {
     const rows = await this.prisma.torrent.findMany({
-      where: { status: 'PENDING' },
+      where: { status: 'PENDING', ...importingExclusion() },
       orderBy: { createdAt: 'asc' },
       take: 200,
       select: {
@@ -176,7 +177,7 @@ export class AdminService {
   }
 
   pendingTorrents() {
-    return this.prisma.torrent.findMany({ where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' } });
+    return this.prisma.torrent.findMany({ where: { status: 'PENDING', ...importingExclusion() }, orderBy: { createdAt: 'asc' } });
   }
 
   allTorrents(search?: string) {

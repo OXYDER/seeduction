@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { importingExclusion } from '../common/utils/import-inflight';
 import { PrismaService } from '../common/prisma.service';
 import { QUEUES, delayStats, hoursSince, levelOf } from '../common/utils/staff-board';
 
@@ -17,7 +18,7 @@ export class StaffBoardService {
     const p = this.prisma;
     const oldest = <T extends { _min: any }>(r: T) => r._min as Record<string, Date | null>;
     const [torrents, corrections, reports, support, mySupport, cheats, suggestions, review, donations] = await Promise.all([
-      p.torrent.aggregate({ where: { status: 'PENDING', holdAt: null, resubmittedAt: null }, _count: { _all: true }, _min: { createdAt: true } }),
+      p.torrent.aggregate({ where: { status: 'PENDING', holdAt: null, resubmittedAt: null, ...importingExclusion() }, _count: { _all: true }, _min: { createdAt: true } }),
       p.torrent.aggregate({ where: { status: 'PENDING', holdAt: null, resubmittedAt: { not: null } }, _count: { _all: true }, _min: { resubmittedAt: true } }),
       p.report.aggregate({ where: { status: 'OPEN' }, _count: { _all: true }, _min: { createdAt: true } }),
       p.supportTicket.aggregate({ where: { status: 'OPEN' }, _count: { _all: true }, _min: { lastReplyAt: true } }),

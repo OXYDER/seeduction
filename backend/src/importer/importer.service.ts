@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { importEnd, importStart } from '../common/utils/import-inflight';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
 import { TorrentsService } from '../torrents/torrents.service';
@@ -573,6 +574,7 @@ export class ImporterService {
   /** Envoie une release (déjà exportée, NFO prêt) : upload, approbation, mémoire, étiquette qBittorrent. Vrai si elle est partie. */
   private async publish(sourceId: string, uploaderId: string, cfg: ImportConfig, q: Qbit, t: QbitTorrent, buf: Buffer, nfo: string, chosen: Chosen, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>, onTemporaryError?: (msg: string) => Promise<void>): Promise<boolean> {
     const where = { sourceId_key: { sourceId, key: t.hash } };
+    if (cfg.autoApprove !== false) importStart(uploaderId); // le torrent attend quelques secondes entre sa création et son approbation : il reste hors de la file de modération
     try {
       const meta = detectReleaseMeta(t.name, nfo, { assumeLanguage: true }); // langue (VFQ en priorité), résolution, source, codec, saison / épisode...
       if (meta.languageAssumed) await ev('INFO', `${t.name} — langue supposée ${meta.language} : le nom dit « FRENCH » / « MULTi » sans préciser la variante, et ni le NFO ni le MediaInfo ne la donnent (modifiable sur la fiche)`);
@@ -600,6 +602,8 @@ export class ImporterService {
         await onTemporaryError?.(String(e?.message ?? e));
       }
       return false;
+    } finally {
+      if (cfg.autoApprove !== false) importEnd(uploaderId);
     }
   }
 
