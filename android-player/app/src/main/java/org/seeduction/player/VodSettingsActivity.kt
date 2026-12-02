@@ -139,10 +139,21 @@ class VodSettingsActivity : AppCompatActivity() {
         col.addView(card(wifi, label("Après la lecture, le partage continue en arrière-plan pour aider les autres membres. Sur données mobiles, il se met en pause si ce réglage est actif ; une lecture en cours n'est jamais coupée.", 12.5f, Ui.MUTED).apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
             divider(), action("Mes téléchargements", "Ce qui est téléchargé et partagé : lire, arrêter, supprimer.") { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NO_REDIRECT, true)) }))
 
+        // --- Lecture lancée depuis le site (application en arrière-plan)
+        if (RemotePlay.canAskPermission(this)) {
+            val alone = RemotePlay.canOpenAlone(this)
+            col.addView(section("Lecture lancée depuis le site"))
+            col.addView(card(
+                action(if (alone) "✓ Ouverture automatique autorisée" else "Autoriser l'ouverture automatique",
+                    "Quand tu lances un titre depuis le site alors que l'application est en arrière-plan, la lecture s'ouvre toute seule. Sans cette autorisation, une notification s'affiche : touche-la pour regarder.") {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) { Toast.makeText(this, "Réglage indisponible sur cet appareil.", Toast.LENGTH_LONG).show() }
+                }))
+        }
+
         // --- Compte
         col.addView(section("Compte"))
         col.addView(card(
-            action("Connecté" + (prefs.vodUser?.let { " : $it" } ?: ""), "Le catalogue est réservé aux donateurs, fondateurs et uploaders.") {},
+            action("Connecté" + (prefs.vodUser?.let { " : $it" } ?: ""), "Le catalogue est réservé aux donateurs (VIP) et ouvert à tous lors de certains événements.") {},
             divider(),
             action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")

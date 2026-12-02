@@ -37,17 +37,26 @@ object DeviceSync {
     suspend fun ping(ctx: Context, token: String, playing: JSONObject?): List<RemoteCommand> = VodApi.devicePing(token, body(ctx, playing))
 }
 
-/** Présence au repos : tant qu'un écran du catalogue est visible, l'appareil se signale au site ; une commande « lancer ce titre » ouvre la lecture. */
+/**
+ * Présence au repos : tant qu'un écran du catalogue est ouvert, l'appareil se signale au site ; une commande « lancer ce titre » ouvre la lecture.
+ * Quand l'application passe en arrière-plan (Accueil, autre application), l'appareil reste joignable 30 minutes : la lecture lancée depuis le site s'ouvre alors
+ * toute seule si Android l'autorise, sinon par une notification (voir RemotePlay).
+ */
 object Presence {
     private var count = 0
     private var job: Job? = null
     private var top: WeakReference<AppCompatActivity>? = null
+    private var appCtx: Context? = null
+    private var grace: Job? = null
+    private const val BACKGROUND_MS = 30 * 60_000L
 
     fun enter(a: AppCompatActivity) {
         count++
         top = WeakReference(a)
+        grace?.cancel(); grace = null
         if (job != null) return
         val ctx = a.applicationContext
+        appCtx = ctx
         job = AppScope.scope.launch {
             while (true) {
                 val token = Prefs(ctx).vodToken
@@ -61,12 +70,19 @@ object Presence {
 
     fun leave() {
         count = (count - 1).coerceAtLeast(0)
-        if (count == 0) { job?.cancel(); job = null }
+        if (count == 0) { // en arrière-plan : on reste joignable un moment, puis on se tait
+            grace?.cancel()
+            grace = AppScope.scope.launch { delay(BACKGROUND_MS); if (count == 0) { job?.cancel(); job = null } }
+        }
     }
 
     private fun handle(cmds: List<RemoteCommand>) {
         val start = cmds.lastOrNull { it.type == "start" && it.torrentId != null } ?: return
-        val act = top?.get() ?: return
-        act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "") }
+        val act = top?.get()
+        if (count > 0 && act != null) { act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "") }; return }
+        // Application en arrière-plan : ouverture directe si Android l'autorise, sinon notification
+        val ctx = appCtx ?: return
+        val token = Prefs(ctx).vodToken ?: return
+        AppScope.scope.launch { try { RemotePlay.fromBackground(ctx, token, start) } catch (_: Exception) { /* hors ligne ou session expirée : rien à faire */ } }
     }
 }

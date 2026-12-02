@@ -113,6 +113,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Journal.init(this)
+        RemotePlay.dismiss(this) // lecture lancée depuis le site : la notification n'a plus lieu d'être
         setContentView(R.layout.activity_player)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         video = findViewById(R.id.video); controls = findViewById(R.id.controls); loading = findViewById(R.id.loading)
@@ -430,7 +431,10 @@ class PlayerActivity : AppCompatActivity() {
     }
     private val hideToast = Runnable { seekToast.visibility = View.GONE }
 
-    /** Télécommande et touches multimédia : OK = pause, gauche/droite = ±10 s (plus long en maintenant), haut/bas = afficher les commandes. */
+    /**
+     * Télécommande et touches multimédia : OK = afficher les commandes (sélection sur « pause »), puis un deuxième OK active le bouton sélectionné (pause, ou ce qu'on a choisi) ;
+     * gauche/droite = ±10 s (plus long en maintenant), haut/bas = afficher les commandes. Les touches multimédia pause/lecture agissent tout de suite.
+     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (player == null || loading.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
         val visible = controls.visibility == View.VISIBLE
@@ -438,7 +442,7 @@ class PlayerActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { togglePause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-30_000); return true }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (!visible) { togglePause(); return true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (!visible) { showControls(); playPause.requestFocus(); return true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (!visible) {
                 val step = if (event.repeatCount > 5) 30_000L else 10_000L
                 seekBy(if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step)
