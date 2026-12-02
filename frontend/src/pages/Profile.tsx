@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { api } from '../api/client';
 import { useAuthStore } from '../store/auth';
@@ -18,6 +18,7 @@ import DefaultViewPanel from '../components/DefaultViewPanel';
 import ChatBubblesPanel from '../components/ChatBubblesPanel';
 import AnonymityPanel from '../components/AnonymityPanel';
 import BrowserNotifyPanel from '../components/BrowserNotifyPanel';
+import NotificationPrefs from '../components/NotificationPrefs';
 import ChatMutesPanel from '../components/ChatMutesPanel';
 import TipStylePanel from '../components/TipStylePanel';
 import Avatar from '../components/Avatar';
@@ -45,6 +46,9 @@ export default function Profile() {
   const [justCreatedKey, setJustCreatedKey] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [tab, setTab] = useState<'overview' | 'account' | 'security' | 'dev'>(() => { const t = new URLSearchParams(window.location.search).get('tab'); return t === 'dev' || t === 'account' || t === 'security' ? t : 'overview'; }); // ?tab=dev : ouvre l'onglet Développeur (clés API)
+  const location = useLocation();
+  // Lien « Paramètres » de la cloche : ouvre l'onglet Compte même si le profil est déjà affiché
+  useEffect(() => { const t = new URLSearchParams(location.search).get('tab'); if (t === 'dev' || t === 'account' || t === 'security') setTab(t); }, [location.search]);
   const [showTransfer, setShowTransfer] = useState(false);
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendError, setFriendError] = useState('');
@@ -218,6 +222,7 @@ export default function Profile() {
       {showTab('account') && <DefaultViewPanel value={profile.defaultView} />}
       {showTab('account') && <ChatBubblesPanel value={profile.chatBubbles !== false} />}
       {showTab('account') && profile.anonymousSelf !== undefined && <AnonymityPanel site={!!profile.anonymousSelf} uploads={!!profile.anonymousUploads} team={!!profile.anonymousTeam} />}
+      {showTab('account') && <NotificationPrefs />}
       {showTab('account') && <BrowserNotifyPanel />}
       {showTab('account') && <ChatMutesPanel />}
       {showTab('account') && <TipStylePanel />}

@@ -107,10 +107,10 @@ export class HealthService implements OnModuleInit {
       const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] }, status: 'ACTIVE', parentId: null }, select: { id: true } });
       for (const a of admins) {
         for (const c of plan.raise) {
-          await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'system', groupKey: `health-${c.id}`, title: `${c.level === 'error' ? '🔴' : '🟠'} Santé du site : ${c.label}`, body: c.detail.slice(0, 400), link: '/admin' }).catch(() => undefined);
+          await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'admin', groupKey: `health-${c.id}`, title: `${c.level === 'error' ? '🔴' : '🟠'} Santé du site : ${c.label}`, body: c.detail.slice(0, 400), link: '/admin' }).catch(() => undefined);
         }
         for (const r of plan.resolve) {
-          await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'system', groupKey: `health-${r.id}`, title: `🟢 Rétabli : ${r.label}`, body: 'Le problème signalé a disparu.', link: '/admin' }).catch(() => undefined);
+          await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'admin', groupKey: `health-${r.id}`, title: `🟢 Rétabli : ${r.label}`, body: 'Le problème signalé a disparu.', link: '/admin' }).catch(() => undefined);
         }
       }
       // Telegram : seulement ce qui est grave (rouge) et son rétablissement, pour ne pas noyer les administrateurs.

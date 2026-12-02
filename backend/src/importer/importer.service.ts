@@ -638,7 +638,7 @@ export class ImporterService {
     } catch (e: any) { await ev('WARN', `${t.name} — étiquette d'interférence non posée dans qBittorrent : ${e?.message ?? e}`); }
     const source = await this.prisma.importSource.findUnique({ where: { id: sourceId }, select: { name: true } });
     const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] as any }, parentId: null, status: 'ACTIVE' }, select: { id: true } });
-    await Promise.all(admins.map((a) => this.notifications.notify({ userId: a.id, type: 'SYSTEM', title: "⚠ Interférence à l'import", body: `${source?.name ?? 'Une source'} : ${t.name} — ${why}`, link: '/admin' }).catch(() => undefined)));
+    await Promise.all(admins.map((a) => this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'staff', title: "⚠ Interférence à l'import", body: `${source?.name ?? 'Une source'} : ${t.name} — ${why}`, link: '/admin' }).catch(() => undefined)));
   }
 
   /** Toutes les interférences en cours, toutes sources confondues (affichées en rouge en haut de la page d'import). */

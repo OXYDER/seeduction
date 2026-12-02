@@ -58,7 +58,7 @@ export class SecurityWatchService {
       for (const f of fresh.slice(0, 5)) {
         this.notified.set(f.key, now);
         for (const a of admins) {
-          await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'system', groupKey: `security-${f.key}`, title: `${f.severity === 'high' ? '🔴' : '🟠'} Sécurité : ${KIND_LABEL[f.kind]} (${f.subject})`, body: f.detail.slice(0, 400), link: '/admin' }).catch(() => undefined);
+          await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'admin', groupKey: `security-${f.key}`, title: `${f.severity === 'high' ? '🔴' : '🟠'} Sécurité : ${KIND_LABEL[f.kind]} (${f.subject})`, body: f.detail.slice(0, 400), link: '/admin' }).catch(() => undefined);
         }
       }
     } catch (e) { jobMonitor.fail('security.watch', e); this.logger.warn(`Surveillance de sécurité : ${(e as Error).message}`); }

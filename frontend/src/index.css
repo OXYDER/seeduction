@@ -3646,6 +3646,9 @@ body.has-chat-rail .dm-bubble-avatar { display: none; }
 .notif-item:hover .notif-actions, .notif-item:focus-within .notif-actions { display: inline-flex; }
 .notif-actions button, .np-actions button { width: 24px; height: 24px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; background: rgba(255, 255, 255, 0.1); border: 0; color: inherit; box-shadow: none; }
 .notif-actions button:hover, .np-actions button:hover { background: rgba(255, 255, 255, 0.24); transform: none; filter: none; }
+.notif-foot { display: flex; border-top: 1px solid var(--border, rgba(255,255,255,0.1)); }
+.notif-foot .notif-all { flex: 1; border-top: 0; }
+.notif-foot .notif-all:first-child { flex: 0 0 auto; padding-inline: 14px; border-right: 1px solid var(--border, rgba(255,255,255,0.1)); }
 .notif-all { display: block; text-align: center; padding: 9px; font-size: 13px; font-weight: 700; border-top: 1px solid var(--border, rgba(255,255,255,0.1)); }
 .np-x { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 800; background: var(--gold, #e0b84a); color: #14110a; }
 .np-tabs { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -159,7 +159,10 @@ export default function NotificationsBell() {
               </div>
             ))}
           </div>
-          <Link to="/notifications" className="notif-all" onClick={() => setOpen(false)}>Voir toutes les notifications →</Link>
+          <div className="notif-foot">
+            <Link to="/profile?tab=account#notif-prefs" className="notif-all" onClick={() => setOpen(false)}>⚙️ Paramètres</Link>
+            <Link to="/notifications" className="notif-all" onClick={() => setOpen(false)}>Voir toutes les notifications →</Link>
+          </div>
         </div>,
         document.body,
       )}

@@ -20,11 +20,27 @@ export const NOTIFICATION_CATEGORIES = [
   { key: 'alerts', label: 'Alertes de recherche', icon: '🔔', hint: 'Nouveaux torrents qui correspondent à tes recherches enregistrées (page Alertes).', locked: false },
   { key: 'pot', label: 'Pot commun', icon: '🍯', hint: 'Étapes et récompenses du pot commun.', locked: false },
   { key: 'support', label: 'Support', icon: '🎫', hint: 'Réponses à tes billets de support.', locked: false },
+  { key: 'staff', label: 'Équipe : modération et anti-triche', icon: '🧰', hint: "Alertes anti-triche, interférences d'import. Réservé à l'équipe (modérateurs et plus).", locked: false },
+  { key: 'admin', label: 'Administration : santé et sécurité du site', icon: '🖥️', hint: "Problèmes de santé du site, activité de connexion suspecte, sauvegardes en échec, dons automatiques. Réservé aux administrateurs. Coupée, la cloche ne t'alerte plus (l'alerte Telegram, elle, reste active).", locked: false },
   { key: 'system', label: 'Compte et système', icon: '🛡️', hint: 'Sanctions, sécurité du compte, rang, badges. Ne peut pas être coupé.', locked: true },
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]['key'];
 const KEYS = new Set<string>(NOTIFICATION_CATEGORIES.map((c) => c.key));
 const LOCKED = new Set<string>(NOTIFICATION_CATEGORIES.filter((c) => c.locked).map((c) => c.key));
+const STAFF_ROLES = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'];
+const ADMIN_ROLES = ['ADMIN', 'OWNER'];
+
+/** Catégories visibles pour un rôle : celles de l'équipe et de l'administration ne sont montrées (onglets, préférences) qu'à ceux qui les reçoivent. */
+export function categoriesFor(role?: string) {
+  return NOTIFICATION_CATEGORIES.filter((c) => (c.key === 'staff' ? STAFF_ROLES.includes(role ?? '') : c.key === 'admin' ? ADMIN_ROLES.includes(role ?? '') : true));
+}
+
+/** Une notification de cette catégorie est-elle voulue ? L'interrupteur général (`all`) d'abord, puis la catégorie ; une catégorie verrouillée (sanctions, sécurité du compte) passe toujours. */
+export function prefAllows(raw: unknown, category: string): boolean {
+  if (LOCKED.has(category)) return true;
+  const p = (raw ?? {}) as Record<string, unknown>;
+  return p.all !== false && p[category] !== false;
+}
 
 /** Catégorie par défaut d'un type (un appel peut en imposer une autre : pot, équipes...). */
 const BY_TYPE: Record<NotificationType, NotificationCategory> = {
@@ -91,12 +107,12 @@ export class NotificationsService implements OnModuleInit {
   async prefsOf(userId: string): Promise<Record<string, boolean>> {
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { notifPrefs: true } });
     const raw = (u?.notifPrefs ?? {}) as Record<string, unknown>;
-    return Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c.key, c.locked ? true : raw[c.key] !== false]));
+    return { all: raw.all !== false, ...Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c.key, c.locked ? true : raw[c.key] !== false])) };
   }
 
   async setPrefs(userId: string, input: Record<string, unknown>) {
     const next: Record<string, boolean> = {};
-    for (const [k, v] of Object.entries(input ?? {})) if (KEYS.has(k) && !LOCKED.has(k) && v === false) next[k] = false;
+    for (const [k, v] of Object.entries(input ?? {})) if ((k === 'all' || (KEYS.has(k) && !LOCKED.has(k))) && v === false) next[k] = false;
     await this.prisma.user.update({ where: { id: userId }, data: { notifPrefs: Object.keys(next).length ? next : Prisma.DbNull } });
     return this.prefsOf(userId);
   }
@@ -104,7 +120,7 @@ export class NotificationsService implements OnModuleInit {
   private async wants(userId: string, category: string) {
     if (LOCKED.has(category)) return true;
     const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { notifPrefs: true } });
-    return ((u?.notifPrefs ?? {}) as Record<string, unknown>)[category] !== false;
+    return prefAllows(u?.notifPrefs, category);
   }
 
   // ------------------------------------------------------------------ création
@@ -168,7 +184,7 @@ export class NotificationsService implements OnModuleInit {
   async notifyAll(input: Omit<NotifyInput, 'userId'>) {
     const category = input.category ?? categoryOfType(input.type);
     const users = await this.prisma.user.findMany({ select: { id: true, notifPrefs: true } });
-    const targets = LOCKED.has(category) ? users : users.filter((u) => ((u.notifPrefs ?? {}) as Record<string, unknown>)[category] !== false);
+    const targets = users.filter((u) => prefAllows(u.notifPrefs, category));
     const { groupKey, titleMany, ...rest } = input;
     const created = await this.prisma.notification.createMany({ data: targets.map((u) => ({ ...rest, userId: u.id, category, groupKey: null })) });
     void this.push?.sendToMany(targets.map((u) => u.id), buildPayload({ title: rest.title, body: rest.body, link: rest.link, id: 'all', category })).catch(() => undefined);

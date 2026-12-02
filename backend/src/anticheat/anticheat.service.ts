@@ -261,7 +261,7 @@ export class AntiCheatService {
     const icon = level === 'CRITICAL' ? '🚨' : level === 'LIKELY' ? '⚠️' : '🕵️';
     const word = { SUSPECT: 'suspect', LIKELY: 'probablement tricheur', CRITICAL: 'tricheur quasi certain', WATCH: 'à surveiller', NONE: '' }[level];
     await Promise.all(staff.map((s) => this.notifications.notify({
-      userId: s.id, type: 'SYSTEM', category: 'system', groupKey: `cheat:${caseId}`,
+      userId: s.id, type: 'SYSTEM', category: 'staff', groupKey: `cheat:${caseId}`,
       title: `${icon} Anti-triche : ${user.username} est ${word}`,
       body: `Score ${score} · confiance ${confidence} % — ${top || 'plusieurs signaux'}`.slice(0, 200),
       link: `/admin?tab=Anti-triche&case=${caseId}`,

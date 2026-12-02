@@ -6,6 +6,7 @@ import { timeAgo } from '../lib/time';
 import { CATEGORY_ICON, notifyChanged, onNotificationsChanged, stackNotifications, type AppNotification } from '../lib/notifications';
 import Loading from '../components/Loading';
 import PushSettings from '../components/PushSettings';
+import NotificationPrefs from '../components/NotificationPrefs';
 
 interface Category { key: string; label: string; icon: string; hint: string; locked: boolean }
 interface Summary { categories: Category[]; unread: number; total: number; byCategory: Record<string, { unread: number; total: number }> }
@@ -20,7 +21,6 @@ export default function Notifications() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
   const [showPrefs, setShowPrefs] = useState(false);
   const [notice, setNotice] = useState('');
   const [open2, setOpen2] = useState<Set<string>>(new Set()); // blocs de notifications regroupées dépliés
@@ -75,15 +75,7 @@ export default function Notifications() {
     setNotice('✓ Notifications lues supprimées.');
     load(); changed();
   }
-  async function openPrefs() {
-    setShowPrefs((v) => !v);
-    if (!prefs) api.get('/notifications/preferences').then((r) => setPrefs(r.data.prefs)).catch(() => {});
-  }
-  async function setPref(key: string, on: boolean) {
-    const next = { ...(prefs ?? {}), [key]: on };
-    setPrefs(next);
-    await api.put('/notifications/preferences', { prefs: next }).catch(() => {});
-  }
+  const openPrefs = () => setShowPrefs((v) => !v);
 
   const cats = summary?.categories ?? [];
   const tabBtn = (key: string, label: string, icon: string, unread: number) => (
@@ -100,20 +92,7 @@ export default function Notifications() {
       </div>
 
       {showPrefs && (<>
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Quelles notifications veux-tu recevoir ?</h3>
-          <p className="muted" style={{ marginTop: 0 }}>Une catégorie coupée n'envoie plus rien, ni dans la cloche ni ici. Les sanctions et la sécurité du compte ne se coupent pas.</p>
-          {!prefs ? <Loading /> : (
-            <div className="grid" style={{ gap: 8 }}>
-              {cats.map((c) => (
-                <label key={c.key} className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-                  <input type="checkbox" style={{ width: 'auto', marginTop: 4 }} checked={c.locked || prefs[c.key] !== false} disabled={c.locked} onChange={(e) => setPref(c.key, e.target.checked)} />
-                  <span><strong>{c.icon} {c.label}</strong><br /><span className="muted" style={{ fontSize: 12.5 }}>{c.hint}</span></span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+        <NotificationPrefs />
         <PushSettings />
       </>)}
 

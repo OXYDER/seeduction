@@ -254,7 +254,7 @@ export class BackupService implements OnModuleInit {
   private async notifyAdmins(title: string, body: string) {
     try {
       const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] }, status: 'ACTIVE', parentId: null }, select: { id: true } });
-      await Promise.all(admins.map((a) => this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'system', title, body: body.slice(0, 220), link: '/admin?tab=Sauvegardes', groupKey: 'backup-alert' }).catch(() => undefined)));
+      await Promise.all(admins.map((a) => this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'admin', title, body: body.slice(0, 220), link: '/admin?tab=Sauvegardes', groupKey: 'backup-alert' }).catch(() => undefined)));
     } catch { /* la notification ne doit jamais faire échouer la sauvegarde */ }
   }
 

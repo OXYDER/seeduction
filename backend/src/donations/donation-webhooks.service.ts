@@ -120,7 +120,7 @@ export class DonationWebhooksService {
 
   private async tellStaff(title: string, body: string) {
     const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] }, status: 'ACTIVE', parentId: null }, select: { id: true } });
-    for (const a of admins) await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'system', groupKey: 'donation-auto', title, titleMany: '💌 {n} dons automatiques', body, link: '/admin' }).catch(() => undefined);
+    for (const a of admins) await this.notifications.notify({ userId: a.id, type: 'SYSTEM', category: 'admin', groupKey: 'donation-auto', title, titleMany: '💌 {n} dons automatiques', body, link: '/admin' }).catch(() => undefined);
   }
 
   // ------------------------------------------------------------------ administration

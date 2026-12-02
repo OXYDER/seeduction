@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Request, UseGuards } from '@nestjs/common';
-import { NOTIFICATION_CATEGORIES, NotificationsService } from './notifications.service';
+import { categoriesFor, NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
 @UseGuards(JwtAuthGuard)
@@ -27,12 +27,12 @@ export class NotificationsController {
   /** Onglets : catégories, avec leurs non lues et leur total. */
   @Get('summary')
   async summary(@Request() req: any) {
-    return { categories: NOTIFICATION_CATEGORIES, ...(await this.notificationsService.summary(req.user.userId)) };
+    return { categories: categoriesFor(req.user.role), ...(await this.notificationsService.summary(req.user.userId)) };
   }
 
   @Get('preferences')
   async preferences(@Request() req: any) {
-    return { categories: NOTIFICATION_CATEGORIES, prefs: await this.notificationsService.prefsOf(req.user.userId) };
+    return { categories: categoriesFor(req.user.role), prefs: await this.notificationsService.prefsOf(req.user.userId) };
   }
 
   @Put('preferences')
