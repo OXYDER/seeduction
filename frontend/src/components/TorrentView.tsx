@@ -204,7 +204,7 @@ function TorrentViewBody(props: TorrentViewProps) {
             {items.map((t) => {
               const catStyle = styleOf(t);
               return (
-                <tr key={t.id}>
+                <tr key={t.id} data-tv-item>
                   <td className="cat-cell" style={{ whiteSpace: 'nowrap' }}>
                     {t.category?.imageUrl
                       ? <img loading="lazy" decoding="async" src={t.category.imageUrl} alt={t.category.name} title={t.category.name} style={{ height: 22, maxWidth: 80, objectFit: 'contain' }} />
@@ -255,7 +255,7 @@ function TorrentViewBody(props: TorrentViewProps) {
           const total = seeders + leechers;
           const seedPct = total > 0 ? Math.round((seeders / total) * 100) : 0;
           return (
-            <article key={t.id} className="tv-comfy-row">
+            <article key={t.id} className="tv-comfy-row" data-tv-item>
               <Link to={`/torrents/${t.id}`} className="tv-comfy-poster" tabIndex={-1} aria-hidden="true"><Cover t={t} /></Link>
               <div className="tv-comfy-main">
                 <div className="tv-comfy-line1">
@@ -293,7 +293,7 @@ function TorrentViewBody(props: TorrentViewProps) {
     return (
       <div className="tv-details">
         {items.map((t) => (
-          <article key={t.id} className="tv-detail-card">
+          <article key={t.id} className="tv-detail-card" data-tv-item>
             <Link to={`/torrents/${t.id}`} className="tv-detail-poster" tabIndex={-1} aria-hidden="true"><Cover t={t} /></Link>
             <div className="tv-detail-main">
               <div className="tv-detail-title">{star(t)}{titleLink(t)}<CopyButton text={t.name} title="Copier le nom de la release" /></div>
@@ -345,7 +345,7 @@ function TorrentViewBody(props: TorrentViewProps) {
         </div>
         {items.map((t) => {
           return (
-            <div key={t.id} className="tv-compact-row">
+            <div key={t.id} className="tv-compact-row" data-tv-item>
               <span className="tv-compact-lead">{star(t)}</span>
               <span className="tv-compact-icon" title={t.category?.name}>{styleOf(t)?.icon || '📦'}</span>
               <span className="tv-compact-main">
@@ -374,7 +374,7 @@ function TorrentViewBody(props: TorrentViewProps) {
     <div className={`poster-grid ${postersOnly ? 'tv-posters' : 'tv-grid'}`}>
       {items.map((t) => (
         <TorrentHover key={t.id} id={t.id} inline={false}>
-          <Link to={`/torrents/${t.id}`} className="poster-card">
+          <Link to={`/torrents/${t.id}`} className="poster-card" data-tv-item>
             <div className="poster-art"><Cover t={t} /><PosterTags t={t} /></div>
             <div className="poster-badges">
               <CategoryTag category={t.category} />

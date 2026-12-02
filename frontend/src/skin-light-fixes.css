@@ -85,3 +85,7 @@ html:root[data-mode="light"][data-theme="prestige"][data-ev][data-evc] {
   box-shadow: inset 3px 0 0 var(--cat), 0 1px 6px -1px color-mix(in srgb, var(--cat) 30%, transparent);
   text-shadow: none;
 }
+
+/* Indicateur de page du défilement continu en mode clair */
+:root[data-mode="light"] .lm-page { background: rgba(255, 255, 255, 0.94); color: #1a2033; border-color: rgba(15, 23, 42, 0.14); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18); }
+:root[data-mode="light"] .lm-page button { background: rgba(15, 23, 42, 0.07); }

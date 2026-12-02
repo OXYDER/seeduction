@@ -227,7 +227,7 @@ function Group({ rows, actions, star }: { rows: any[]; actions?: (t: any) => Rea
   const pick = (m: 'packs' | 'episodes') => { setMode(m); setOpen(true); };
 
   return (
-    <div className={`vg${open ? ' open' : ''}`}>
+    <div className={`vg${open ? ' open' : ''}`} data-tv-item>
       <div className="vg-head" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) setOpen((v) => !v); }} role="button" tabIndex={0} aria-expanded={open}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setOpen((v) => !v); } }}>
         <span className="vr-lead">{cover ? <img className="vg-cover" src={cover} alt="" loading="lazy" /> : <span className="vg-cover none">{catIcon(first)}</span>}</span>
@@ -285,7 +285,7 @@ export default function TorrentGroups({ items, star, actions }: { items: any[]; 
         const rows = map.get(k)!;
         if (rows.length === 1 && !rows[0].displayTitle) {
           const t = rows[0];
-          return <div key={k} className="vg single"><VersionRow t={t} standalone star={star?.(t)} actions={actions} /></div>;
+          return <div key={k} className="vg single" data-tv-item><VersionRow t={t} standalone star={star?.(t)} actions={actions} /></div>;
         }
         return <Group key={k} rows={rows} actions={actions} star={star} />;
       })}

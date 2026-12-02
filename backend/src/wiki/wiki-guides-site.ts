@@ -94,7 +94,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]6. La vue Groupé : une seule ligne par film ou série[/b]\n` +
         `Elle réunit toutes les versions d'un même contenu. Un clic dépliant montre chaque release (langue, qualité, source, taille, seeders), et pour une série le nombre d'épisodes. Quand un épisode manque, un lien « faire une demande » apparaît.\n\n` +
         `[b]7. Pagination[/b]\n` +
-        `Par défaut, la liste est en [b]défilement continu[/b] : la suite se charge toute seule quand tu descends dans la page, par lots de 25 / 50 / 75 / 100 torrents (réglage « Par lot » dans la barre d'outils). Le bouton [b]Pages[/b] revient aux numéros de page cliquables, en haut et en bas de la liste, avec le choix du nombre de résultats par page. Ce réglage est retenu dans ton navigateur. La page [b]Catalogue complet[/b] (ancien « Parcourir ») est la liste de tout le site ; tes [url=/favorites]favoris[/url] et les collections longues s'affichent aussi par lots, avec le même réglage.\n\n` +
+        `Par défaut, la liste est en [b]défilement continu[/b] : la suite se charge toute seule quand tu descends dans la page, par lots de 25 / 50 / 75 / 100 torrents (réglage « Par lot » dans la barre d'outils). Un indicateur flottant [b]« Page 3 / 12 »[/b], comme dans un lecteur de PDF, suit ta descente (une page = un lot chargé) et ses flèches ‹ › ramènent au début de la page précédente ou suivante. Le bouton [b]Pages[/b] revient aux numéros de page cliquables, en haut et en bas de la liste, avec le choix du nombre de résultats par page. Ce réglage est retenu dans ton navigateur. La page [b]Catalogue complet[/b] (ancien « Parcourir ») est la liste de tout le site ; tes [url=/favorites]favoris[/url] et les collections longues s'affichent aussi par lots, avec le même réglage.\n\n` +
         `[b]8. Quand rien n'apparaît[/b]\n` +
         `• Enlève un filtre à la fois (le compteur des boutons te guide).\n` +
         `• Cherche un seul mot, sans année.\n` +
@@ -883,7 +883,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `\n` +
         `[b]Ce qu'il contient[/b]\n` +
         `• [b]Partage[/b] : volume envoyé et reçu, nombre de jours de partage et ton [b]meilleur jour[/b] (avec un graphique par jour). Le relevé se fait chaque nuit ; l'upload comprend le double upload.\n` +
-        `• [b]Ce que tu as regardé[/b] : les séries (avec le nombre d'épisodes) et les films lus dans [url=/wiki/guide-cinema]Seeduction TV[/url], et le temps approximatif. Le contenu pour adultes n'y apparaît jamais.\n` +
+        `• [b]Ce que tu as regardé[/b] : les séries (avec le nombre d'épisodes) et les films lus dans [url=/wiki/guide-cinema]Seeduction TV[/url], et le temps approximatif. Le contenu pour adultes n'y figure que si tu l'as activé dans ton compte (Profil > Compte), comme partout sur le site.\n` +
         `• [b]Points[/b] : combien tu en as gagné et dépensé, [b]par source[/b] (partage, jeux, badges, parrainage...).\n` +
         `• [b]Badges[/b] obtenus dans le mois ([url=/wiki/guide-badges]Badges et réalisations[/url]) et un résumé de ton activité (torrents terminés et approuvés, commentaires, forum).\n` +
         `• [b]Ta place parmi les membres[/b] : « tu dépasses X % des membres actifs », avec la médiane et la moyenne. La comparaison est [b]anonyme[/b] : personne n'est nommé, et seuls les membres actifs du mois sont comptés (le robot du site et les comptes supprimés ne le sont pas). Ce n'est pas un classement, juste de quoi te situer.\n` +

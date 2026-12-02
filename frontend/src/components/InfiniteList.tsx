@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { BATCH_SIZES, useListPrefs, type ListPrefs } from '../lib/listMode';
 
 /** Réglage « défilement continu / pages » + taille des lots, à mettre dans la barre d'outils d'une liste de torrents. */
@@ -26,6 +27,56 @@ export function ListModeBar({ prefs, onChange, manual }: { prefs: ListPrefs; onC
 }
 
 /**
+ * Indicateur de page du défilement continu, façon lecteur de PDF : « Page 3 / 12 » (une page = un lot chargé), qui suit la lecture pendant qu'on descend,
+ * avec des flèches pour passer au début de la page précédente ou suivante déjà chargée. Discret quand on ne bouge pas. Chaque élément de la liste porte
+ * l'attribut data-tv-item (voir TorrentView) : la page est celle de l'élément qui touche le haut de l'écran.
+ */
+function PageIndicator({ total }: { total: number }) {
+  const [prefs] = useListPrefs();
+  const size = prefs.size;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const [cur, setCur] = useState<{ page: number; loaded: number } | null>(null);
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    if (pages < 2) { setCur(null); return; }
+    let raf = 0;
+    let idle = 0;
+    const TOP = 110; // sous la barre du haut
+    const measure = () => {
+      raf = 0;
+      const els = document.querySelectorAll<HTMLElement>('[data-tv-item]');
+      const n = els.length;
+      if (!n) { setCur(null); return; }
+      if (els[0].getBoundingClientRect().top > window.innerHeight || els[n - 1].getBoundingClientRect().bottom < TOP) { setCur(null); return; } // la liste n'est pas à l'écran
+      let lo = 0, hi = n - 1; // premier élément dont le bas passe sous le haut de l'écran (les éléments se suivent de haut en bas)
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (els[mid].getBoundingClientRect().bottom > TOP) hi = mid; else lo = mid + 1; }
+      const page = Math.min(pages, Math.floor(lo / size) + 1);
+      setCur((c) => (c && c.page === page && c.loaded === n ? c : { page, loaded: n }));
+    };
+    const onScroll = () => {
+      setMoving(true); window.clearTimeout(idle); idle = window.setTimeout(() => setMoving(false), 1800);
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); window.clearTimeout(idle); if (raf) cancelAnimationFrame(raf); };
+  }, [pages, size, total]);
+  if (!cur || pages < 2) return null;
+  const go = (page: number) => { document.querySelectorAll<HTMLElement>('[data-tv-item]')[(page - 1) * size]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const from = (cur.page - 1) * size + 1;
+  const to = Math.min(cur.page * size, total);
+  return createPortal( // dans <body> : un cadre « verre » parent (filtre flou) deviendrait le repère de la position fixe
+    <div className={`lm-page${moving ? ' on' : ''}`} role="group" aria-label="Page de la liste">
+      <button type="button" aria-label="Page précédente" disabled={cur.page <= 1} onClick={() => go(cur.page - 1)}>‹</button>
+      <span className="lm-page-txt"><b>Page {cur.page}</b> / {pages}<span className="lm-page-sub">{from}–{to} sur {total}</span></span>
+      <button type="button" aria-label="Page suivante" disabled={cur.page >= pages || cur.loaded < cur.page * size + 1} onClick={() => go(cur.page + 1)}>›</button>
+    </div>,
+    document.body,
+  );
+}
+
+/**
  * Pied d'une liste à défilement continu : charge la suite dès que l'on approche du bas de la page (un bouton reste
  * disponible au cas où), indique où l'on en est, et propose de remonter.
  */
@@ -45,6 +96,7 @@ export function InfiniteFooter({ shown, total, loading, onMore, unit = 'résulta
   }, [more, loading, shown]);
   return (
     <div className="lm-foot" ref={ref}>
+      <PageIndicator total={total} />
       {loading && more && <span className="lm-spin" role="status" aria-label="Chargement" />}
       <span className="muted">{shown} sur {total} {unit}{total > 1 ? 's' : ''}{more ? '' : ' · c’est tout'}</span>
       {more && !loading && <button type="button" className="secondary" onClick={onMore}>Charger la suite</button>}
