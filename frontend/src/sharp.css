@@ -23,3 +23,15 @@
 :root[data-theme="prestige"] .badge-tile { border-radius: 8px; }
 :root[data-theme="prestige"] .poster-card .poster-art { border-radius: 6px; }
 :root[data-theme="prestige"] .dc-seg { border-radius: 6px; }
+
+/* ---------- Page « Soutenir » : avantages du statut Donateur VIP, en cartes « ultra net » ---------- */
+:root[data-theme="prestige"] .perk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 6px 0; }
+:root[data-theme="prestige"] .perk-card {
+  --c: var(--acc1); display: grid; gap: 4px; align-content: start; padding: 11px 13px 11px 16px; border-radius: 3px; font-size: 13.5px; line-height: 1.45;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background-color: color-mix(in srgb, var(--c) 9%, #080b17);
+  box-shadow: inset 3px 0 0 var(--c), 0 0 18px -8px color-mix(in srgb, var(--c) 45%, transparent);
+}
+:root[data-theme="prestige"] .perk-card strong { font-size: 14px; letter-spacing: 0.01em; }
+:root[data-theme="prestige"] .perk-card.perk-tv { --c: #e0b84a; grid-column: 1 / -1; background-color: color-mix(in srgb, var(--c) 12%, #080b17); }
+:root[data-theme="prestige"] .perk-card ul { margin: 2px 0 6px; padding-left: 20px; display: grid; gap: 3px; color: var(--text-dim); }
+:root[data-theme="prestige"][data-mode="light"] .perk-card { background-color: color-mix(in srgb, var(--c) 8%, #fff); box-shadow: inset 3px 0 0 var(--c); }

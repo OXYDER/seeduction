@@ -105,17 +105,39 @@ export function AppPerk() {
   const st = useVodStatus();
   const promo = st?.promo ?? null;
   const titles = promo ? promo.movies + promo.series : 0;
+  const perks: { ic: string; t: string; d: string }[] = [
+    { ic: '❤️', t: 'Statut Donateur VIP', d: "Un cœur ❤️ à côté de ton pseudo partout sur le site. À la fin de la période il devient 🤍 : tu restes ancien donateur, il ne disparaît jamais." },
+    { ic: '🏆', t: 'Mur des donateurs', d: 'Ton nom et ton avatar sur le mur des donateurs de cette page (tu peux le masquer dans ton compte).' },
+    { ic: '🆓', t: 'Freeleech personnel', d: "Pendant la durée du palier, tes téléchargements ne comptent pas dans ton ratio." },
+    { ic: '🛡️', t: 'Hit & run désactivé', d: "Pendant la durée du palier, aucune obligation de partage ni avertissement de hit & run." },
+    { ic: '✦', t: 'Points bonus', d: 'Un crédit de points bonus offert selon le palier, à dépenser à la boutique.' },
+    { ic: '✉️', t: "Invitations en plus", d: "Des invitations supplémentaires pour faire entrer tes proches, tant que ton statut est actif." },
+    { ic: '💬', t: 'Salon des donateurs', d: "Le coin du forum réservé à ceux qui soutiennent le site, et toute section que l'équipe réserve aux donateurs." },
+    { ic: '➕', t: 'Les avantages s\'additionnent', d: "Chaque nouveau don prolonge ceux déjà en cours : rien n'est perdu, et rien n'est jamais bloqué pour ceux qui ne donnent pas." },
+  ];
   return (
     <section className="perk-app">
       <div className="sc-kicker">Inclus avec ton don</div>
-      <h3>🎬 Seeduction TV : ton cinéma privé</h3>
-      <ul>
-        <li>{titles > 0 ? `${titles.toLocaleString('fr-CA')} films et séries` : 'Tous les films et séries'} à lancer en un clic, sur téléphone, tablette, télé et box Android</li>
-        <li><strong>Zéro ratio</strong> : ce que tu regardes n'est jamais compté</li>
-        <li>Lecteur de cinéma, casting, bandes-annonces, notes des membres, reprise sur tous tes appareils</li>
-        <li>Télécommande sur le site : vois et pilote ce qui joue chez toi</li>
-      </ul>
-      <div><Link to="/application" className="secondary" style={{ display: 'inline-block', padding: '8px 16px', border: '1px solid var(--border-gold)', borderRadius: 4 }}>Découvrir l'application →</Link></div>
+      <h3>👑 Tous les avantages du statut Donateur VIP</h3>
+      <div className="perk-grid">
+        <article className="perk-card perk-tv">
+          <strong>📺 Seeduction TV : ton cinéma privé</strong>
+          <ul>
+            <li>{titles > 0 ? `${titles.toLocaleString('fr-CA')} films et séries` : 'Tous les films et séries'} à lancer en un clic, sur téléphone, tablette, télé et box Android</li>
+            <li><strong>Zéro ratio</strong> : ce que tu regardes n'est jamais compté</li>
+            <li>Lecteur de cinéma, casting, bandes-annonces, notes des membres, reprise sur tous tes appareils</li>
+            <li>Télécommande sur le site : vois et pilote ce qui joue chez toi, salon, chambre ou ailleurs</li>
+          </ul>
+          <div><Link to="/application" className="secondary" style={{ display: 'inline-block', padding: '7px 14px', border: '1px solid var(--border-gold)', borderRadius: 3, fontSize: 13 }}>Découvrir l'application →</Link></div>
+        </article>
+        {perks.map((p) => (
+          <article key={p.t} className="perk-card">
+            <strong><span aria-hidden="true">{p.ic}</span> {p.t}</strong>
+            <span className="muted">{p.d}</span>
+          </article>
+        ))}
+      </div>
+      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>La durée du statut, du freeleech et du hit & run désactivé, le crédit de points et le nombre d'invitations dépendent du palier : ils sont détaillés plus bas.</p>
     </section>
   );
 }
