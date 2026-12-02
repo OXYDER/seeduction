@@ -57,7 +57,7 @@ fun Context.isTv(): Boolean {
 }
 
 /** Sélection à la télécommande : anneau doré et léger agrandissement sur l'élément qui a le focus (sans effet au toucher). */
-fun View.tvFocus(radiusDp: Float = 8f) {
+fun View.tvFocus(radiusDp: Float = 4f) {
     isFocusable = true
     val ring = GradientDrawable().apply { setStroke(context.dp(3), Ui.GOLD2); cornerRadius = context.dpf(radiusDp); setColor(Color.TRANSPARENT) }
     setOnFocusChangeListener { v, has ->
@@ -72,6 +72,22 @@ fun Context.screenW(): Int = resources.displayMetrics.widthPixels
 fun Context.screenH(): Int = resources.displayMetrics.heightPixels
 /** Écran en largeur (télé, box, tablette couchée) : affiches et grilles se dimensionnent comme sur une télé, jamais en tiers de la largeur. */
 fun Context.wide(): Boolean = isTv() || screenW() > screenH()
+
+/**
+ * Style « ultra net » (le même que les pastilles du site) : verre sombre teinté de `color`, filet de 1 dp, barre pleine à gauche, angles courts.
+ * `strength` : intensité de la teinte du fond (0,14 au repos, plus pour un élément sélectionné).
+ */
+fun Context.sharpGlass(color: Int, radiusDp: Float = 3f, strength: Float = 0.14f, bar: Boolean = true): android.graphics.drawable.Drawable {
+    fun mix(a: Int, b: Int, t: Float) = Color.rgb(
+        (Color.red(a) * t + Color.red(b) * (1 - t)).toInt(), (Color.green(a) * t + Color.green(b) * (1 - t)).toInt(), (Color.blue(a) * t + Color.blue(b) * (1 - t)).toInt())
+    val base = GradientDrawable().apply {
+        setColor(mix(color, Color.parseColor("#080B17"), strength)); cornerRadius = dpf(radiusDp)
+        setStroke(dp(1), Color.argb(140, Color.red(color), Color.green(color), Color.blue(color)))
+    }
+    if (!bar) return base
+    val strip = GradientDrawable().apply { setColor(color); cornerRadii = floatArrayOf(dpf(radiusDp), dpf(radiusDp), 0f, 0f, 0f, 0f, dpf(radiusDp), dpf(radiusDp)) }
+    return android.graphics.drawable.LayerDrawable(arrayOf(base, strip)).apply { setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(1, dp(3)) }
+}
 
 fun roundRect(color: Int, radiusPx: Float, stroke: Int? = null, strokePx: Int = 0) = GradientDrawable().apply {
     setColor(color); cornerRadius = radiusPx; if (stroke != null) setStroke(strokePx, stroke)
@@ -92,12 +108,12 @@ fun Context.pillButton(text: String, iconRes: Int?, gold: Boolean, onClick: () -
     val fg = if (gold) Ui.INK else Ui.TEXT
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(22), dp(11), dp(24), dp(11))
-        background = if (gold) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.GOLD2, Ui.GOLD)).apply { cornerRadius = dpf(8f) } else roundRect(Color.parseColor("#33FFFFFF"), dpf(8f))
+        background = if (gold) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.GOLD2, Ui.GOLD)).apply { cornerRadius = dpf(3f); setStroke(dp(1), Color.parseColor("#66FFFFFF")) } else sharpGlass(Color.parseColor("#B8C2DD"), 3f, 0.16f, false)
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
         tvFocus()
     }
     if (iconRes != null) box.addView(icon(iconRes, 22, fg))
-    box.addView(label(text, 15f, fg, Ui.bold).apply { setPadding(dp(if (iconRes != null) 6 else 0), 0, 0, 0) })
+    box.addView(label(text, 14.5f, fg, Ui.bold).apply { setPadding(dp(if (iconRes != null) 6 else 0), 0, 0, 0); letterSpacing = 0.03f })
     return box
 }
 
@@ -105,12 +121,13 @@ fun Context.pillButton(text: String, iconRes: Int?, gold: Boolean, onClick: () -
 fun Context.chip(text: String, selected: Boolean, withArrow: Boolean = false, onClick: () -> Unit): View {
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(7), dp(if (withArrow) 8 else 14), dp(7))
-        background = roundRect(if (selected) Ui.GOLD else Ui.SURFACE2, dpf(18f), if (selected) null else Ui.LINE, 1)
+        background = if (selected) sharpGlass(Ui.GOLD, 3f, 0.30f) else sharpGlass(Color.parseColor("#8A97B8"), 3f, 0.10f)
+        setPadding(dp(16), dp(7), dp(if (withArrow) 8 else 14), dp(7))
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
-        tvFocus(18f)
+        tvFocus(3f)
     }
-    box.addView(label(text, 13f, if (selected) Ui.INK else Ui.TEXT, Ui.bold))
-    if (withArrow) box.addView(icon(R.drawable.ic_expand, 18, if (selected) Ui.INK else Ui.MUTED))
+    box.addView(label(text, 12f, if (selected) Ui.GOLD2 else Ui.TEXT, Ui.bold).apply { isAllCaps = true; letterSpacing = 0.06f })
+    if (withArrow) box.addView(icon(R.drawable.ic_expand, 18, if (selected) Ui.GOLD2 else Ui.MUTED))
     return box
 }
 
@@ -174,9 +191,9 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         frame.addView(img, FrameLayout.LayoutParams(widthPx, (widthPx * 1.5f).toInt()))
         val fallback = c.label("", 12f, Ui.TEXT, Ui.black).apply { gravity = Gravity.CENTER; setPadding(c.dp(6), c.dp(6), c.dp(6), c.dp(6)); visibility = View.GONE }
         frame.addView(fallback, FrameLayout.LayoutParams(widthPx, (widthPx * 1.5f).toInt()))
-        val pill = c.label("", 10f, Ui.TEXT, Ui.bold).apply { setPadding(c.dp(6), c.dp(2), c.dp(6), c.dp(2)); visibility = View.GONE }
+        val pill = c.label("", 10f, Ui.TEXT, Ui.bold).apply { setPadding(c.dp(9), c.dp(2), c.dp(6), c.dp(2)); visibility = View.GONE }
         frame.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(5), c.dp(5), 0, 0) })
-        val sagaTag = c.label("", 11f, Ui.INK, Ui.bold).apply { setPadding(c.dp(8), c.dp(3), c.dp(8), c.dp(3)); gravity = Gravity.CENTER; visibility = View.GONE; background = roundRect(Ui.GOLD, c.dpf(4f)) }
+        val sagaTag = c.label("", 11f, Ui.INK, Ui.bold).apply { setPadding(c.dp(8), c.dp(3), c.dp(8), c.dp(3)); gravity = Gravity.CENTER; visibility = View.GONE; background = c.sharpGlass(Ui.GOLD, 3f, 0.34f); setTextColor(Ui.GOLD2) }
         frame.addView(sagaTag, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { setMargins(c.dp(5), 0, 0, c.dp(6)) })
         val bar = ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }
         frame.addView(bar, FrameLayout.LayoutParams(widthPx, c.dp(3), Gravity.BOTTOM))
@@ -199,8 +216,8 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         h.sagaTag.text = it.subtitle ?: ""
         when {
             saga || it.seeders <= 0 || it.play() -> h.pill.visibility = View.GONE
-            it.health == "instant" -> { h.pill.visibility = View.VISIBLE; h.pill.text = "⚡ " + it.seeders; h.pill.setTextColor(Ui.TEXT); h.pill.background = roundRect(Color.parseColor("#CC0F9D70"), h.box.context.dpf(4f)) }
-            it.health == "slow" -> { h.pill.visibility = View.VISIBLE; h.pill.text = "● " + it.seeders; h.pill.setTextColor(Ui.TEXT); h.pill.background = roundRect(Color.parseColor("#CCC2570C"), h.box.context.dpf(4f)) }
+            it.health == "instant" -> { h.pill.visibility = View.VISIBLE; h.pill.text = "⚡ " + it.seeders; h.pill.setTextColor(Color.parseColor("#6EE7B7")); h.pill.background = h.box.context.sharpGlass(Color.parseColor("#10B981"), 3f, 0.30f) }
+            it.health == "slow" -> { h.pill.visibility = View.VISIBLE; h.pill.text = "● " + it.seeders; h.pill.setTextColor(Color.parseColor("#FBBF24")); h.pill.background = h.box.context.sharpGlass(Color.parseColor("#F59E0B"), 3f, 0.30f) }
             else -> h.pill.visibility = View.GONE
         }
         h.bar.visibility = if (it.percent != null) View.VISIBLE else View.GONE
