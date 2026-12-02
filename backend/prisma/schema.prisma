@@ -1320,6 +1320,21 @@ model ErrorLog {
   @@index([category, lastAt])
 }
 
+// Repères « Passer l'intro » / « Passer le générique » déjà trouvés (TheIntroDB) : on les garde pour ne plus interroger la base externe à chaque lecture.
+// Une ligne par titre (film ou épisode) et par durée de fichier (les versions d'un même film n'ont pas toujours les mêmes repères).
+model SkipSegments {
+  identity   String   @db.VarChar(40) // tmdb:603 | imdb:tt0133093
+  episode    String   @db.VarChar(16) // film | 1x1
+  durationMs Int      @default(0) // durée du fichier pour lequel on a demandé les repères (0 : inconnue)
+  data       Json // { intro, recap, credits, preview } : { startMs, endMs } ou null
+  found      Boolean  @default(false) // faux : la base externe n'avait rien de sûr (on réessaie plus tard)
+  source     String   @default("theintrodb") @db.VarChar(20)
+  checkedAt  DateTime @default(now())
+
+  @@id([identity, episode, durationMs])
+  @@index([identity, episode])
+}
+
 // Lien de réinitialisation de mot de passe émis par le staff (à usage unique, court).
 model PasswordReset {
   id        String    @id @default(uuid())

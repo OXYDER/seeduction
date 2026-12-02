@@ -97,6 +97,12 @@ class NextResult(val status: String, val show: String, val cover: String?, val c
 /** Une commande envoyée depuis le site (pause, avance, arrêt, lancer un titre). */
 class RemoteCommand(val type: String, val value: Int, val torrentId: String?, val fileIndex: Int, val title: String?)
 
+/** Un repère dans le fichier lu : début et fin en millisecondes (fin nulle : jusqu'à la fin du fichier). */
+class Seg(val startMs: Long, val endMs: Long?)
+
+/** Intro et générique du fichier lu (les chapitres du fichier d'abord, sinon ceux du site) ; null : rien de sûr. */
+class SkipSegments(val intro: Seg?, val credits: Seg?)
+
 class PersonPage(val name: String, val photo: String?, val items: List<VodItem>)
 
 private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifEmpty { null }
@@ -284,6 +290,13 @@ object VodApi {
     }
 
     /** L'épisode qui suit celui-ci (sans en sauter un), ou ce qui manque. */
+    /** Repères « Passer l'intro » et « Passer le générique » connus du site pour ce fichier (TheIntroDB, déjà enregistrés sur le serveur). */
+    suspend fun segments(token: String, torrentId: String, fileIndex: Int, durationMs: Long): SkipSegments = withContext(Dispatchers.IO) {
+        val o = call("/segments/" + SiteApi.enc(torrentId) + "?fileIndex=$fileIndex&durationMs=$durationMs", token)
+        fun seg(k: String): Seg? { val s = o.optJSONObject(k) ?: return null; return Seg(s.optLong("startMs"), if (s.isNull("endMs")) null else s.optLong("endMs")) }
+        SkipSegments(seg("intro"), seg("credits"))
+    }
+
     suspend fun next(token: String, torrentId: String, fileIndex: Int): NextResult = withContext(Dispatchers.IO) {
         val o = call("/next?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=$fileIndex", token)
         val n = o.optJSONObject("next")

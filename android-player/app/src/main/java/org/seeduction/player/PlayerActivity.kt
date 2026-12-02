@@ -95,6 +95,9 @@ class PlayerActivity : AppCompatActivity() {
     }
     private var userSeeking = false
     private var lengthMs = 0L
+    private var skip: SkipSegments? = null
+    private lateinit var skipBtn: TextView
+    private var skipMode = 0 // 0 : aucun bouton, 1 : « Passer l'intro », 2 : « Passer le générique »
     private var scaleIndex = 0
     /** Épisode de série : le lecteur propose le bon épisode suivant (jamais en sauter un) ; `scope` : « all », « season » ou vide. */
     private var series = false
@@ -121,6 +124,13 @@ class PlayerActivity : AppCompatActivity() {
         bufferSpinner = findViewById(R.id.bufferSpinner); seek = findViewById(R.id.seek); timeText = findViewById(R.id.time); titleText = findViewById(R.id.title)
         statsText = findViewById(R.id.stats); playPause = findViewById(R.id.playPause); seekToast = findViewById(R.id.seekToast)
         loadBar = findViewById(R.id.loadBar); loadTitle = findViewById(R.id.loadTitle); bgCover = findViewById(R.id.bgCover)
+        // « Passer l'intro » / « Passer le générique » : un bouton « ultra net » en bas à droite, au-dessus des commandes
+        skipBtn = TextView(this).apply {
+            isAllCaps = true; letterSpacing = 0.06f; textSize = 13f; setTextColor(Ui.GOLD2); typeface = Ui.bold; visibility = View.GONE; elevation = dpf(8f)
+            setPadding(dp(20), dp(11), dp(18), dp(11)); background = sharpGlass(Ui.GOLD, 3f, 0.32f)
+            isClickable = true; isFocusable = true; setOnClickListener { skipNow() }; tvFocus(3f)
+        }
+        findViewById<android.widget.FrameLayout>(R.id.root).addView(skipBtn, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.END or android.view.Gravity.BOTTOM).apply { setMargins(0, 0, dp(28), dp(112)) })
         hideSystemBars()
 
         findViewById<View>(R.id.back).setOnClickListener { finish() }
@@ -350,6 +360,7 @@ class PlayerActivity : AppCompatActivity() {
 
         tickJob?.cancel()
         tickJob = lifecycleScope.launch { tick(svc, info) }
+        loadSegments(info)
         if (info.passkey != null && info.torrentId != null) {
             lifecycleScope.launch {
                 val subs = SiteApi.subtitles(info.passkey, info.torrentId, info.fileIndex, File(cacheDir, "sous-titres/" + info.id))
@@ -390,6 +401,7 @@ class PlayerActivity : AppCompatActivity() {
                 seek.progress = (pos * 1000 / lengthMs).toInt().coerceIn(0, 1000)
                 timeText.text = formatClock(pos / 1000) + " / " + formatClock(lengthMs / 1000)
             }
+            updateSkip(pos)
             if (controls.visibility == View.VISIBLE) {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
                 if (st != null) statsText.text = "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs · " + (st.progress * 100).toInt() + " %"
@@ -405,6 +417,67 @@ class PlayerActivity : AppCompatActivity() {
         val dur = (lengthMs / 1000).toInt()
         if (sec > 0) Prefs(this).savePosition(i.torrentId, i.fileIndex, sec)
         if (i.passkey != null && i.torrentId != null && sec > 0) AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur) }
+    }
+
+    // ------------------------------------------------------------------ passer l'intro / passer le générique
+
+    /** Chapitres du fichier (« Intro », « Opening », « Credits », « Ending »...) : exacts à la seconde quand ils existent, donc prioritaires sur les repères du site. */
+    private fun chapterSegments(): SkipSegments {
+        val chapters = try { player?.getChapters(-1) } catch (_: Exception) { null }
+        var intro: Seg? = null; var credits: Seg? = null
+        for (c in chapters ?: emptyArray()) {
+            val name = (c.name ?: "").lowercase(java.util.Locale.ROOT)
+            val start = c.timeOffset; val end = c.timeOffset + c.duration
+            if (intro == null && Regex("(^|[^a-z])(intro|opening|générique d'ouverture|generique d'ouverture)").containsMatchIn(name) && end - start in 5_000..360_000) intro = Seg(start, end)
+            else if (credits == null && Regex("(credits|crédits|ending|outro|générique de fin|generique de fin)").containsMatchIn(name) && lengthMs > 0 && start > lengthMs * 4 / 10) credits = Seg(start, null)
+        }
+        return SkipSegments(intro, credits)
+    }
+
+    /** Une fois la durée connue : chapitres du fichier, puis repères du site (TheIntroDB, déjà gardés sur le serveur). Sans repère sûr, aucun bouton n'apparaît. */
+    private fun loadSegments(i: SessionInfo) {
+        skip = null; skipMode = 0; skipBtn.visibility = View.GONE
+        val token = Prefs(this).vodToken; val tid = i.torrentId
+        lifecycleScope.launch {
+            var waited = 0
+            while (lengthMs <= 0 && waited < 40) { delay(1000); waited++ }
+            if (lengthMs <= 0) return@launch
+            val own = chapterSegments()
+            var remote: SkipSegments? = null
+            if (token != null && tid != null && (own.intro == null || own.credits == null)) {
+                remote = try { VodApi.segments(token, tid, i.fileIndex, lengthMs) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            }
+            skip = SkipSegments(own.intro ?: remote?.intro, own.credits ?: remote?.credits)
+            Journal.log("Repères : intro " + (skip?.intro?.let { it.startMs.toString() + "–" + it.endMs } ?: "aucune") + ", générique " + (skip?.credits?.startMs?.toString() ?: "aucun"))
+        }
+    }
+
+    /** Chaque seconde : le bon bouton selon la position (intro, générique), ou aucun. */
+    private fun updateSkip(pos: Long) {
+        val s = skip
+        val len = lengthMs
+        val intro = s?.intro; val credits = s?.credits
+        val mode = when {
+            s == null || len <= 0 || loading.visibility == View.VISIBLE -> 0
+            intro != null && pos >= intro.startMs && pos < (intro.endMs ?: 0L) - 1500 -> 1
+            credits != null && pos >= credits.startMs && pos < len - 3000 -> 2
+            else -> 0
+        }
+        if (mode == skipMode) return
+        skipMode = mode
+        skipBtn.text = if (mode == 1) "Passer l'intro" else "Passer le générique"
+        skipBtn.visibility = if (mode == 0) View.GONE else View.VISIBLE
+    }
+
+    /** Intro : on saute à sa fin. Générique : on va à la fin du fichier ; pour une série, l'épisode suivant démarre alors comme d'habitude (compte à rebours), pour un film le lecteur se ferme. */
+    private fun skipNow() {
+        val mp = player ?: return
+        val s = skip ?: return
+        when (skipMode) {
+            1 -> s.intro?.endMs?.let { mp.time = it; flash("Intro passée") }
+            2 -> if (lengthMs > 0) mp.time = lengthMs - 300
+        }
+        skipMode = 0; skipBtn.visibility = View.GONE
     }
 
     // ------------------------------------------------------------------ commandes
@@ -438,6 +511,8 @@ class PlayerActivity : AppCompatActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (player == null || loading.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
         val visible = controls.visibility == View.VISIBLE
+        // un bouton « Passer… » est affiché : OK le déclenche tout de suite (comme sur les grandes plateformes)
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && !visible && skipBtn.visibility == View.VISIBLE) { skipNow(); return true }
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { togglePause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }

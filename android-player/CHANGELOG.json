@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.8",
+    "date": "2026-12-02",
+    "notes": [
+      "Nouveau : « Passer l'intro » et « Passer le générique ». Les repères viennent des chapitres du fichier quand il en a, sinon de TheIntroDB (base communautaire) ; sans repère sûr, aucun bouton n'est proposé. Sur télécommande, OK déclenche le bouton affiché."
+    ]
+  },
+  {
     "version": "1.7.7",
     "date": "2026-12-02",
     "notes": [

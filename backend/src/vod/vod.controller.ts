@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { VodSegmentsService } from './vod-segments.service';
 import { randomBytes } from 'crypto';
 import { assertPerm } from '../common/utils/account';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -13,7 +14,16 @@ const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId:
 /** « Seeduction TV » : catalogue vidéo de l'application Android, réservé aux donateurs, fondateurs et uploaders (voir VodService). */
 @Controller('vod')
 export class VodController {
-  constructor(private vod: VodService, private live: VodLiveService) {}
+  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService) {}
+
+  /** Repères « Passer l'intro » et « Passer le générique » du fichier qu'on lit (TheIntroDB, filtrés) ; tout est nul quand rien de sûr n'est connu. */
+  @UseGuards(JwtAuthGuard)
+  @Get('segments/:torrentId')
+  async skipSegments(@Param('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string | undefined, @Query('durationMs') durationMs: string | undefined, @Req() req: any) {
+    await this.vod.assertAccess(viewerOf(req).accountId);
+    const fi = Math.max(0, Math.min(10_000, Math.floor(Number(fileIndex) || 0)));
+    return this.segments.forTorrent(String(torrentId).slice(0, 64), fi, Number(durationMs) > 0 ? Number(durationMs) : null);
+  }
 
   /** Statistiques de Seeduction TV (page Statistiques du site, administration) : que des totaux, jamais de noms ; ouvert à tout membre connecté. */
   @UseGuards(JwtAuthGuard)
