@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.7.10",
+    "date": "2026-12-02",
+    "notes": [
+      "Bandes-annonces : l'application se présente correctement à YouTube pour que la vidéo se lise directement ici.",
+      "Si YouTube refuse quand même, l'application ne bascule plus toute seule vers l'accueil de YouTube : elle l'explique et propose de l'ouvrir."
+    ]
+  },
+  {
     "version": "1.7.9",
     "date": "2026-12-02",
     "notes": [

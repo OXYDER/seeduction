@@ -44,9 +44,9 @@ class TrailerActivity : AppCompatActivity() {
                 custom?.let { root.removeView(it) }; custom = null; customCb?.onCustomViewHidden(); customCb = null; w.visibility = View.VISIBLE
             }
         }
-        // Lecteur YouTube par son API : la page se présente avec l'adresse du site (YouTube exige une origine connue : sans elle, « erreur 152 / 153 »), et on est prévenu
-        // quand le propriétaire de la vidéo interdit la lecture intégrée (codes 101, 150, 152, 153) : on l'ouvre alors tout de suite dans l'application YouTube.
-        val origin = Config.SITE
+        // Lecteur YouTube par son API : une application doit se présenter à YouTube sous son NOM DE PAQUET (« https://org.seeduction.player »), comme le font les
+        // bibliothèques de lecture YouTube pour Android ; avec l'adresse d'un site, YouTube refusait la lecture (« erreur 152-4 »).
+        val origin = "https://$packageName"
         val html = "<html><body style='margin:0;background:#000'><div id='p' style='position:fixed;inset:0;width:100%;height:100%'></div>" +
             "<script src='https://www.youtube.com/iframe_api'></script>" +
             "<script>function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'$key'," +
@@ -59,23 +59,38 @@ class TrailerActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(8), dp(12), dp(8)) }
         bar.addView(icon(R.drawable.ic_back, 24, Color.WHITE).apply { setPadding(dp(10), dp(10), dp(10), dp(10)); background = roundRect(Color.parseColor("#99000000"), dpf(24f)); isClickable = true; isFocusable = true; setOnClickListener { finish() }; tvFocus(24f) }, LinearLayout.LayoutParams(dp(46), dp(46)))
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        bar.addView(chip("Ouvrir dans YouTube", false) {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$key"))
-            try { startActivity(i) } catch (_: ActivityNotFoundException) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key"))) } catch (_: ActivityNotFoundException) { /* aucun navigateur */ } }
-        })
+        bar.addView(chip("Ouvrir dans YouTube", false) { openInYoutube(key) })
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         setContentView(root)
     }
 
-    /** La lecture intégrée est refusée (vidéo non intégrable, restreinte, introuvable...) : on l'ouvre dans l'application YouTube, ou à défaut dans le navigateur. */
+    /**
+     * La lecture intégrée est refusée (vidéo non intégrable, restreinte, introuvable...). On n'envoie plus vers YouTube tout seul : sur une télé, l'écran « Qui regarde ? »
+     * de YouTube faisait perdre le lien et on arrivait à son accueil. On l'explique et on laisse choisir.
+     */
     private fun embedRefused(key: String, code: Int) {
         Journal.log("Bande-annonce $key : lecture intégrée refusée (code $code)")
-        android.widget.Toast.makeText(this, "Cette bande-annonce ne peut pas être lue ici : ouverture dans YouTube.", android.widget.Toast.LENGTH_LONG).show()
-        val app = Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$key"))
-        try { startActivity(app) } catch (_: ActivityNotFoundException) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key"))) } catch (_: ActivityNotFoundException) { return }
+        if (isFinishing) return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Bande-annonce non lisible ici")
+            .setMessage("YouTube refuse la lecture dans l'application (code $code).\n\nTu peux l'ouvrir dans YouTube. Si YouTube s'arrête sur « Qui regarde ? » puis sur son accueil, reviens ici et ouvre-la une deuxième fois : YouTube étant déjà lancé, la vidéo s'ouvre.")
+            .setPositiveButton("Ouvrir dans YouTube") { _, _ -> openInYoutube(key) }
+            .setNegativeButton("Retour") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    /** Sur une télé : l'application YouTube pour télé, avec l'adresse complète de la vidéo ; ailleurs (ou si elle manque) : le lien YouTube habituel, puis le navigateur. */
+    private fun openInYoutube(key: String) {
+        val url = Uri.parse("https://www.youtube.com/watch?v=$key")
+        val tries = mutableListOf<Intent>()
+        if (isTv()) tries.add(Intent(Intent.ACTION_VIEW, url).setPackage("com.google.android.youtube.tv").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        tries.add(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$key")))
+        tries.add(Intent(Intent.ACTION_VIEW, url))
+        for (i in tries) {
+            try { startActivity(i); return } catch (_: ActivityNotFoundException) { /* on essaie le suivant */ }
         }
-        finish()
+        android.widget.Toast.makeText(this, "Aucune application ne peut ouvrir cette vidéo.", android.widget.Toast.LENGTH_LONG).show()
     }
 
     @Deprecated("Deprecated in Java")
