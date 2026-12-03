@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { AdultService } from '../adult/adult.service';
+import { kindOf, sharedGenres, SimInfo, similarityTo } from '../common/utils/title-similarity';
 import { LIST_SELECT, attachListExtras, toListRow } from './torrents.service';
 
 /**
@@ -124,10 +125,13 @@ export class RecommendationsService {
     // Sur une fiche, les offres restent dans le même univers : la catégorie principale de la fiche (une série ne propose ni film ni contenu adulte,
     // même si le membre en regarde ailleurs) et seul le goût du membre dans cet univers compte.
     let family: string[] | null = null;
+    let baseSim: SimInfo | null = null; // ce à quoi chaque proposition doit ressembler
     if (basedOn) {
-      const base = await this.prisma.torrent.findUnique({ where: { id: basedOn }, select: { categoryId: true, status: true, category: { select: { id: true, parentId: true } } } });
+      const base = await this.prisma.torrent.findUnique({ where: { id: basedOn }, select: { categoryId: true, status: true, genres: true, metadata: true, category: { select: { id: true, parentId: true, contentKind: true, parent: { select: { contentKind: true } } } } } });
       if (!base || hidden.includes(base.categoryId)) basedOn = undefined;
       else {
+        const m = (base.metadata ?? {}) as any;
+        baseSim = { kind: kindOf(base.category?.contentKind ?? base.category?.parent?.contentKind, m.kind), genres: base.genres, sagaId: m.collection?.id != null ? String(m.collection.id) : null };
         const top = base.category?.parentId ?? base.categoryId;
         family = (await this.prisma.category.findMany({ where: { OR: [{ id: top }, { parentId: top }] }, select: { id: true } })).map((c) => c.id).filter((id) => !hidden.includes(id));
       }
@@ -214,10 +218,25 @@ export class RecommendationsService {
       createdAt: true, metaSource: true, metaExternalId: true,
       entities: { orderBy: { position: 'asc' as const }, take: 12, select: { entityId: true, role: true, entity: { select: { name: true } } } },
     };
+    // À partir d'un titre précis, on cherche parmi ceux qui partagent ses genres (l'animation avec l'animation) et parmi sa saga, pas parmi tout l'historique.
+    const anim = baseSim?.genres.find((g) => /^anim/i.test(g));
+    const where: any = baseSim?.genres.length
+      ? { ...baseWhere, OR: [...(anim ? [{ genres: { has: anim } }] : [{ genres: { hasSome: baseSim.genres } }]), ...(baseSim.sagaId ? [{ metadata: { path: ['collection', 'id'], equals: Number(baseSim.sagaId) } }] : [])] }
+      : baseWhere;
     const [bySeeders, byDate] = await Promise.all([
-      this.prisma.torrent.findMany({ where: baseWhere, orderBy: { seeders: 'desc' }, take: 150, select }),
-      this.prisma.torrent.findMany({ where: baseWhere, orderBy: { createdAt: 'desc' }, take: 150, select }),
+      this.prisma.torrent.findMany({ where, orderBy: { seeders: 'desc' }, take: 150, select }),
+      this.prisma.torrent.findMany({ where, orderBy: { createdAt: 'desc' }, take: 150, select }),
     ]);
+    // nature, genres et saga des candidats (lus à part : seulement quand on compare à un titre)
+    const infos = new Map<string, SimInfo>();
+    if (baseSim) {
+      const ids = [...new Set([...bySeeders, ...byDate].map((c) => c.id))];
+      const rows = await this.prisma.torrent.findMany({ where: { id: { in: ids } }, select: { id: true, genres: true, metadata: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } });
+      for (const r of rows) {
+        const m = (r.metadata ?? {}) as any;
+        infos.set(r.id, { kind: kindOf(r.category?.contentKind ?? r.category?.parent?.contentKind, m.kind), genres: r.genres, sagaId: m.collection?.id != null ? String(m.collection.id) : null });
+      }
+    }
     const pool = new Map<string, Candidate>();
     [...bySeeders, ...byDate].forEach((c) => pool.set(c.id, c as Candidate));
 
@@ -260,9 +279,18 @@ export class RecommendationsService {
       const fresh = Math.exp(-ageDays / 60) * 0.5;
 
       const affinity = entityPart + genrePart + catPart + langPart + originPart;
-      if (affinity <= 0) continue;
-      const score = (affinity + health + fresh + (c.freeleech ? 0.15 : 0)) * (0.92 + 0.16 * dailyJitter(c.id));
-      const reason = best.text || (catPart > 0 ? 'Dans tes catégories préférées' : 'Selon ton historique');
+      let similar = 0;
+      let simReason = '';
+      if (baseSim) {
+        const info = infos.get(c.id);
+        const sim = info ? similarityTo(baseSim, info) : null;
+        if (sim === null) continue; // ne ressemble pas au titre de départ : écarté, même s'il plaît par ailleurs
+        similar = sim;
+        const common = sharedGenres(baseSim, info!).slice(0, 2).join(', ');
+        simReason = !shortTitle ? '' : sim >= 100 ? `Même saga que « ${shortTitle} »` : common ? `Comme « ${shortTitle} » · ${common}` : '';
+      } else if (affinity <= 0) continue;
+      const score = (similar * 3 + affinity + health + fresh + (c.freeleech ? 0.15 : 0)) * (0.92 + 0.16 * dailyJitter(c.id));
+      const reason = simReason || best.text || (catPart > 0 ? 'Dans tes catégories préférées' : 'Selon ton historique');
       scored.push({ c, score, reason });
     }
 
@@ -274,7 +302,7 @@ export class RecommendationsService {
       picked.push(s);
       if (picked.length >= limit) break;
     }
-    if (picked.length === 0) return this.popular(userId, hidden, limit, family);
+    if (picked.length === 0) return baseSim ? [] : this.popular(userId, hidden, limit, family); // rien de ressemblant : mieux vaut rien que du hors sujet
     return this.hydrate(picked.map((p) => ({ id: p.c.id, reason: p.reason })));
   }
 
