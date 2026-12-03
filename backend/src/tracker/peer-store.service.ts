@@ -40,6 +40,8 @@ export interface SwarmCounts { seeders: number; leechers: number }
 interface PendingPeer { torrentId: string; userId: string; peerId: string; peer: LivePeer | null }
 
 export const FLUSH_EVERY_MS = 30_000;
+/** Ce qui doit se voir tout de suite (Seeduction TV) n'attend pas le lot suivant. */
+export const FLUSH_SOON_MS = 2_000;
 /** Une ligne de torrent inchangée n'est rafraîchie qu'au plus une fois par ce délai (elle sert à trier par « activité »). */
 const TOUCH_AFTER = '10 minutes';
 
@@ -56,6 +58,7 @@ export class PeerStore implements OnModuleInit, OnModuleDestroy {
   private counts = new Map<string, SwarmCounts>();
   private flushing: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private soon: NodeJS.Timeout | null = null;
 
   constructor(private prisma: PrismaService) {}
 
@@ -66,6 +69,7 @@ export class PeerStore implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    if (this.soon) clearTimeout(this.soon);
     await this.flush();
   }
 
@@ -140,6 +144,16 @@ export class PeerStore implements OnModuleInit, OnModuleDestroy {
   /** La ligne du torrent vient d'être écrite directement : les compteurs en attente ne doivent pas l'écraser. */
   dropCounts(torrentId: string) {
     this.counts.delete(torrentId);
+  }
+
+  /** Avance le prochain lot (plusieurs demandes rapprochées n'en font qu'un). */
+  flushSoon() {
+    if (this.soon) return;
+    this.soon = setTimeout(() => {
+      this.soon = null;
+      void this.flush();
+    }, FLUSH_SOON_MS);
+    this.soon.unref?.();
   }
 
   /** Écrit tout ce qui est en attente. Un seul lot à la fois ; ne lève jamais d'erreur. */

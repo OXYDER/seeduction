@@ -1,4 +1,4 @@
-import { PeerStore } from './peer-store.service';
+import { FLUSH_SOON_MS, PeerStore } from './peer-store.service';
 import { REPEAT_MS, TrackerService } from './tracker.service';
 
 const GB = 1_000_000_000;
@@ -152,6 +152,18 @@ describe('PeerStore : le tracker garde les pairs en mémoire et écrit par lots'
     await store.flush();
     expect(state.uploaded).toBe(BigInt(GB));
     expect(state.peers).toHaveLength(1);
+  });
+
+  it('Seeduction TV : un début et un arrêt de lecture sont écrits en quelques secondes', async () => {
+    const { state, prisma } = fakeDb();
+    const { tracker } = makeTracker(prisma);
+    await tracker.announce(announce({ event: 'started', vod: true }));
+    expect(state.peers).toHaveLength(0);
+    await jest.advanceTimersByTimeAsync(FLUSH_SOON_MS);
+    expect(state.peers).toHaveLength(1);
+    await tracker.announce(announce({ event: 'stopped', vod: true }));
+    await jest.advanceTimersByTimeAsync(FLUSH_SOON_MS);
+    expect(state.peers).toHaveLength(0);
   });
 
   it('le ratio minimum tient compte du téléchargement pas encore écrit', async () => {

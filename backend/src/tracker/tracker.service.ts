@@ -333,6 +333,9 @@ export class TrackerService {
       });
     }
 
+    // Seeduction TV : un début, une fin ou un téléchargement terminé s'écrit presque aussitôt, ses compteurs « en seed / en téléchargement » restent en direct.
+    if (params.vod && params.event) this.store.flushSoon();
+
     // Crédite le user + garde une trace pour les snapshots de ratio (un téléchargement freeleech ne compte pas).
     const creditedDown = isFree || staffExempt ? 0n : deltaDown;
     if (deltaUp > 0n || deltaDown > 0n) this.store.credit(user.id, creditedUp, creditedDown, params.ip, now);
