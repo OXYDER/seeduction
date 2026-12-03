@@ -34,6 +34,18 @@ const KIND: Record<string, string> = { PRESAISON: 'Pré-saison', SERIES: 'Série
 
 const Logo = TeamLogo;
 
+const SHOW_BEFORE = 6 * 3600_000; // la pastille complète apparaît 6 h avant la mise au jeu…
+const SHOW_AFTER_START = 6 * 3600_000; // …et le résultat reste jusqu'à environ 3 h après la fin du match
+
+/** Le match mérite-t-il sa place dans la barre ? (en cours, dans les prochaines heures, ou tout juste terminé) */
+export function showPill(g: Game, now = Date.now()): boolean {
+  if (g.state === 'LIVE') return true;
+  const start = Date.parse(g.startUtc);
+  if (g.state === 'FINAL') return now - start < SHOW_AFTER_START;
+  if (g.state === 'PPD') return false;
+  return start - now <= SHOW_BEFORE && now - start < SHOW_AFTER_START;
+}
+
 const suffix = (g: Game) => (g.outcome && g.outcome !== 'Final' ? (g.outcome.includes('tirs') ? ' (TB)' : ' (Pr.)') : '');
 
 /** Contenu de la pastille : logos des deux équipes et score (sur téléphone, on ne garde que ça). */
@@ -173,11 +185,12 @@ export default function CanadiensPill() {
   }, [ticking]);
 
   if (!enabled || !data || !data.enabled) return null;
-  // Sans match aujourd'hui (ni en cours, ni tout juste terminé) : une simple icône du Canadien reste en haut de la page, pour consulter les derniers résultats et les prochains matchs.
+  // Hors de la fenêtre d'un match : une simple icône du Canadien, pour consulter les derniers résultats et les prochains matchs sans encombrer la barre.
   const f = data.featured;
+  const near = !!f && showPill(f);
   const nextGame = data.next?.[0] ?? null;
-  const g = f ?? nextGame ?? data.last?.[0] ?? null;
-  const pill = f ? pillBody(f) : null;
+  const g = (near ? f : null) ?? nextGame ?? f ?? data.last?.[0] ?? null;
+  const pill = near ? pillBody(f!) : null;
   const tone = pill?.tone ?? 'idle';
   const m = g ? mine(g) : null, o = g ? other(g) : null;
 
@@ -186,7 +199,7 @@ export default function CanadiensPill() {
       <button ref={btn} type="button" className={`mtl-pill ${tone}${goal ? ' goal' : ''}`} onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Canadiens de Montréal : score et calendrier">
         {tone === 'live' && <i className="mtl-dot" aria-hidden="true" />}
         {goal ? <strong className="mtl-but">BUT !</strong> : null}
-        {pill ? pill.body : <><Logo abbrev="MTL" name="Canadiens de Montréal" />{nextGame && <small className="mtl-opt">{dayFmt(nextGame.startUtc)}</small>}</>}
+        {pill ? pill.body : <Logo abbrev="MTL" name="Canadiens de Montréal" />}
         {f && f.state === 'LIVE' && f.period && <small className="mtl-per">{f.clock?.intermission ? 'Entr.' : f.period.replace(' période', '')} {clockLeft(f, data, receivedAt, now - delay, moving)}</small>}
       </button>
       <HeaderPopover open={open} anchorRef={btn} onClose={close} width={380} label="Canadiens de Montréal">

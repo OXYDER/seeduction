@@ -17,7 +17,7 @@ type Step = null | 'info' | 'noapp' | 'offline' | 'file' | 'device' | 'sent';
  * - une série en saison complète : on choisit d'abord l'épisode (le fichier) ;
  * - application pas encore installée, aucun appareil en ligne, ou pas d'accès : une fenêtre explique ce qu'est Seeduction TV et qui peut en profiter.
  */
-export default function PlayOnTvButton({ torrentId, fileList, title, compact }: { torrentId: string; fileList: { path: string; size: number }[] | null | undefined; title: string; /** Dans les listes de torrents : un petit ▶ (les appareils ne sont interrogés qu'au clic, pas un sondage par ligne). */ compact?: boolean }) {
+export default function PlayOnTvButton({ torrentId, fileList, title, compact, label: shortLabel }: { torrentId: string; fileList: { path: string; size: number }[] | null | undefined; title: string; /** Dans les listes de torrents : un petit ▶ (les appareils ne sont interrogés qu'au clic, pas un sondage par ligne). */ compact?: boolean; /** Bouton compact avec du texte (barre collée des fiches) au lieu du seul ▶. */ label?: string }) {
   const st = useVodStatus();
   const eligible = !!st?.eligible;
   const poll = useDevices(eligible && !compact, 8000);
@@ -86,7 +86,7 @@ export default function PlayOnTvButton({ torrentId, fileList, title, compact }: 
   return (
     <>
       {compact
-        ? <button type="button" onClick={start} className="icon-btn icon-btn-sq" title={eligible ? 'Jouer dans Seeduction TV : choisis l\'appareil' : 'Seeduction TV : en savoir plus'} aria-label="Jouer dans Seeduction TV">▶</button>
+        ? <button type="button" onClick={start} className={shortLabel ? 'secondary' : 'icon-btn icon-btn-sq'} title={eligible ? 'Jouer dans Seeduction TV : choisis l\'appareil' : 'Seeduction TV : en savoir plus'} aria-label="Jouer dans Seeduction TV">{shortLabel ?? '▶'}</button>
         : <button type="button" onClick={start} title={title2} className={eligible && online.length > 0 ? undefined : 'secondary'}>{label}</button>}
       {step && createPortal(
         <div className="trailer-modal" onClick={close}>

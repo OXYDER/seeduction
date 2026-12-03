@@ -35,13 +35,15 @@ export interface NavPrefs {
   categories: boolean | null;
   /** Style Groupes : toutes les sections ouvertes au départ. */
   openAll: boolean;
+  /** Chiffres du compte (ratio, upload, points...) en pastilles dans la barre du haut ; sinon ils sont seulement dans le menu du compte. */
+  headerStats: boolean;
   /** Liens cachés (adresse de la page). */
   hidden: string[];
   /** Ordre voulu des liens (adresses) ; ceux qui n'y sont pas suivent dans l'ordre d'origine. */
   order: string[];
 }
 
-export const DEFAULT_NAV_PREFS: NavPrefs = { style: 'top', side: 'left', pinned: [], width: 0, spacing: 'normal', size: 'large', icons: true, extras: null, categories: null, openAll: false, hidden: [], order: [] };
+export const DEFAULT_NAV_PREFS: NavPrefs = { style: 'top', side: 'left', pinned: [], width: 0, spacing: 'normal', size: 'large', icons: true, extras: null, categories: null, openAll: false, headerStats: false, hidden: [], order: [] };
 
 const cleanList = (v: unknown): string[] => {
   if (!Array.isArray(v)) return [];
@@ -68,6 +70,7 @@ export function normalizeNavPrefs(raw: unknown): NavPrefs {
     extras: tri(r.extras),
     categories: tri(r.categories),
     openAll: r.openAll === true,
+    headerStats: r.headerStats === true,
     hidden: cleanList(r.hidden),
     order: cleanList(r.order),
   };

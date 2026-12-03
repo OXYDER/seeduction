@@ -140,6 +140,7 @@ export default function NavPrefsPanel() {
 
       <div style={{ display: 'grid', gap: 8 }}>
         <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={prefs.icons} onChange={(e) => update({ icons: e.target.checked })} /> Afficher les icônes devant les liens</label>
+        <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={prefs.headerStats} onChange={(e) => update({ headerStats: e.target.checked })} /> Afficher mes chiffres (ratio, upload, points, seeds…) en pastilles dans la barre du haut. Sans cela, ils sont dans le menu du compte (☰ dans la case de ton nom).</label>
         {prefs.style === 'groups' && <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={prefs.openAll} onChange={(e) => update({ openAll: e.target.checked })} /> Garder toutes les sections ouvertes</label>}
         <label className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           Liens supplémentaires (Mes séries, Téléchargements en cours, Mon profil, chaque jeu…)

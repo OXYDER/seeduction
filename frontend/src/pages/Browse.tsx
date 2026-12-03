@@ -425,7 +425,7 @@ export default function Browse() {
       </div>
 
       {theme === 'prestige' && categories.length > 0 && !uploaderId && (
-        <nav className="tabs" aria-label="Catégories">
+        <nav className="tabs cat-tabs" aria-label="Catégories">
           <button type="button" className={!categoryId ? 'on' : ''} onClick={() => updateParam('categoryId', '')}>Tout</button>
           {categories.map((c: any) => {
             const isActive = categoryId === c.id || !!c.children?.some((sub: any) => sub.id === categoryId);

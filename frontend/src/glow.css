@@ -3,10 +3,10 @@
    Chargée en dernier. La teinte est celle de l'accent du site (--acc-rgb) : la lueur suit donc la couleur choisie, la couleur libre et « l'accent suit la catégorie ».
    --gl règle l'intensité de partout à la fois : 1 en sombre, plus douce en clair, plus marquée pour l'ambiance Terminal. Pour tout couper : --gl: 0.
    ============================================================================ */
-:root[data-theme="prestige"] { --gl: 1; --gl-a: rgba(var(--acc-rgb), calc(0.30 * var(--gl))); --gl-b: rgba(var(--acc-rgb), calc(0.55 * var(--gl))); --gl-c: rgba(var(--acc-rgb), calc(0.80 * var(--gl))); }
-:root[data-theme="prestige"][data-mode="light"] { --gl: 0.38; }
-:root[data-theme="prestige"][data-ambiance="terminal"] { --gl: 1.5; }
-:root[data-theme="prestige"][data-ambiance="cinema"] { --gl: 1.15; }
+:root[data-theme="prestige"] { --gl: 0.5; --gl-a: rgba(var(--acc-rgb), calc(0.30 * var(--gl))); --gl-b: rgba(var(--acc-rgb), calc(0.55 * var(--gl))); --gl-c: rgba(var(--acc-rgb), calc(0.80 * var(--gl))); }
+:root[data-theme="prestige"][data-mode="light"] { --gl: 0.22; }
+:root[data-theme="prestige"][data-ambiance="terminal"] { --gl: 1.2; }
+:root[data-theme="prestige"][data-ambiance="cinema"] { --gl: 0.65; }
 
 /* ---------- Surfaces : un halo d'accent très discret autour des cadres, qui se renforce au survol des cartes ---------- */
 :root[data-theme="prestige"] :is(.panel, .hr-card, .fy-card, .st-board, .ha-btn, .community-tile, .home-cust-panel, .dm-window, .account-menu) {
@@ -33,11 +33,10 @@
 
 /* ---------- Titres et icônes ---------- */
 :root[data-theme="prestige"] h1 { text-shadow: 0 0 34px var(--gl-a); }
-:root[data-theme="prestige"] .panel-title .title-icon, :root[data-theme="prestige"] .top-grp.here .top-ico { filter: drop-shadow(0 0 6px var(--gl-b)); }
+:root[data-theme="prestige"] .panel-title .title-icon { filter: drop-shadow(0 0 6px var(--gl-b)); }
 :root[data-theme="prestige"] .side-brand img, :root[data-theme="prestige"] .top-brand img, :root[data-theme="prestige"] .brand img { filter: drop-shadow(0 0 10px var(--gl-b)); }
 
 /* ---------- Navigation et onglets actifs ---------- */
-:root[data-theme="prestige"] .top-grp.here .top-grp-btn { box-shadow: 0 0 22px -8px var(--gl-b), inset 0 0 0 1px rgba(var(--acc-rgb), 0.22); }
 :root[data-theme="prestige"] :is(.tabs button.on, .np-tab.on, .ctl-tabs button.on) { box-shadow: 0 0 22px -8px var(--gl-b); text-shadow: 0 0 12px var(--gl-a); }
 
 /* ---------- Pastilles, barres, points d'état ---------- */
@@ -62,7 +61,7 @@
 :root[data-theme="prestige"] tbody tr:hover > td { background: rgba(var(--acc-rgb), calc(0.07 * var(--gl))); }
 :root[data-theme="prestige"] tbody tr:hover > td:first-child { box-shadow: inset 3px 0 0 var(--acc1); }
 /* Menus déroulants, fenêtres, infobulles et messages : un halo autour de ce qui flotte */
-:root[data-theme="prestige"] :is(.top-menu, .toast-mini, .trailer-modal-inner, .notif-panel, .dm-dock .dm-window) { filter: drop-shadow(0 0 16px var(--gl-a)); }
+:root[data-theme="prestige"] :is(.toast-mini, .trailer-modal-inner, .notif-panel, .dm-dock .dm-window) { filter: drop-shadow(0 0 16px var(--gl-a)); }
 /* Lecture en cours sur l'accueil */
 :root[data-theme="prestige"] .cw-card.playing .cw-poster { box-shadow: 0 0 28px -4px var(--gl-b); }
 /* Liens, cases cochées */

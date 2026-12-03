@@ -227,6 +227,7 @@ export default function TorrentDetail() {
           <StickyDownloadBar
             torrent={torrent}
             anchorRef={downloadAnchorRef}
+            playable={isVideoKind}
             onDownload={download}
             favoriteEnabled={favorites.enabled}
             favorite={favorites.ids.has(torrent.id)}
@@ -345,6 +346,7 @@ export default function TorrentDetail() {
         <StickyDownloadBar
           torrent={torrent}
           anchorRef={downloadAnchorRef}
+          playable={isVideoKind}
           onDownload={download}
           favoriteEnabled={favorites.enabled}
           favorite={favorites.ids.has(torrent.id)}

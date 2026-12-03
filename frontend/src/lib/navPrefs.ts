@@ -21,11 +21,13 @@ export interface NavPrefs {
   extras: boolean | null;
   categories: boolean | null;
   openAll: boolean;
+  /** Chiffres du compte (ratio, upload, points...) en pastilles dans la barre du haut ; sinon ils sont seulement dans le menu du compte. */
+  headerStats: boolean;
   hidden: string[];
   order: string[];
 }
 
-export const DEFAULT_NAV_PREFS: NavPrefs = { style: 'top', side: 'left', pinned: [], width: 0, spacing: 'normal', size: 'large', icons: true, extras: null, categories: null, openAll: false, hidden: [], order: [] };
+export const DEFAULT_NAV_PREFS: NavPrefs = { style: 'top', side: 'left', pinned: [], width: 0, spacing: 'normal', size: 'large', icons: true, extras: null, categories: null, openAll: false, headerStats: false, hidden: [], order: [] };
 
 const KEY = 'nav-prefs-v1';
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.startsWith('/')).slice(0, 120) : []);
@@ -44,6 +46,7 @@ export function normalizeNavPrefs(raw: unknown): NavPrefs {
     extras: tri(r.extras),
     categories: tri(r.categories),
     openAll: r.openAll === true,
+    headerStats: r.headerStats === true,
     hidden: list(r.hidden),
     order: list(r.order),
   };

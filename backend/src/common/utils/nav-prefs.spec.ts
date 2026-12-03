@@ -10,7 +10,8 @@ describe('normalizeNavPrefs', () => {
 
   it('garde les choix valides', () => {
     const p = normalizeNavPrefs({ style: 'groups', size: 'xl', icons: false, extras: true, categories: false, openAll: true, hidden: ['/dead'], order: ['/chat', '/'] });
-    expect(p).toEqual({ style: 'groups', side: 'left', pinned: [], width: 0, spacing: 'normal', size: 'xl', icons: false, extras: true, categories: false, openAll: true, hidden: ['/dead'], order: ['/chat', '/'] });
+    expect(p).toEqual({ style: 'groups', side: 'left', pinned: [], width: 0, spacing: 'normal', size: 'xl', icons: false, extras: true, categories: false, openAll: true, headerStats: false, hidden: ['/dead'], order: ['/chat', '/'] });
+    expect(normalizeNavPrefs({ headerStats: true }).headerStats).toBe(true);
   });
 
   it('les cinq styles, le côté et les liens épinglés', () => {

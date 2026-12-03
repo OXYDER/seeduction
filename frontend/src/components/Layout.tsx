@@ -229,17 +229,6 @@ function LayoutInner() {
     const el = topRef.current;
     if (topOn && el && topFit < 3 && el.scrollWidth > el.clientWidth + 1) setTopFit((f) => f + 1);
   }, [topFit, topOn, fitKey, fitTick]);
-  // Le soulignement de la rubrique en cours glisse d'un menu à l'autre.
-  const [ind, setInd] = useState<{ left: number; width: number } | null>(null);
-  useLayoutEffect(() => {
-    const nav = topRef.current;
-    if (!topOn || !nav) return;
-    const b = nav.querySelector('.top-grp.here .top-grp-btn') as HTMLElement | null;
-    if (!b) { setInd((c) => (c === null ? c : null)); return; }
-    const n = nav.getBoundingClientRect(), r = b.getBoundingClientRect();
-    const left = Math.round(r.left - n.left + 12), width = Math.max(0, Math.round(r.width - 24));
-    setInd((c) => (c && c.left === left && c.width === width ? c : { left, width }));
-  }, [topFit, topOn, fitKey, fitTick, location.pathname]);
   useEffect(() => {
     const h = () => setCompact(window.scrollY > 48);
     h();
@@ -623,6 +612,8 @@ function LayoutInner() {
     }).filter((x) => x.items.length > 0);
     const todoOf = (items: NavItem[]) => items.reduce((n, i) => n + countOf(i) + (i.to === '/chat' ? privUnread + pubUnread : 0), 0);
     const hereGroup = groupList.find((x) => x.items.some((i) => i.match(location.pathname)))?.g.id;
+    // Un point rouge sur le ☰ quand quelque chose demande l'attention (les chiffres ne sont plus affichés en permanence).
+    const accountAlert = !!profile && !['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'].includes(profile.role) && !!econ && (econ.hnr > 0 || (profile.ratio != null && profile.ratio < econ.minRatio && Number(profile.downloaded) > econ.graceGb * 1e9));
     // Carte du compte et boutons du compte famille : dans le menu latéral, ou dans la barre du haut.
     const userCard = (
       <>
@@ -664,6 +655,9 @@ function LayoutInner() {
                 onOpenChange={setStatusOpen}
                 onChange={(v, t) => setProfile((p) => (p ? { ...p, presenceStatus: v, statusText: t } : p))}
               />
+              <button type="button" className="side-more" onClick={(e) => { e.stopPropagation(); setAccountOpen((v) => !v); }} aria-haspopup="menu" aria-expanded={accountOpen} title="Mes chiffres (ratio, upload, points, seeds…) et mon menu" aria-label="Mes chiffres et mon menu">
+                ☰{accountAlert && <i className="side-more-dot" title="Ratio sous le minimum ou hit &amp; run à régulariser" />}
+              </button>
             </div>
             <AccountMenu
               userId={user?.id}
@@ -673,8 +667,9 @@ function LayoutInner() {
               onStatus={() => { setAccountOpen(false); setStatusOpen(true); }}
               canUpload={!user?.profile || user.profile.perms?.upload !== false}
               mail={hasMail ? { unread: mailUnread } : null}
+              econ={econ}
+              onLogout={() => { logout(); window.location.assign('/login'); }}
             />
-            <button className="secondary side-logout" onClick={() => { logout(); window.location.assign('/login'); }} title="Se déconnecter">⎋</button>
           </div>
       </>
     );
@@ -691,7 +686,6 @@ function LayoutInner() {
 
     const topNavEl = (
             <nav ref={topRef} className={`top-menu fit-${topFit} size-${navPrefs.size}${navPrefs.icons ? '' : ' no-icons'} sp-${navPrefs.spacing}`} aria-label="Menu principal">
-              <i className="top-ind" aria-hidden="true" style={ind ? { left: ind.left, width: ind.width, opacity: 1 } : { opacity: 0 }} />
               <Link to="/" className="top-brand" title="Accueil"><img src="/logo-icon.png" alt="" width={30} height={30} /><span>SEEDUCTION</span></Link>
               {groupList.map(({ g, items }) => {
                 const open = topOpen === g.id;
@@ -733,8 +727,8 @@ function LayoutInner() {
                 )}
               />
             </form>
-            <div className="hb-wrap">
-            {profile && (
+            <div className={`hb-wrap${navPrefs.headerStats ? ' all-stats' : ''}`}>
+            {profile && (navPrefs.headerStats || !wide) && (
               <HeaderStats profile={profile} econ={econ} teamExempt={['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'].includes(profile.role)} />
             )}
             <div className="row" style={{ gap: 8 }}>
