@@ -177,7 +177,23 @@ export class ImporterService {
     return { running: this.running, queued: this.queued };
   }
 
+  private logged = new Map<string, number>();
+  /** La même ligne (même source, même texte) n'est écrite qu'une fois par heure : une passe par minute répétait sinon les mêmes erreurs sans fin. Les essais lancés à la main gardent tout. */
+  private worthLogging(sourceId: string | null, level: string, message: string) {
+    if (message.startsWith('(essai) ')) return true;
+    const key = `${sourceId}|${level}|${message}`;
+    const now = Date.now();
+    if (now - (this.logged.get(key) ?? 0) < 3600_000) return false;
+    this.logged.set(key, now);
+    if (this.logged.size > 20_000) this.logged.clear();
+    return true;
+  }
+
+  /** Mise en seed qui échoue en boucle : après 3 essais, on n'y revient qu'aux 30 minutes. */
+  private seedFailures = new Map<string, { n: number; at: number }>();
+
   private async event(sourceId: string | null, level: 'INFO' | 'WARN' | 'ERROR', message: string) {
+    if (!this.worthLogging(sourceId, level, message)) return;
     this.logger[level === 'ERROR' ? 'error' : 'log'](`[${sourceId?.slice(0, 8) ?? '-'}] ${message}`);
     await this.prisma.importEvent.create({ data: { sourceId, level, message: message.slice(0, 1000) } }).catch(() => undefined);
   }
@@ -761,12 +777,16 @@ export class ImporterService {
       if (t.status === 'PENDING') continue; // en attente de validation : le seed démarrera ensuite
       if (!['APPROVED', 'DEAD'].includes(t.status)) { if (!dryRun) await this.prisma.importItem.update({ where: { id: it.id }, data: { seeded: 'UNAVAILABLE' } }); await ev('WARN', `${it.name} — statut ${t.status} : seed abandonné`); continue; }
       if (dryRun) { await ev('INFO', `ajouterait le torrent de Seeduction dans qBittorrent : ${it.name}`); continue; }
+      const failed = this.seedFailures.get(it.id);
+      if (failed && failed.n >= 3 && Date.now() - failed.at < 30 * 60_000) continue;
       try {
         const file = await this.torrents.getDownloadFile(it.torrentId!, uploaderId);
         await q.add(file, { savepath: it.savePath ?? '', category: cfg.seedCategory || 'seeduction', tags: 'seeduction', skipChecking: cfg.skipChecking !== false });
         await this.prisma.importItem.update({ where: { id: it.id }, data: { seeded: 'OK' } });
+        this.seedFailures.delete(it.id);
         await ev('INFO', `🌱 ${it.name} — ajouté dans qBittorrent pour seeder sur Seeduction`);
       } catch (e: any) {
+        this.seedFailures.set(it.id, { n: (failed?.n ?? 0) + 1, at: Date.now() });
         await ev('ERROR', `${it.name} — seed : ${e?.message ?? e}`);
       }
     }

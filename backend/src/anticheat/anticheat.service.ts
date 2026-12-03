@@ -14,6 +14,8 @@ import {
 const SETTING_KEY = 'anticheat';
 const STAFF = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'];
 const IP_CACHE_MS = 10 * 60_000;
+/** Une adresse déjà notée n'est réécrite qu'après ce délai. */
+const IP_WRITE_MS = 30 * 60_000;
 const RESCORE_DELAY_MS = 4_000;
 const CLEARED_DAYS = 30;
 const REOPEN_DELTA = 60;
@@ -153,13 +155,23 @@ export class AntiCheatService {
     }
   }
 
-  /** Une écriture de l'adresse toutes les 10 minutes par membre et par adresse au plus : un announce n'a pas à payer une écriture de plus à chaque fois. */
+  /** Annonces à répétition arrêtées avant la base par le tracker : le signal est tout de même noté (le tracker limite déjà la fréquence de cet appel). */
+  async noteFlood(userId: string, torrentId: string, seconds: number) {
+    try {
+      if (!(await this.config()).enabled) return;
+      await this.record(userId, [{ kind: 'ANNOUNCE_FLOOD', points: 3, torrentScoped: true, details: { seconds } }], { torrentId, dedupeHours: 6 });
+    } catch (err: any) {
+      this.logger.debug(`Anti-triche : annonces à répétition non notées (${err?.message ?? err})`);
+    }
+  }
+
+  /** Une écriture de l'adresse toutes les 30 minutes par membre et par adresse au plus : un announce n'a pas à payer une écriture de plus à chaque fois. */
   private async touchIp(userId: string, rawIp: string, now: Date) {
     const ip = normalizeIp(rawIp);
     if (!ip) return;
     const key = `${userId}|${ip}`;
     const last = this.ipSeen.get(key);
-    if (last && now.getTime() - last < IP_CACHE_MS) return;
+    if (last && now.getTime() - last < IP_WRITE_MS) return;
     this.ipSeen.set(key, now.getTime());
     if (this.ipSeen.size > 20_000) this.ipSeen.clear();
     await this.prisma.userIp.upsert({

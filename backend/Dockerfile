@@ -28,4 +28,4 @@ EXPOSE 3000
 # migrations versionné — il synchronise le schéma directement, sans jamais
 # supprimer de données silencieusement (il refuse et log si une perte de
 # données serait nécessaire, au lieu de l'appliquer).
-CMD ["sh", "-c", "npx prisma db push --skip-generate && node dist/main"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate && exec node dist/main"]

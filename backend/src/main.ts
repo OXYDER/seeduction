@@ -7,6 +7,7 @@ import { lockState } from './lockdown/lockdown-state';
 import { CapturingLogger } from './common/capturing-logger';
 import { ErrorCaptureFilter } from './common/error-capture.filter';
 import { noteCrash } from './common/crash-file';
+import { PeerStore } from './tracker/peer-store.service';
 
 // Les champs Prisma BigInt (ratio, tailles de torrent, ...) font planter
 // JSON.stringify par défaut ; on les sérialise en string pour tous les endpoints.
@@ -55,6 +56,14 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
+
+  // Arrêt (redéploiement, redémarrage) : ce que le tracker garde encore en mémoire est écrit avant de partir (7 s au plus, Docker en laisse 10).
+  const store = app.get(PeerStore, { strict: false });
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      void Promise.race([store.flush(), new Promise((r) => setTimeout(r, 7000))]).finally(() => process.exit(0));
+    });
+  }
   console.log(`🚀 Mega Tracker backend démarré sur le port ${port}`);
 }
 bootstrap();

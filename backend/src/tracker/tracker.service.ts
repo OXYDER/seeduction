@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { vodAccess } from '../common/utils/vod';
 import { vodEvent } from '../common/utils/vod-event';
 import { PrismaService } from '../common/prisma.service';
@@ -10,6 +10,7 @@ import { ANNOUNCE_INTERVAL_SECONDS, dropHnrWarnings, ECONOMY, reseedReward, SEED
 import { isStaffRole } from '../common/utils/staff-2fa';
 import { setSource } from '../common/utils/ledger';
 import { DELETED_USER_ID } from '../admin/account-deletion.service';
+import { LivePeer, PeerStore } from './peer-store.service';
 
 export interface AnnounceParams {
   infoHash: string;   // hex
@@ -37,6 +38,20 @@ export interface AnnounceParams {
 const ANNOUNCE_TORRENT = { id: true, name: true, size: true, createdAt: true, uploaderId: true, freeleech: true, doubleUpload: true, status: true, diedAt: true, revivedByUserId: true, seeders: true, leechers: true, zeroSeedersSince: true, updatedAt: true } as const;
 /** Quand rien n'a changé, la ligne du torrent n'est pas réécrite à chaque announce : au plus une fois par ce délai (elle sert à trier par « activité »). */
 const TOUCH_EVERY_MS = 10 * 60_000;
+/**
+ * Un client qui ré-annonce le même pair, sans événement, avant ce délai reçoit sa réponse depuis la mémoire, sans toucher à la base.
+ * Rien n'est perdu : ses compteurs sont cumulatifs, la prochaine annonce traitée reprend toute la différence.
+ */
+export const REPEAT_MS = 5 * 60_000;
+const FLOOD_SECONDS = 120;
+const FLOOD_NOTE_EVERY_MS = 30 * 60_000;
+const SUMMARY_EVERY_MS = 10 * 60_000;
+
+interface KnownMember { id: string; username: string; role: string; profileType?: string; at: number }
+
+/** Valeur d'un client BitTorrent rendue sûre pour la base (un octet nul ferait échouer toute l'écriture groupée). */
+const cleanText = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\u0000/g, '').slice(0, max) : '');
+const cleanBytes = (v: number) => (Number.isFinite(v) && v > 0 ? Math.min(Math.trunc(v), Number.MAX_SAFE_INTEGER) : 0);
 
 const EVENT_MAP: Record<string, PeerEvent> = {
   started: PeerEvent.STARTED,
@@ -48,7 +63,61 @@ const ANNOUNCE_INTERVAL = ANNOUNCE_INTERVAL_SECONDS; // 30 min — cadence conse
 
 @Injectable()
 export class TrackerService {
-  constructor(private prisma: PrismaService, private settings: SettingsService, private notifications: NotificationsService, private anticheat: AntiCheatService) {}
+  private readonly logger = new Logger(TrackerService.name);
+  /** Passkey et info_hash vus récemment par le chemin complet : de quoi répondre à une annonce répétée sans interroger la base. */
+  private members = new Map<string, KnownMember>();
+  private torrentIds = new Map<string, string>();
+  private floodNoted = new Map<string, number>();
+  private window = { since: Date.now(), total: 0, repeats: 0, members: new Map<string, { name: string; n: number; torrents: Set<string>; client: string }>() };
+
+  constructor(private prisma: PrismaService, private settings: SettingsService, private notifications: NotificationsService, private anticheat: AntiCheatService, private store: PeerStore) {}
+
+  /** Résumé toutes les 10 minutes dans les journaux : combien d'annonces, et quels comptes en envoient le plus (un client qui martèle le tracker se voit tout de suite). */
+  private tally(member: KnownMember, torrentId: string, userAgent: string | undefined, repeat: boolean) {
+    const w = this.window;
+    w.total++;
+    if (repeat) w.repeats++;
+    let m = w.members.get(member.id);
+    if (!m) w.members.set(member.id, (m = { name: member.username, n: 0, torrents: new Set(), client: cleanText(userAgent, 40) }));
+    m.n++;
+    m.torrents.add(torrentId);
+    const elapsed = Date.now() - w.since;
+    if (elapsed < SUMMARY_EVERY_MS) return;
+    const top = [...w.members.values()].sort((x, y) => y.n - x.n).slice(0, 5)
+      .map((x) => `${x.name} ${x.n} (${x.torrents.size} torrents, une annonce par torrent toutes les ${Math.round((elapsed / 1000) * x.torrents.size / x.n)} s, ${x.client || 'client inconnu'})`).join(' ; ');
+    this.logger.log(`Annonces sur ${Math.round(elapsed / 60_000)} min : ${w.total} (${(w.total / (elapsed / 1000)).toFixed(1)}/s), dont ${w.repeats} répétées sans écriture. Plus actifs : ${top}`);
+    this.window = { since: Date.now(), total: 0, repeats: 0, members: new Map() };
+  }
+
+  /** Au plus `numwant` autres pairs du torrent. */
+  private otherPeers(torrentId: string, peerId: string, numwant: number | undefined) {
+    const wanted = Math.max(0, Math.min(Number.isFinite(numwant) ? (numwant as number) : 50, 100));
+    const peers: { ip: string; port: number; peerId: string }[] = [];
+    for (const p of this.store.loaded(torrentId)?.values() ?? []) {
+      if (peers.length >= wanted) break;
+      if (p.peerId !== peerId) peers.push({ ip: p.ip, port: p.port, peerId: p.peerId });
+    }
+    return peers;
+  }
+
+  /** Annonce répétée trop tôt, identique et sans événement : réponse depuis la mémoire, ou null s'il faut la traiter normalement. */
+  private repeatAnswer(params: AnnounceParams) {
+    if (params.event) return null;
+    const member = this.members.get(params.passkey);
+    const torrentId = this.torrentIds.get(params.infoHash);
+    if (!member || !torrentId || Date.now() - member.at > REPEAT_MS) return null;
+    const peer = this.store.get(torrentId, member.id, params.peerId);
+    if (!peer) return null;
+    const age = Date.now() - peer.lastAnnounceAt.getTime();
+    if (age < 0 || age >= REPEAT_MS || peer.ip !== params.ip || peer.port !== params.port || peer.isSeeder !== (params.left === 0)) return null;
+    this.tally(member, torrentId, params.userAgent, true);
+    if (age < FLOOD_SECONDS * 1000 && !isStaffRole(member.role as any) && member.profileType !== 'BOT' && Date.now() - (this.floodNoted.get(member.id) ?? 0) > FLOOD_NOTE_EVERY_MS) {
+      this.floodNoted.set(member.id, Date.now());
+      void this.anticheat.noteFlood(member.id, torrentId, Math.round(age / 1000));
+    }
+    const { seeders, leechers } = this.store.countsOf(torrentId);
+    return { interval: ANNOUNCE_INTERVAL, minInterval: 900, complete: seeders, incomplete: leechers, peers: this.otherPeers(torrentId, params.peerId, params.numwant) };
+  }
 
   /**
    * Récompense de reseed : calcul commun (base + par Go + par jour resté mort, plafonnés) et crédit, une fois la
@@ -146,7 +215,20 @@ export class TrackerService {
     return this.robotCache.id;
   }
 
-  async announce(params: AnnounceParams) {
+  async announce(raw: AnnounceParams) {
+    const params: AnnounceParams = {
+      ...raw,
+      peerId: cleanText(raw.peerId, 200),
+      ip: cleanText(raw.ip, 64).trim(),
+      port: Number.isInteger(raw.port) && raw.port > 0 && raw.port < 65536 ? raw.port : 0,
+      uploaded: cleanBytes(raw.uploaded),
+      downloaded: cleanBytes(raw.downloaded),
+      left: cleanBytes(raw.left),
+    };
+    if (!params.peerId) throw new ForbiddenException('Annonce incomplète (peer_id manquant)');
+    const repeat = this.repeatAnswer(params);
+    if (repeat) return repeat;
+
     let user = await this.prisma.user.findUnique({ where: { passkey: params.passkey } });
     // Avant un correctif, le robot pouvait être confondu avec le compte « [compte supprimé] » : des torrents ont été ajoutés dans qBittorrent avec SA passkey. Ces seeds sont ceux du robot :
     // on les compte pour le robot (la passkey du compte supprimé n'a jamais été donnée à personne d'autre, ce compte n'ayant aucune session).
@@ -191,8 +273,11 @@ export class TrackerService {
       // Enforcement ratio minimum : bloque le download (pas le seed) si ratio trop bas,
       // sauf pour les nouveaux membres qui n'ont pas encore téléchargé le volume de grâce.
       const graceBytes = BigInt(Math.round(ECONOMY.ratioGraceGb * 1e9));
-      const ratio = user.downloaded > 0n ? Number(user.uploaded) / Number(user.downloaded) : Infinity;
-      if (user.downloaded > graceBytes && ratio < user.minRatio) {
+      const pending = this.store.pendingCredit(user.id); // crédit pas encore écrit dans la base
+      const up = user.uploaded + pending.up;
+      const down = user.downloaded + pending.down;
+      const ratio = down > 0n ? Number(up) / Number(down) : Infinity;
+      if (down > graceBytes && ratio < user.minRatio) {
         throw new ForbiddenException(`Ratio insuffisant (${ratio.toFixed(2)} < ${user.minRatio})`);
       }
     }
@@ -206,15 +291,11 @@ export class TrackerService {
       }
     }
 
-    const existingPeer = await this.prisma.peer.findUnique({
-      where: {
-        torrentId_userId_peerId: {
-          torrentId: torrent.id,
-          userId: user.id,
-          peerId: params.peerId,
-        },
-      },
-    });
+    await this.store.swarm(torrent.id);
+    const multiplier = torrent.doubleUpload || (await this.settings.doubleUploadActive()) ? 2 : 1; // double upload du torrent, ou global (récompense du pot commun)
+
+    // De la lecture de l'ancien état à l'écriture du nouveau, aucun « await » : deux annonces simultanées du même pair (IPv4 et IPv6) ne peuvent pas compter deux fois la même chose.
+    const existingPeer: LivePeer | undefined = this.store.get(torrent.id, user.id, params.peerId);
 
     // Delta = nouvelles données envoyées depuis le dernier announce (anti-cheat :
     // on ne fait jamais confiance aveuglément à un delta négatif ou aberrant)
@@ -228,64 +309,38 @@ export class TrackerService {
     // Ses compteurs sont cumulatifs depuis le début de la session et ont déjà été comptés : on les adopte comme point de départ au lieu de tout recréditer une deuxième fois.
     if (!existingPeer && params.event !== 'started') { deltaUp = 0n; deltaDown = 0n; }
 
-    const multiplier = torrent.doubleUpload || (await this.settings.doubleUploadActive()) ? 2 : 1; // double upload du torrent, ou global (récompense du pot commun)
     const creditedUp = staffExempt ? 0n : deltaUp * BigInt(multiplier);
+    const now = new Date();
 
     if (params.event === 'stopped') {
-      if (existingPeer) {
-        await this.prisma.peer.delete({ where: { id: existingPeer.id } });
-      }
+      if (existingPeer) this.store.remove(torrent.id, user.id, params.peerId);
     } else {
-      await this.prisma.peer.upsert({
-        where: {
-          torrentId_userId_peerId: {
-            torrentId: torrent.id,
-            userId: user.id,
-            peerId: params.peerId,
-          },
-        },
-        create: {
-          torrentId: torrent.id,
-          userId: user.id,
-          peerId: params.peerId,
-          ip: params.ip,
-          port: params.port,
-          uploaded: BigInt(params.uploaded),
-          downloaded: BigInt(params.downloaded),
-          left: BigInt(params.left),
-          isSeeder: params.left === 0,
-          lastEvent: EVENT_MAP[params.event ?? ''] ?? PeerEvent.NONE,
-          userAgent: params.userAgent?.slice(0, 120) ?? null,
-          vod: vodFree,
-        },
-        update: {
-          ip: params.ip,
-          port: params.port,
-          uploaded: BigInt(params.uploaded),
-          downloaded: BigInt(params.downloaded),
-          left: BigInt(params.left),
-          isSeeder: params.left === 0,
-          lastEvent: EVENT_MAP[params.event ?? ''] ?? PeerEvent.NONE,
-          userAgent: params.userAgent?.slice(0, 120) ?? null,
-          vod: vodFree,
-          lastAnnounceAt: new Date(),
-        },
+      this.store.set({
+        torrentId: torrent.id,
+        userId: user.id,
+        peerId: params.peerId,
+        ip: params.ip,
+        port: params.port,
+        uploaded: BigInt(params.uploaded),
+        downloaded: BigInt(params.downloaded),
+        left: BigInt(params.left),
+        isSeeder: params.left === 0,
+        lastEvent: EVENT_MAP[params.event ?? ''] ?? PeerEvent.NONE,
+        userAgent: params.userAgent?.replace(/\u0000/g, '').slice(0, 120) ?? null,
+        vod: vodFree,
+        lastAnnounceAt: now,
+        createdAt: existingPeer?.createdAt ?? now,
       });
     }
 
     // Crédite le user + garde une trace pour les snapshots de ratio (un téléchargement freeleech ne compte pas).
     const creditedDown = isFree || staffExempt ? 0n : deltaDown;
-    if (deltaUp > 0n || deltaDown > 0n) {
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          uploaded: { increment: creditedUp },
-          downloaded: { increment: creditedDown },
-          lastSeenAt: new Date(),
-          lastIp: params.ip,
-        },
-      });
-    }
+    if (deltaUp > 0n || deltaDown > 0n) this.store.credit(user.id, creditedUp, creditedDown, params.ip, now);
+
+    const member: KnownMember = { id: user.id, username: user.username, role: user.role, profileType: user.profileType, at: Date.now() };
+    this.members.set(params.passkey, member);
+    this.torrentIds.set(params.infoHash, torrent.id);
+    this.tally(member, torrent.id, params.userAgent, false);
 
     // Anti-triche : examine ce que le client déclare (sans attendre, sans jamais faire échouer l'announce).
     if (!staffExempt) void this.anticheat.onAnnounce({
@@ -313,47 +368,43 @@ export class TrackerService {
 
     if (params.left === 0) await this.trackSeeding(user.id, torrent, params.uploaded);
 
-    // Recalcule seeders/leechers du torrent
-    const counts = await this.prisma.peer.groupBy({ by: ['isSeeder'], where: { torrentId: torrent.id }, _count: { _all: true } });
-    const seeders = counts.find((c) => c.isSeeder)?._count._all ?? 0;
-    const leechers = counts.find((c) => !c.isSeeder)?._count._all ?? 0;
+    // Seeders / leechers du torrent, comptés en mémoire
+    const { seeders, leechers } = this.store.countsOf(torrent.id);
     const wasDead = torrent.status === 'DEAD';
     const revives = wasDead && seeders > 0;
     // Une récompense de reseed n'est posée que si ce membre ne seedait pas déjà avant la mort (voir plus haut) ;
     // `diedAt` reste renseigné tant qu'elle est en attente (confirmReseedReward / EconomyService en ont besoin pour
     // calculer le montant), et n'est remis à null que quand elle est tranchée (confirmée, payée, ou abandonnée).
     const marksPending = revives && !hadRecentSeedBeforeThisAnnounce;
-    const unchanged = seeders === torrent.seeders && leechers === torrent.leechers && !revives && !(seeders === 0 && torrent.seeders > 0) && !(seeders > 0 && torrent.zeroSeedersSince);
-    if (!(unchanged && Date.now() - torrent.updatedAt.getTime() < TOUCH_EVERY_MS)) await this.prisma.torrent.update({
-      where: { id: torrent.id },
-      data: {
-        seeders, leechers,
-        // Un torrent marqué « mort » revient dès qu'il a de nouveau un seeder.
-        ...(revives ? { status: 'APPROVED' as const } : {}),
-        ...(marksPending ? { revivedByUserId: user.id, revivedAt: new Date() } : {}),
-        ...(revives && !marksPending ? { diedAt: null } : {}), // relancé par celui qui l'a laissé mourir : rien à attendre
-        // Suivi du délai de grâce avant DEAD (voir EconomyService.markDeadTorrents) : démarre dès que ça tombe à 0,
-        // se réinitialise dès qu'un seeder revient. Si une récompense était en attente et que ça retombe à 0 avant
-        // d'avoir été confirmée, le releveur a abandonné trop tôt : rien à payer, on efface l'attente.
-        ...(seeders === 0 && torrent.seeders > 0 ? { zeroSeedersSince: new Date(), revivedByUserId: null, revivedAt: null, diedAt: null } : {}),
-        ...(seeders > 0 ? { zeroSeedersSince: null } : {}),
-      },
-    });
-
-    // Liste de peers à retourner (exclut le peer courant)
-    const wanted = Math.min(params.numwant ?? 50, 100);
-    const peers = await this.prisma.peer.findMany({
-      where: { torrentId: torrent.id, NOT: { peerId: params.peerId } },
-      take: wanted,
-      select: { ip: true, port: true, peerId: true },
-    });
+    // Un changement d'état (torrent qui meurt, revient ou ressuscite) est écrit tout de suite ; un simple changement de compte part avec le prochain lot.
+    const transition = revives || (seeders > 0) !== (torrent.seeders > 0) || (seeders > 0 && !!torrent.zeroSeedersSince);
+    if (transition) {
+      this.store.dropCounts(torrent.id);
+      await this.prisma.torrent.update({
+        where: { id: torrent.id },
+        data: {
+          seeders, leechers,
+          // Un torrent marqué « mort » revient dès qu'il a de nouveau un seeder.
+          ...(revives ? { status: 'APPROVED' as const } : {}),
+          ...(marksPending ? { revivedByUserId: user.id, revivedAt: new Date() } : {}),
+          ...(revives && !marksPending ? { diedAt: null } : {}), // relancé par celui qui l'a laissé mourir : rien à attendre
+          // Suivi du délai de grâce avant DEAD (voir EconomyService.markDeadTorrents) : démarre dès que ça tombe à 0,
+          // se réinitialise dès qu'un seeder revient. Si une récompense était en attente et que ça retombe à 0 avant
+          // d'avoir été confirmée, le releveur a abandonné trop tôt : rien à payer, on efface l'attente.
+          ...(seeders === 0 && torrent.seeders > 0 ? { zeroSeedersSince: new Date(), revivedByUserId: null, revivedAt: null, diedAt: null } : {}),
+          ...(seeders > 0 ? { zeroSeedersSince: null } : {}),
+        },
+      });
+    } else if (seeders !== torrent.seeders || leechers !== torrent.leechers || Date.now() - torrent.updatedAt.getTime() >= TOUCH_EVERY_MS) {
+      this.store.setCounts(torrent.id, { seeders, leechers });
+    }
 
     return {
       interval: ANNOUNCE_INTERVAL,
       minInterval: 900,
       complete: seeders,
       incomplete: leechers,
-      peers,
+      peers: this.otherPeers(torrent.id, params.peerId, params.numwant),
     };
   }
 
