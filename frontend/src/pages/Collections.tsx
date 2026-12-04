@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import Recommended from '../components/Recommended';
 import Loading from '../components/Loading';
+import { thumb } from '../lib/thumb';
 
 const VISIBILITY_LABEL: Record<string, string> = {
   PRIVATE: '🔒 Privée',
@@ -29,7 +30,7 @@ function CollectionCard({ c }: { c: CollectionSummary }) {
     <Link to={`/collections/${c.id}`} className="collection-card">
       <div className="collection-mosaic" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (c.covers[i]
-          ? <img key={i} src={c.covers[i]} alt="" loading="lazy" />
+          ? <img key={i} src={thumb(c.covers[i], 420)} alt="" loading="lazy" />
           : <span key={i} className="collection-mosaic-empty">{i === 0 && c.covers.length === 0 ? '📚' : ''}</span>))}
       </div>
       <div className="collection-card-body">

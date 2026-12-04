@@ -73,6 +73,8 @@ services:
       LOCKDOWN_DIR: /app/storage/lockdown
       # Installateurs des lecteurs (Windows et Android), publiés depuis Admin > Lecteurs.
       PLAYER_DOWNLOADS_DIR: /app/storage/downloads
+      # Miniatures des affiches : simple cache (refait tout seul), jamais sauvegardé.
+      THUMB_CACHE_DIR: /app/storage/thumbs
       BACKUPS_DIR: /app/backups
       # Sauvegardes complètes (Admin > Sauvegardes) : le dossier du projet, monté en LECTURE SEULE ci-dessous, sert à y inclure les fichiers .env
       # (qui ne sont pas dans git : sans eux, un site restauré ne pourrait pas relire les mots de passe chiffrés ni les connexions), le code et la version.
@@ -85,6 +87,7 @@ services:
       - lockdown_storage:/app/storage/lockdown
       # Installateurs des lecteurs : hébergés ici plutôt que sur GitHub (Admin > Lecteurs).
       - downloads_storage:/app/storage/downloads
+      - thumb_cache:/app/storage/thumbs
       # Dossier des sauvegardes : ./backups par défaut ; BACKUPS_PATH (dans le .env racine) le place ailleurs, p. ex. sur le gros disque d'un NAS (/volume1/...).
       - ${BACKUPS_PATH:-./backups}:/app/backups
       - ./:/host/project:ro
@@ -147,3 +150,4 @@ volumes:
   chat_file_storage:
   lockdown_storage:
   downloads_storage:
+  thumb_cache:

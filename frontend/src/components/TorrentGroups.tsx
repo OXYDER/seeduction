@@ -10,6 +10,7 @@ import UserLink from './UserLink';
 import CopyButton from './CopyButton';
 import MetaChips from './MetaChips';
 import { releaseGroup, teamSlug } from '../lib/releaseGroup';
+import { thumb } from '../lib/thumb';
 
 const RES_RANK = (r?: string | null) => (!r ? 0 : /^(4k|2160)/i.test(r) ? 5 : /1080/.test(r) ? 4 : /720/.test(r) ? 3 : /576|480/.test(r) ? 2 : 1);
 
@@ -96,7 +97,7 @@ export function VersionRow({ t, current, standalone, nameLink, star, actions, de
     >
       <span className="vr-lead">
         {standalone
-          ? (t.coverImage ? <img className="vg-cover" src={t.coverImage} alt="" loading="lazy" /> : <span className="vg-cover none">{catIcon(t)}</span>)
+          ? (t.coverImage ? <img className="vg-cover" src={thumb(t.coverImage, 420)} alt="" loading="lazy" /> : <span className="vg-cover none">{catIcon(t)}</span>)
           : star}
       </span>
       <div className="vr-main">
@@ -230,7 +231,7 @@ function Group({ rows, actions, star }: { rows: any[]; actions?: (t: any) => Rea
     <div className={`vg${open ? ' open' : ''}`} data-tv-item>
       <div className="vg-head" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) setOpen((v) => !v); }} role="button" tabIndex={0} aria-expanded={open}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setOpen((v) => !v); } }}>
-        <span className="vr-lead">{cover ? <img className="vg-cover" src={cover} alt="" loading="lazy" /> : <span className="vg-cover none">{catIcon(first)}</span>}</span>
+        <span className="vr-lead">{cover ? <img className="vg-cover" src={thumb(cover, 420)} alt="" loading="lazy" /> : <span className="vg-cover none">{catIcon(first)}</span>}</span>
         <div className="vr-main">
           <div className="vg-name">
             {title}{first.year && <span className="muted"> ({first.year})</span>}

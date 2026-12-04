@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { formatBytes } from '../lib/format';
 import Loading from '../components/Loading';
 import { ShareTextToWall } from '../components/Wall';
+import { thumb } from '../lib/thumb';
 
 interface Cmp { beatsPercent: number; median: number; average: number; members: number }
 interface Data {
@@ -136,7 +137,7 @@ export default function Recap() {
             <div className="cw-rail">
               {d.watching.series.map((s) => (
                 <div key={s.title} className="cw-card">
-                  <div className="cw-poster" style={{ cursor: 'default' }}>{s.cover ? <img src={s.cover} alt="" loading="lazy" /> : <span className="cw-noimg">📺</span>}<span className="cw-badge">{s.episodes} épisode{s.episodes > 1 ? 's' : ''}</span></div>
+                  <div className="cw-poster" style={{ cursor: 'default' }}>{s.cover ? <img src={thumb(s.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">📺</span>}<span className="cw-badge">{s.episodes} épisode{s.episodes > 1 ? 's' : ''}</span></div>
                   <div className="cw-info"><span className="cw-title" title={s.title}>{s.title}</span><small className="muted">{hours(s.seconds)}</small></div>
                 </div>
               ))}

@@ -13,6 +13,7 @@ import ChatBansPanel from '../components/ChatBansPanel';
 import { useSupport } from '../store/support';
 import Loading from '../components/Loading';
 import FixesQueue from '../components/FixesQueue';
+import { thumb } from '../lib/thumb';
 
 interface ReportRow {
   id: string; targetType: string; targetId: string; reason: string; createdAt: string; label: string; link: string | null;
@@ -223,7 +224,7 @@ export default function Moderation() {
                   <article key={r.id} className={`mod-card${isOld(r.createdAt) ? ' old' : ''}`}>
                     {r.torrent ? (
                       <Link to={`/torrents/${r.torrent.id}`} className="mod-cover small" title="Ouvrir la fiche">
-                        {r.torrent.coverImage ? <img src={r.torrent.coverImage} alt="" loading="lazy" /> : <span>🎬</span>}
+                        {r.torrent.coverImage ? <img src={thumb(r.torrent.coverImage, 160)} alt="" loading="lazy" /> : <span>🎬</span>}
                       </Link>
                     ) : <div className="mod-cover small plain"><span>{r.targetType === 'user' ? '👤' : '💬'}</span></div>}
                     <div className="mod-body">

@@ -12,6 +12,7 @@ import { releaseTitle } from './TorrentGroups';
 import { episodeCode } from '../lib/frText';
 import { HOME_SECTIONS, orderIds, useHomeLayout } from '../lib/homeLayout';
 import SectionArt from './SectionArt';
+import { thumb } from '../lib/thumb';
 
 // ------------------------------------------------------------------ mise en page de l'accueil (propre au compte : voir lib/homeLayout.ts)
 
@@ -204,7 +205,7 @@ const hoursOf = (s: number) => (s >= 3600 ? `${Math.round(s / 360) / 10} h`.repl
 const epCode = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
 
 function Thumb({ src }: { src: string | null }) {
-  return src ? <img className="fy-th" src={src} alt="" loading="lazy" /> : <span className="fy-th none" aria-hidden="true">🎬</span>;
+  return src ? <img className="fy-th" src={thumb(src, 160)} alt="" loading="lazy" decoding="async" /> : <span className="fy-th none" aria-hidden="true">🎬</span>;
 }
 
 /** Une ligne de carte : miniature, titre, barre (facultative), détail et pastille d'état. */
@@ -256,7 +257,7 @@ export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
         {next && next.length === 0 && <p className="fy-empty">Quand tu finis un épisode, le suivant apparaît ici dès qu'il est disponible.</p>}
         {(next ?? []).slice(0, 1).map((t) => (
           <div key={t.torrentId} className="ep">
-            {t.cover ? <img className="ep-th" src={t.cover} alt="" loading="lazy" /> : <span className="ep-th none" aria-hidden="true">🎬</span>}
+            {t.cover ? <img className="ep-th" src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="ep-th none" aria-hidden="true">🎬</span>}
             <div className="ep-t"><b title={t.title}>{t.title}</b><span className="muted">Saison {t.season} · Épisode {t.episode}</span><span className="chip-ok">{epCode(t.season, t.episode)} est disponible</span><Link to={`/torrents/${t.torrentId}`} className="sc-btn">Voir la série</Link></div>
           </div>
         ))}
@@ -278,7 +279,7 @@ export function Top5({ items }: { items: any[] }) {
         {items.slice(0, 5).map((t, i) => (
           <Link key={t.id} to={`/torrents/${t.id}`} className="t5">
             <em>{i + 1}</em>
-            {t.coverImage ? <img className="t5-th" src={t.coverImage} alt="" loading="lazy" /> : <span className="t5-th none" aria-hidden="true">🎬</span>}
+            {t.coverImage ? <img className="t5-th" src={thumb(t.coverImage, 420)} alt="" loading="lazy" /> : <span className="t5-th none" aria-hidden="true">🎬</span>}
             <span className="t5-t"><b title={t.name}>{t.displayTitle ?? releaseTitle(t.name)}</b><small>{[t.year, t.language].filter(Boolean).join(' · ')}{' '}<span className="t5-up">↑ {t.seeders ?? 0}</span> <span className="t5-dn">↓ {t.leechers ?? 0}</span></small></span>
           </Link>
         ))}

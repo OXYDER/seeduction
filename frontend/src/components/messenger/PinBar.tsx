@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { ChatText, clock, dayLabel } from '../../lib/chatFormat';
 import type { Msg } from '../../store/messenger';
+import { thumb } from '../../lib/thumb';
 
 interface PinnedMsg extends Msg { pinnedAt: string }
 
@@ -75,7 +76,7 @@ export default function PinBar({ conversationId, pinnedIds, canPin, onJump, me }
               </div>
               <div className="msgr-pinitem-body">
                 {m.content ? <ChatText text={m.content} /> : <span className="muted">{previewOf(m)}</span>}
-                {m.imageUrl && <img src={m.imageUrl} alt="" loading="lazy" />}
+                {m.imageUrl && <img src={thumb(m.imageUrl, 160)} alt="" loading="lazy" />}
               </div>
               <div className="row" style={{ gap: 6 }}>
                 <button type="button" className="secondary" onClick={() => { if (onJump(m.id)) setOpen(false); }}>Aller au message</button>

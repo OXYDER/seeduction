@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { formatBytes } from '../lib/format';
 import { AppPromoBanner, sendCommand } from '../components/AppHome';
 import { KIND_ICON, clock, hoursText, useDevices, useTicking, useVodStatus, type Device } from '../lib/vodLive';
+import { thumb } from '../lib/thumb';
 
 type Tab = 'devices' | 'stats' | 'ratings';
 
@@ -135,7 +136,7 @@ function DeviceCard({ d, reload, say }: { d: Device; reload: () => void; say: (t
         {p ? (
           <div className="ctl-np">
             {p.cover && <div className="ctl-np-bg" style={{ backgroundImage: `url(${p.cover})` }} />}
-            {p.cover ? <img src={p.cover} alt="" /> : <div style={{ display: 'grid', placeItems: 'center', fontSize: 40 }}>🎬</div>}
+            {p.cover ? <img loading="lazy" decoding="async" src={thumb(p.cover, 420)} alt="" /> : <div style={{ display: 'grid', placeItems: 'center', fontSize: 40 }}>🎬</div>}
             <div style={{ minWidth: 0 }}>
               <div className="appnow-sub" style={{ color: '#d6dcea' }}>{p.paused ? '⏸ En pause' : '▶ En lecture sur cet appareil'}</div>
               <h4>{p.title}</h4>
@@ -200,7 +201,7 @@ function Picker({ deviceId, onSent, onError }: { deviceId: string; onSent: (t: s
         <div className="ctl-results">
           {cards.map((c) => (
             <button key={c.id} type="button" className={`ctl-res${detail?.id === c.id ? ' on' : ''}`} onClick={() => open(c)} title={c.title}>
-              {c.cover ? <img src={c.cover} alt="" loading="lazy" /> : <div style={{ aspectRatio: '2/3', display: 'grid', placeItems: 'center' }}>🎬</div>}
+              {c.cover ? <img src={thumb(c.cover, 420)} alt="" loading="lazy" /> : <div style={{ aspectRatio: '2/3', display: 'grid', placeItems: 'center' }}>🎬</div>}
               <span>{c.title}{c.year ? ` (${c.year})` : ''}</span>
             </button>
           ))}
@@ -270,7 +271,7 @@ function Stats() {
           <h3>Tes titres préférés</h3>
           {s.topTitles.length === 0 ? <p className="muted">Pas encore assez de lecture.</p> : s.topTitles.slice(0, 6).map((t) => (
             <div key={t.title + t.kind} className="st-row">
-              {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <div style={{ width: 40, height: 58, display: 'grid', placeItems: 'center' }}>🎬</div>}
+              {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <div style={{ width: 40, height: 58, display: 'grid', placeItems: 'center' }}>🎬</div>}
               <div style={{ minWidth: 0 }}><div className="nm">{t.title}</div><div className="muted" style={{ fontSize: 12 }}>{t.kind === 'serie' ? 'Série' : 'Film'}</div></div>
               <span className="muted" style={{ fontSize: 13 }}>{hoursText(t.seconds)}</span>
             </div>
@@ -316,7 +317,7 @@ function Ratings() {
     <div className="ratings-grid">
       {items.map((i) => (
         <figure key={i.torrentId}>
-          {i.cover ? <img src={i.cover} alt="" loading="lazy" /> : <div style={{ aspectRatio: '2/3', display: 'grid', placeItems: 'center', fontSize: 30 }}>🎬</div>}
+          {i.cover ? <img src={thumb(i.cover, 420)} alt="" loading="lazy" /> : <div style={{ aspectRatio: '2/3', display: 'grid', placeItems: 'center', fontSize: 30 }}>🎬</div>}
           <figcaption>{i.title}</figcaption>
           <Stars value={i.score} onChange={(n) => rate(i.torrentId, n)} size={18} />
         </figure>

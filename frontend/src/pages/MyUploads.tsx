@@ -5,6 +5,7 @@ import { formatBytes } from '../lib/format';
 import { timeAgo } from '../lib/time';
 import { HOLD_REASONS, type HoldInfo, type ResubmitInfo } from '../lib/holdReasons';
 import Loading from '../components/Loading';
+import { thumb } from '../lib/thumb';
 
 interface Row {
   id: string; name: string; size: number; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'DEAD'; createdAt: string; coverImage: string | null; category: string | null;
@@ -69,7 +70,7 @@ export default function MyUploads() {
             const editable = r.status === 'PENDING' || r.status === 'REJECTED';
             return (
               <article key={r.id} className={`mod-card myup ${st.tone}`}>
-                <Link to={`/torrents/${r.id}`} className="mod-cover small" title="Ouvrir la fiche">{r.coverImage ? <img src={r.coverImage} alt="" loading="lazy" /> : <span>🎬</span>}</Link>
+                <Link to={`/torrents/${r.id}`} className="mod-cover small" title="Ouvrir la fiche">{r.coverImage ? <img src={thumb(r.coverImage, 160)} alt="" loading="lazy" /> : <span>🎬</span>}</Link>
                 <div className="mod-body">
                   <div><Link to={`/torrents/${r.id}`} className="mod-title">{r.name}</Link></div>
                   <div className="mod-meta">

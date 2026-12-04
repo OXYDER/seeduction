@@ -11,6 +11,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, Fo
 import { Outlet, Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
 import { api } from '../api/client';
+import { dueOnNav } from '../lib/navFresh';
 import { formatBytes, formatNumber } from '../lib/format';
 import HeaderStats, { type EconInfo } from './HeaderStats';
 import MessageRequestDialog from './MessageRequestDialog';
@@ -334,11 +335,13 @@ function LayoutInner() {
   const refreshMyUploads = useMyUploads((s) => s.refresh);
   const myUploadsHold = useMyUploads((s) => s.hold);
   useEffect(() => {
+    if (accessToken && dueOnNav('uploads', accessToken, location.pathname, '/mes-envois')) void refreshMyUploads();
+  }, [accessToken, location.pathname, refreshMyUploads]);
+  useEffect(() => {
     if (!accessToken) return;
-    void refreshMyUploads();
     const t = setInterval(() => { if (!document.hidden) void refreshMyUploads(); }, 2 * 60_000);
     return () => clearInterval(t);
-  }, [accessToken, location.pathname, refreshMyUploads]);
+  }, [accessToken, refreshMyUploads]);
 
   const refreshUnreadMessages = useCallback(() => {
     if (!accessToken) return;
@@ -346,7 +349,7 @@ function LayoutInner() {
   }, [accessToken]);
   useEffect(() => {
     setDrawer(false);
-    refreshUnreadMessages();
+    if (accessToken && dueOnNav('messages', accessToken, location.pathname, '/messages')) refreshUnreadMessages();
   }, [location.pathname, refreshUnreadMessages]);
   useEffect(() => {
     if (!accessToken) return;
@@ -373,25 +376,33 @@ function LayoutInner() {
   }, [accessToken, dmBump]);
 
   // Hit & run, torrents en seed : pastilles du haut, rafraîchies à chaque page puis toutes les 2 minutes.
-  useEffect(() => {
-    if (!accessToken) return;
-    const load = () => api.get('/bonus/me').then((r) => setEcon({
+  const loadEcon = useCallback(() => {
+    api.get('/bonus/me').then((r) => setEcon({
       seeding: r.data.seedingCount ?? 0, hnr: (r.data.unresolved ?? []).filter((u: { repairing?: boolean }) => !u.repairing).length, perHour: r.data.perHour ?? 0, minRatio: r.data.minRatio ?? 0.5, graceGb: r.data.rules?.ratioGraceGb ?? 5,
       giftGb: r.data.rules?.welcomeUploadGb ?? 0, hnrSeedHours: r.data.rules?.hnrSeedHours ?? 72, hnrRatio: r.data.rules?.hnrRatio ?? 1, hnrLimit: r.data.rules?.hnrLimit ?? 5, maxTorrents: r.data.rules?.bonusMaxTorrents ?? 200,
     })).catch(() => {});
-    load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 120_000);
-    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!accessToken) return;
+    if (dueOnNav('economy', accessToken, location.pathname, '/hit')) loadEcon();
   }, [accessToken, location.pathname]);
+  useEffect(() => {
+    if (!accessToken) return;
+    const t = setInterval(() => { if (!document.hidden) loadEcon(); }, 120_000);
+    return () => clearInterval(t);
+  }, [accessToken]);
 
-  // Sujets non lus du forum (pastille du menu) : à chaque page, puis toutes les 2 minutes.
+  // Sujets non lus du forum (pastille du menu) : en changeant de page, puis toutes les 2 minutes.
+  const loadForumUnread = useCallback(() => { api.get('/forum/unread-count').then((r) => setForumUnread(Number(r.data?.unread) || 0)).catch(() => {}); }, []);
   useEffect(() => {
     if (!accessToken) { setForumUnread(0); return; }
-    const load = () => api.get('/forum/unread-count').then((r) => setForumUnread(Number(r.data?.unread) || 0)).catch(() => {});
-    load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 120_000);
-    return () => clearInterval(t);
+    if (dueOnNav('forum', accessToken, location.pathname, '/forum')) loadForumUnread();
   }, [accessToken, location.pathname]);
+  useEffect(() => {
+    if (!accessToken) return;
+    const t = setInterval(() => { if (!document.hidden) loadForumUnread(); }, 120_000);
+    return () => clearInterval(t);
+  }, [accessToken]);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -416,7 +427,7 @@ function LayoutInner() {
       last = Date.now();
       api.get('/users/me').then((r) => setProfile((p) => (p ? { ...p, uploaded: r.data.uploaded, downloaded: r.data.downloaded, bonusPoints: r.data.bonusPoints, ratio: r.data.ratio } : r.data))).catch(() => undefined);
     };
-    const t = setInterval(refresh, 30_000);
+    const t = setInterval(refresh, 60_000);
     const onVisible = () => { if (!document.hidden && Date.now() - last > 10_000) refresh(); };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
@@ -467,7 +478,7 @@ function LayoutInner() {
   // File de modération (staff) : pastille du menu, recomptée à chaque changement de page et toutes les minutes.
   useEffect(() => {
     if (!accessToken || !isStaff) { resetQueue(); return; }
-    void refreshQueue();
+    if (dueOnNav('queue', accessToken, location.pathname, '/moderation')) void refreshQueue();
   }, [accessToken, isStaff, location.pathname, refreshQueue, resetQueue]);
   useEffect(() => {
     if (!accessToken || !isStaff) return;
@@ -485,11 +496,13 @@ function LayoutInner() {
 
   // Pastille du support : réponses non lues à mes billets (et, pour l'équipe, billets en attente).
   useEffect(() => {
+    if (accessToken && dueOnNav('support', accessToken, location.pathname, '/support')) void refreshSupport();
+  }, [accessToken, refreshSupport, location.pathname]);
+  useEffect(() => {
     if (!accessToken) return;
-    void refreshSupport();
     const t = setInterval(() => { if (!document.hidden) void refreshSupport(); }, 60_000);
     return () => clearInterval(t);
-  }, [accessToken, refreshSupport, location.pathname]);
+  }, [accessToken, refreshSupport]);
 
   /** Pastilles d'un lien du menu : messages privés / publics non lus pour « Chat », éléments à traiter pour « Modération ». */
   // Thème d'événement : une petite icône à la suite de quelques entrées du menu (chacune la sienne).

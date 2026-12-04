@@ -6,6 +6,7 @@ import { formatBytes } from '../lib/format';
 import { timeAgo } from '../lib/time';
 import Avatar from './Avatar';
 import ReportButton from './ReportButton';
+import { thumb } from '../lib/thumb';
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
 const VISIBILITY: Record<string, { icon: string; label: string }> = {
@@ -242,7 +243,7 @@ function PostEditor({ post, onSaved, onCancel }: { post: any; onSaved: (p: any) 
     <div style={{ display: 'grid', gap: 8 }}>
       <MentionField multiline value={content} onChange={setContent} maxLength={2000} rows={3} autoFocus />
       <input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="Lien (facultatif)" maxLength={500} />
-      {post.imageUrl && !dropImage && <div className="row" style={{ gap: 8 }}><img loading="lazy" decoding="async" src={post.imageUrl} alt="" style={{ maxHeight: 80, borderRadius: 6 }} /><button type="button" className="secondary" onClick={() => setDropImage(true)}>✕ Retirer l'image</button></div>}
+      {post.imageUrl && !dropImage && <div className="row" style={{ gap: 8 }}><img loading="lazy" decoding="async" src={thumb(post.imageUrl, 840)} alt="" style={{ maxHeight: 80, borderRadius: 6 }} /><button type="button" className="secondary" onClick={() => setDropImage(true)}>✕ Retirer l'image</button></div>}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <label className="row muted" style={{ gap: 6 }}>
           Visible par
@@ -299,7 +300,7 @@ function PostCard({ post: initial, onDelete }: { post: any; onDelete: (id: strin
       ) : (
         <>
           {post.content && <RichText text={post.content} />}
-          {post.imageUrl && <a href={post.imageUrl} target="_blank" rel="noopener noreferrer"><img src={post.imageUrl} alt="" loading="lazy" style={{ maxWidth: '100%', maxHeight: 420, borderRadius: 8 }} /></a>}
+          {post.imageUrl && <a href={post.imageUrl} target="_blank" rel="noopener noreferrer"><img src={thumb(post.imageUrl, 840)} alt="" loading="lazy" style={{ maxWidth: '100%', maxHeight: 420, borderRadius: 8 }} /></a>}
           {post.linkUrl && (
             <a href={post.linkUrl} target="_blank" rel="noopener noreferrer nofollow ugc" className="panel" style={{ display: 'grid', gap: 2, wordBreak: 'break-word' }}>
               <span className="muted" style={{ fontSize: 12 }}>🔗 {post.linkPreview?.site ?? new URL(post.linkUrl).hostname.replace(/^www\./, '')}</span>
@@ -314,7 +315,7 @@ function PostCard({ post: initial, onDelete }: { post: any; onDelete: (id: strin
         ? <div className="panel muted">Ce torrent n'est plus disponible.</div>
         : (
           <Link to={`/torrents/${post.torrent.id}`} className="panel row" style={{ gap: 10, alignItems: 'center' }}>
-            {post.torrent.coverImage && <img src={post.torrent.coverImage} alt="" loading="lazy" style={{ height: 72, borderRadius: 6 }} />}
+            {post.torrent.coverImage && <img src={thumb(post.torrent.coverImage, 420)} alt="" loading="lazy" style={{ height: 72, borderRadius: 6 }} />}
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, wordBreak: 'break-word' }}>{post.torrent.name}</div>
               <div className="muted" style={{ fontSize: 12 }}>{formatBytes(post.torrent.size)} · 🌱 {post.torrent.seeders} seeders</div>

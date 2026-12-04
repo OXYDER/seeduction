@@ -7,6 +7,7 @@ import RejectReason from './RejectReason';
 import FileTree from './FileTree';
 import HoldForm from './HoldForm';
 import { HOLD_SHORT, type HoldInfo, type ResubmitInfo } from '../lib/holdReasons';
+import { thumb } from '../lib/thumb';
 
 export interface PendingTorrent {
   id: string; infoHash: string; name: string; size: number; coverImage: string | null; createdAt: string; year: number | null; resolution: string | null;
@@ -76,7 +77,7 @@ export default function PendingTorrentCard({ t, compact, busy, rejecting, select
   return (
     <article className={`mod-card${isOld(t.createdAt) ? ' old' : ''}${compact ? ' compact' : ''}`}>
       {onSelect && <label className="mod-check"><input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Sélectionner ${t.name}`} /></label>}
-      <Link to={`/torrents/${t.id}`} className="mod-cover" title="Ouvrir la fiche">{t.coverImage ? <img src={t.coverImage} alt="" loading="lazy" /> : <span>🎬</span>}</Link>
+      <Link to={`/torrents/${t.id}`} className="mod-cover" title="Ouvrir la fiche">{t.coverImage ? <img src={thumb(t.coverImage, 420)} alt="" loading="lazy" /> : <span>🎬</span>}</Link>
       <div className="mod-body">
         <Link to={`/torrents/${t.id}`} className="mod-title">{t.name}</Link>
         <MetaChips t={t} limit={compact ? 7 : undefined} />

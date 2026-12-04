@@ -6,6 +6,7 @@ import { timeAgo } from '../lib/time';
 import Loading from '../components/Loading';
 import ShareCard from '../components/ShareCard';
 import { DEFAULT_FILTERS, SIZE_RANGES, applyFilters, categoryOptions, dateOf, matchesStatus, sortRows, toCsv, type Filters, type MyTorrent, type SortKey, type StatusFilter } from '../lib/myTorrents';
+import { thumb } from '../lib/thumb';
 
 interface Data { totals: { uploadedBytes: number; downloadedBytes: number }; rules: { hnrSeedHours: number }; items: MyTorrent[] }
 
@@ -253,7 +254,7 @@ export default function MyActivity() {
             <tbody>
               {slice.map((r) => (
                 <tr key={r.torrentId}>
-                  <td className="act-name"><Link to={`/torrents/${r.torrentId}`} className="row" style={{ gap: 10 }}>{r.coverImage ? <img src={r.coverImage} alt="" className="act-thumb" loading="lazy" /> : <span className="act-thumb plain">🎬</span>}<span>{r.name}</span></Link></td>
+                  <td className="act-name"><Link to={`/torrents/${r.torrentId}`} className="row" style={{ gap: 10 }}>{r.coverImage ? <img src={thumb(r.coverImage, 160)} alt="" className="act-thumb" loading="lazy" /> : <span className="act-thumb plain">🎬</span>}<span>{r.name}</span></Link></td>
                   {COLS.filter(([k]) => prefs.cols.includes(k)).map(([k]) => <td key={k}>{cell(k, r)}</td>)}
                 </tr>
               ))}

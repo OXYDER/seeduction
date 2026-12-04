@@ -44,6 +44,7 @@ import { resolveContentKind } from '../lib/categoryKind';
 import { useCrumbTitle } from '../store/crumbs';
 import Loading from '../components/Loading';
 import TorrentGallery from '../components/TorrentGallery';
+import { thumb } from '../lib/thumb';
 
 // Types de contenu pour lesquels « Ouvrir dans le lecteur Seeduction » a un sens (vidéo à regarder).
 const VIDEO_KINDS = new Set(['FILM', 'SERIE', 'XXX', 'DOCUMENT']);
@@ -239,7 +240,7 @@ export default function TorrentDetail() {
         {uploadedBanner}
         <section className="detail-head" style={{ ['--bd' as string]: bannerUrl ? `url("${bannerUrl}")` : 'none' }}>
           <div className="detail-poster">
-            {torrent.coverImage ? <img src={torrent.coverImage} alt="" /> : <div className="poster-fallback">🎬</div>}
+            {torrent.coverImage ? <img src={thumb(torrent.coverImage, 840)} alt="" /> : <div className="poster-fallback">🎬</div>}
           </div>
           <div className="detail-info">
             <div className="hero-kicker">{torrent.category?.name}{torrent.status === 'PENDING' ? ' · en attente de validation' : ''}{torrent.status === 'DEAD' ? ' · ☠️ mort' : ''}</div>
@@ -358,7 +359,7 @@ export default function TorrentDetail() {
       {uploadedBanner}
       <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
         {torrent.coverImage && (
-          <img src={torrent.coverImage} alt="" style={{ width: 100, height: 140, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />
+          <img src={thumb(torrent.coverImage, 840)} alt="" style={{ width: 100, height: 140, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />
         )}
         <div>
           <h1>

@@ -8,6 +8,7 @@ import { timeAgo } from '../lib/time';
 import UserLink from '../components/UserLink';
 import { Tile, gridStyle } from '../components/stats/StatsParts';
 import Loading from '../components/Loading';
+import { thumb } from '../lib/thumb';
 
 const SORTS = [
   { id: 'popular', label: 'Les plus téléchargés' },
@@ -146,7 +147,7 @@ export default function Dead() {
         <div className="dd-list">
           {data.items.map((t: Item) => (
             <div key={t.id} className={`panel dd-item${t.snatchedByMe ? ' mine' : ''}`}>
-              <Link to={`/torrents/${t.id}`} className="dd-cover">{t.coverImage ? <img src={t.coverImage} alt="" loading="lazy" /> : <span>☠️</span>}</Link>
+              <Link to={`/torrents/${t.id}`} className="dd-cover">{t.coverImage ? <img src={thumb(t.coverImage, 420)} alt="" loading="lazy" /> : <span>☠️</span>}</Link>
               <div className="dd-body">
                 <div className="dd-title"><Link to={`/torrents/${t.id}`}>{t.name}</Link></div>
                 <div className="dd-meta">

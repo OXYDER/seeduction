@@ -7,6 +7,7 @@ import Avatar from './Avatar';
 import { isUnseenNews, kindOf } from '../lib/news';
 import { timeAgo } from '../lib/time';
 import Loading from './Loading';
+import { thumb } from '../lib/thumb';
 
 const ambient = (url?: string | null) => (url ? ({ '--ambient': `url("${url.replace(/"/g, '%22')}")` } as React.CSSProperties) : undefined);
 const TILE_MIN = 230, TILE_GAP = 12; // doit rester identique à .news-tiles dans index.css
@@ -76,7 +77,7 @@ export default function NewsPanel({ limit = 10, heroOnly = false }: { limit?: nu
       <div className={`news-split${rest.length > 0 ? ' with-side' : ''}`}>
       {first && k && (
         <Link to={`/news/${first.id}`} className="news-hero">
-          <span className={`news-hero-img${first.imageUrl ? ' ambient' : ''}`} style={ambient(first.imageUrl)}>{first.imageUrl ? <img loading="lazy" decoding="async" src={first.imageUrl} alt="" /> : k.icon}</span>
+          <span className={`news-hero-img${first.imageUrl ? ' ambient' : ''}`} style={ambient(first.imageUrl)}>{first.imageUrl ? <img loading="lazy" decoding="async" src={thumb(first.imageUrl, 840)} alt="" /> : k.icon}</span>
           <span className="news-hero-body">
             <span className="row" style={{ gap: 8 }}>
               <span className={`news-kind k-${(first.kind ?? 'NEWS').toLowerCase()}`}>{k.icon} {k.label}</span>
@@ -104,7 +105,7 @@ export default function NewsPanel({ limit = 10, heroOnly = false }: { limit?: nu
             const nk = kindOf(n.kind);
             return (
               <Link key={n.id} to={`/news/${n.id}`} className={`news-side-item k-${(n.kind ?? 'NEWS').toLowerCase()}${n.imageUrl ? ' has-img' : ''}`} style={ambient(n.imageUrl)}>
-                <span className="ns-ic" aria-hidden="true">{n.imageUrl ? <img src={n.imageUrl} alt="" loading="lazy" /> : nk.icon}</span>
+                <span className="ns-ic" aria-hidden="true">{n.imageUrl ? <img src={thumb(n.imageUrl, 420)} alt="" loading="lazy" /> : nk.icon}</span>
                 <span className="ns-t">
                   <strong>{n.title}</strong>
                   <span className="muted news-tile-meta">{nk.label} · {timeAgo(n.createdAt)} · 💬 {n._count?.comments ?? 0}</span>

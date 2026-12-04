@@ -4,6 +4,7 @@ import { formatBytes } from '../lib/format';
 import CategoryTag from './CategoryTag';
 import PlayOnTvButton from './PlayOnTvButton';
 import { FavoriteStar } from './TorrentBits';
+import { thumb } from '../lib/thumb';
 
 /**
  * Barre collée sous l'en-tête (affiche, titre, taille, seeders, visionner, favori, télécharger) qui apparaît quand les boutons principaux de la fiche
@@ -51,7 +52,7 @@ export default function StickyDownloadBar({
   return createPortal(
     <div className={`sticky-dl-bar${box.show ? ' show' : ''}`} style={{ top: box.top, left: box.left, right: box.right }} aria-hidden={!box.show}>
       <div className="sticky-dl-inner">
-        {torrent.coverImage && <img className="sticky-dl-poster" src={torrent.coverImage} alt="" />}
+        {torrent.coverImage && <img className="sticky-dl-poster" loading="lazy" decoding="async" src={thumb(torrent.coverImage, 160)} alt="" />}
         <CategoryTag category={torrent.category} />
         <span className="sticky-dl-title">
           <strong>{torrent.name}</strong>

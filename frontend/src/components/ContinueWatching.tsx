@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { formatClock } from '../lib/format';
 import HomeSection from './HomeSection';
 import { KIND_ICON, deviceLabel, useDevices, useVodStatus, type Device } from '../lib/vodLive';
+import { thumb } from '../lib/thumb';
 
 interface ResumeItem { torrentId: string; title: string; name: string; cover: string | null; fileIndex: number; season: number | null; episode: number | null; positionSeconds: number; durationSeconds: number | null; percent: number | null; playingNow?: boolean }
 interface NextItem { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number }
@@ -61,14 +62,14 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
             <div key={t.torrentId} className={t.playingNow ? `cw-card playing${paused ? ' paused' : ''}` : 'cw-card'}>
               {t.playingNow ? (
                 <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title={`${paused ? 'Lecture en pause' : 'Lecture en cours'}${dev ? ` sur ${deviceLabel(dev)}` : ' dans Seeduction TV'}`} aria-label={`${t.title} : ${paused ? 'lecture en pause' : 'en cours de lecture'}`}>
-                  {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
+                  {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-wave" aria-hidden><i /><i /></span>
                   <span className="cw-live">{paused ? <span aria-hidden>⏸</span> : <span className="cw-eq" aria-hidden><b /><b /><b /><b /></span>}{paused ? 'Lecture en pause' : 'En cours de lecture'}</span>
                   {t.durationSeconds ? <span className="cw-bar"><span style={{ width: `${Math.min(99, Math.round(((t.positionSeconds + live(t)) / t.durationSeconds) * 100))}%` }} /></span> : null}
                 </Link>
               ) : (
                 <button type="button" className="cw-poster" onClick={() => resume(t)} title="Reprendre dans Seeduction TV" aria-label={`Reprendre ${t.title}`}>
-                  {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
+                  {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-play" aria-hidden>▶</span>
                   {t.percent != null && <span className="cw-bar"><span style={{ width: `${t.percent}%` }} /></span>}
                 </button>
@@ -84,7 +85,7 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
           {nextShown.map((t) => (
             <div key={t.torrentId} className="cw-card">
               <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title={t.name}>
-                {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
+                {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                 <span className="cw-badge">Épisode suivant</span>
               </Link>
               <div className="cw-info">

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ROLE_LABEL, formatMinutes } from '../lib/entityLabels';
 import { countryFr, dateFr, languageFr, statusFr } from '../lib/frText';
+import { thumb } from '../lib/thumb';
 
 interface LinkedEntity {
   role: string;
@@ -116,7 +117,7 @@ export default function TorrentHero({ torrent }: { torrent: any }) {
             <span className="hero-label">{ROLE_LABEL[role]}</span>
             {items.map((l) => (
               <Link key={l.entity.id} className="entity-chip" to={`/entities/${l.entity.id}`}>
-                {l.entity.imageUrl && <img src={l.entity.imageUrl} alt="" style={{ height: 20, maxWidth: 60, objectFit: 'contain', background: 'rgba(255,255,255,0.85)', padding: 2, borderRadius: 2 }} />}
+                {l.entity.imageUrl && <img loading="lazy" decoding="async" src={thumb(l.entity.imageUrl, 160)} alt="" style={{ height: 20, maxWidth: 60, objectFit: 'contain', background: 'rgba(255,255,255,0.85)', padding: 2, borderRadius: 2 }} />}
                 {l.entity.name}
               </Link>
             ))}

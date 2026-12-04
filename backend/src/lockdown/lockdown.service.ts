@@ -9,6 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
 import { lockState, lockdownDir } from './lockdown-state';
 import { deriveKey, FRAME, newSalt, sameBytes, VaultReader, VaultWriter, verifierOf } from './vault';
+import { purgeThumbnails } from '../covers/thumbnails';
 
 const q = (name: string) => `"${name.replace(/"/g, '""')}"`;
 const CHUNK_ROWS = 500;
@@ -337,6 +338,7 @@ export class LockdownService implements OnApplicationBootstrap {
     if (!s.vaultVerified) throw new Error('Effacement refusé : le coffre n\'est pas vérifié');
     this.progress('Effacement des données en clair', 90, true);
     for (const r of fileRoots()) for await (const f of walk(r.dir)) { try { await fs.promises.unlink(f.abs); } catch { /* déjà parti */ } }
+    await purgeThumbnails(); // les miniatures sont des copies en clair des pochettes
     this.progress('Effacement de la base de données', 95, true);
     const tables = (await this.prisma.$queryRawUnsafe<{ t: string }[]>(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`)).map((r) => r.t);
     if (tables.length) await this.prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map(q).join(', ')} RESTART IDENTITY CASCADE`);

@@ -10,6 +10,7 @@ import Avatar from '../Avatar';
 import ConvAvatar from './ConvAvatar';
 import PurgeChannelModal from '../PurgeChannelModal';
 import Lightbox from './Lightbox';
+import { thumb } from '../../lib/thumb';
 
 const ROLE_LABEL: Record<string, string> = { OWNER: 'Propriétaire', SUPER_MODERATOR: 'Super modérateur', ADMIN: 'Administrateur', MEMBER: '' };
 
@@ -174,7 +175,7 @@ export default function ConversationInfo({ conversationId, onClose, onLeft }: { 
         <section className="msgr-info-section">
           <div className="msgr-info-title"><span>Photos partagées</span></div>
           <div className="msgr-media-grid">
-            {media.map((m) => <button key={m.id} type="button" onClick={() => setLightbox(m.imageUrl!)}><img src={m.imageUrl!} alt="" loading="lazy" /></button>)}
+            {media.map((m) => <button key={m.id} type="button" onClick={() => setLightbox(m.imageUrl!)}><img src={thumb(m.imageUrl!, 420)} alt="" loading="lazy" /></button>)}
           </div>
         </section>
       )}

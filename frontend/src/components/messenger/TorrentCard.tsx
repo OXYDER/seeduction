@@ -4,6 +4,7 @@ import { api } from '../../api/client';
 import { formatBytes } from '../../lib/format';
 import { HealthDot } from '../TorrentBits';
 import type { TorrentCardData } from '../../store/messenger';
+import { thumb } from '../../lib/thumb';
 
 /** Fiche de torrent affichée dans une bulle (torrent partagé, ou lien collé vers une fiche du site). */
 export default function TorrentCard({ t }: { t: TorrentCardData }) {
@@ -22,7 +23,7 @@ export default function TorrentCard({ t }: { t: TorrentCardData }) {
   const category = d.category?.name ?? d.category;
   return (
     <Link to={`/torrents/${t.id}`} className="msgr-torrent">
-      {d.coverImage ? <img src={d.coverImage} alt="" loading="lazy" /> : <span className="msgr-torrent-fallback">🎬</span>}
+      {d.coverImage ? <img src={thumb(d.coverImage, 420)} alt="" loading="lazy" /> : <span className="msgr-torrent-fallback">🎬</span>}
       <span className="msgr-torrent-body">
         <strong>{d.name}</strong>
         <span className="muted">{[category, d.year, d.resolution, d.size ? formatBytes(d.size) : null].filter(Boolean).join(' · ')}</span>

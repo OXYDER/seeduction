@@ -1,4 +1,5 @@
 import { STAFF_ROLES } from '../common/utils/staff-2fa';
+import { createMemo } from '../common/utils/memo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PresenceStatus, DmPrivacy } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
@@ -267,7 +268,14 @@ export class UsersService {
     return (await this.prisma.user.findMany({ where: { deletedAt: { not: null } }, select: { id: true }, take: 5000 })).map((u) => u.id);
   }
 
+  private boards = createMemo(60_000, 10);
+
   async leaderboard(limit = 50) {
+    const take = Math.min(200, Math.max(1, Math.floor(limit) || 50));
+    return this.boards.get(String(take), () => this.computeLeaderboard(take));
+  }
+
+  private async computeLeaderboard(limit: number) {
     const users = await this.prisma.user.findMany({
       where: { parentId: null, role: { notIn: [...STAFF_ROLES] } }, // l'équipe n'est pas classée : ses transferts ne sont pas comptabilisés
       orderBy: { uploaded: 'desc' },

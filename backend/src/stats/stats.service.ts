@@ -6,12 +6,23 @@ import { UsersService } from '../users/users.service';
 import { BadgesService } from '../badges/badges.service';
 import { AdultService } from '../adult/adult.service';
 import { PresenceService } from '../presence/presence.service';
+import { createMemo } from '../common/utils/memo';
 
 @Injectable()
 export class StatsService {
   constructor(private prisma: PrismaService, private usersService: UsersService, private badges: BadgesService, private adult: AdultService, private presence: PresenceService) {}
 
+  // Chiffres communs à tout le monde : calculés une fois, puis servis à tous (30 s pour les totaux, 5 min pour la page Statistiques).
+  private totals = createMemo(30_000);
+  private overviews = createMemo(5 * 60_000, 40);
+
   async globalStats() {
+    const totals = await this.totals.get('global', () => this.computeTotals());
+    // membres connectés en ce moment (ceux qui apparaissent hors ligne ne sont pas comptés) : toujours à jour
+    return { ...totals, online: this.presence.listOnline().length };
+  }
+
+  private async computeTotals() {
     const [totalUsers, totalTorrents, totalSeeders, totalLeechers, totalCompleted] = await Promise.all([
       this.prisma.user.count({ where: { parentId: null, deletedAt: null } }),
       this.prisma.torrent.count({ where: { status: 'APPROVED' } }),
@@ -32,8 +43,6 @@ export class StatsService {
       totalCompleted,
       totalSize: totalSizeAgg._sum.size ?? 0n,
       totalTraffic,
-      // membres connectés en ce moment (ceux qui apparaissent hors ligne ne sont pas comptés)
-      online: this.presence.listOnline().length,
     };
   }
 
@@ -107,6 +116,11 @@ export class StatsService {
   async overview(userId?: string, rawDays = 30) {
     const days = [7, 30, 90].includes(rawDays) ? rawDays : 30;
     const hidden = await this.adult.hiddenFor(userId);
+    const data = await this.overviews.get(`${days}:${[...hidden].sort().join(',')}`, () => this.computeOverview(days, hidden));
+    return { ...data, online: this.presence.listOnline().length, global: await this.globalStats() };
+  }
+
+  private async computeOverview(days: number, hidden: string[]) {
     const visible = hidden.length ? { categoryId: { notIn: hidden } } : {};
     const [torrentsPerDay, membersPerDay, trafficPerDay, byCategory, topCompleted, deadCount, dead] = await Promise.all([
       this.prisma.$queryRaw<{ d: string; n: bigint }[]>`
@@ -168,9 +182,7 @@ export class StatsService {
       membersCumulative: cumulative(series.members, membersBefore),
       torrentsCumulative: cumulative(series.torrents, torrentsBefore),
       snatchesByCategory: snatchesByCategory.map((r) => ({ name: r.name, count: r.n })),
-      online: this.presence.listOnline().length,
       extra,
-      global: await this.globalStats(),
       torrentsPerDay: torrentsPerDay.map((r) => ({ date: r.d, count: Number(r.n) })),
       membersPerDay: membersPerDay.map((r) => ({ date: r.d, count: Number(r.n) })),
       trafficPerDay: trafficPerDay.map((r) => ({ date: r.d, upload: r.up, download: r.down })),

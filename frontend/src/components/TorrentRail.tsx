@@ -7,6 +7,7 @@ import { HealthDot } from './TorrentBits';
 import CategoryTag from './CategoryTag';
 import PosterTags from './PosterTags';
 import SectionArt, { type ArtKind } from './SectionArt';
+import { thumb } from '../lib/thumb';
 
 /** Une carte d'affiche (pochette + titre + infos) avec l'infobulle riche au survol ; `reason` = pourquoi on te la propose. */
 export function PosterCard({ t }: { t: any }) {
@@ -16,7 +17,7 @@ export function PosterCard({ t }: { t: any }) {
       <Link to={`/torrents/${t.id}`} className="poster-card rail-card">
         <div className="poster-art">
           {t.coverImage
-            ? <img className="poster" src={t.coverImage} alt="" loading="lazy" />
+            ? <img className="poster" src={thumb(t.coverImage, 420)} alt="" loading="lazy" />
             : <div className="poster-fallback">{catStyle?.icon ?? '📦'}</div>}
           <PosterTags t={t} />
           <span className="po-sd" title="Seeders">▲ {t.seeders ?? 0}</span>

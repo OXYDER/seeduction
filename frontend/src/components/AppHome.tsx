@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { KIND_ICON, clock, useDevices, useTicking, useVodStatus, type Device, type VodPromo, deviceLabel } from '../lib/vodLive';
+import { thumb } from '../lib/thumb';
 
 /** Une commande vers un appareil (pause, avance...) : l'application l'exécute à son prochain message, en moins de 4 secondes en lecture. */
 export async function sendCommand(id: string, body: Record<string, unknown>): Promise<string | null> {
@@ -48,7 +49,7 @@ function NowCard({ d, reload }: { d: Device; reload: () => void }) {
   const pct = p.duration > 0 ? Math.min(100, (pos / p.duration) * 100) : 0;
   return (
     <div className="appnow-card">
-      {p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <div className="ph">🎬</div>}
+      {p.cover ? <img src={thumb(p.cover, 420)} alt="" loading="lazy" /> : <div className="ph">🎬</div>}
       <div style={{ minWidth: 0, display: 'grid', gap: 2 }}>
         <span className="appnow-dev"><span className="live-dot" />{KIND_ICON[d.kind] ?? '📱'} {deviceLabel(d)}</span>
         <div className="appnow-title">{p.title}</div>

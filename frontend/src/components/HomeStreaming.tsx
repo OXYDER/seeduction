@@ -25,6 +25,7 @@ import { HomeComposer } from './Wall';
 import { HealthDot } from './TorrentBits';
 import CategoryTag from './CategoryTag';
 import SectionArt from './SectionArt';
+import { thumb } from '../lib/thumb';
 
 const PERIODS: { value: 'day' | 'week' | 'month'; label: string }[] = [
   { value: 'day', label: '24 heures' },
@@ -115,7 +116,7 @@ function ContinueCard({ t }: { t: any }) {
   const percent = Math.round(t.progress * 100);
   return (
     <Link to={`/torrents/${t.id}`} className="poster-card rail-card continue-card">
-      {t.coverImage ? <img className="poster" src={t.coverImage} alt="" loading="lazy" /> : <div className="poster-fallback">{CATEGORY_STYLE[t.category?.slug]?.icon ?? '📦'}</div>}
+      {t.coverImage ? <img className="poster" src={thumb(t.coverImage, 420)} alt="" loading="lazy" /> : <div className="poster-fallback">{CATEGORY_STYLE[t.category?.slug]?.icon ?? '📦'}</div>}
       <div className="poster-badges"><CategoryTag category={t.category} /></div>
       <div className="progress-bar"><div style={{ width: `${percent}%` }} className={t.isSeeder ? 'seeding' : ''} /></div>
       <div className="poster-body">

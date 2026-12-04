@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import Loading from '../components/Loading';
+import { thumb } from '../lib/thumb';
 
 interface Item {
   id: string; title: string; cover: string | null; status: string | null;
@@ -36,7 +37,7 @@ export default function Series() {
           {items.map((i) => (
             <div key={i.id} className="panel" style={{ display: 'grid', gridTemplateColumns: '84px 1fr', gap: 12 }}>
               <div style={{ width: 84, aspectRatio: '2 / 3', borderRadius: 8, overflow: 'hidden', background: 'rgba(8,10,22,0.7)', display: 'grid', placeItems: 'center' }}>
-                {i.cover ? <img src={i.cover} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 28 }}>📺</span>}
+                {i.cover ? <img src={thumb(i.cover, 420)} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 28 }}>📺</span>}
               </div>
               <div style={{ display: 'grid', gap: 4, alignContent: 'start', minWidth: 0 }}>
                 <strong style={{ fontSize: 16 }}>{i.title}</strong>

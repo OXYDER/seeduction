@@ -7,7 +7,16 @@ gzip_comp_level 5;
 gzip_min_length 600;
 gzip_vary on;
 gzip_proxied any;
+# Les fichiers du site sont compressés une fois à la construction (voir Dockerfile) : nginx envoie la version .gz sans recompresser à chaque visite.
+gzip_static on;
+
 gzip_types text/css text/javascript application/javascript application/json application/manifest+json application/xml text/xml image/svg+xml;
+
+# Journal : seulement ce qui ne va pas (erreurs 4xx / 5xx et connexions temps réel). Noter chaque requête réussie écrivait sur le disque sans arrêt.
+map $status $a_noter {
+    ~^[23] 0;
+    default 1;
+}
 
 # ---------------------------------------------------------------------------
 # Serveur « tracker seul » (port 8081, publié sur 9099) : à utiliser pour l'adresse
@@ -17,6 +26,7 @@ gzip_types text/css text/javascript application/javascript application/json appl
 # ---------------------------------------------------------------------------
 server {
     listen 8081;
+    access_log /var/log/nginx/access.log combined if=$a_noter;
     resolver 127.0.0.11 valid=10s;
 
     include /etc/nginx/snippets/tracker-location.conf;
@@ -43,6 +53,7 @@ map $http_x_forwarded_host $xfh_is_tracker {
 
 server {
     listen 80 default_server;
+    access_log /var/log/nginx/access.log combined if=$a_noter;
     root /usr/share/nginx/html;
     index index.html;
     client_max_body_size 20m;
