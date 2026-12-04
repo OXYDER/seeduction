@@ -683,13 +683,23 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `\n` +
         `[b]Installer et se connecter[/b]\n` +
         `1. Télécharge l'application sur la page [url=/player]Seeduction TV[/url] et installe-la (autorise les « sources inconnues » : elle n'est pas sur le Play Store). Sur une télé ou une box, l'application [b]Downloader[/b] avec le code [b]3052561[/b] est la plus simple : [url=/wiki/guide-installer-sdtv]le tutoriel pas à pas[/url].\n` +
-        `2. Ouvre Seeduction et connecte-toi avec ton [b]identifiant (ou courriel) et ton mot de passe[/b]. Un compte avec double authentification demande le code à 6 chiffres ; un compte famille demande le profil puis son PIN.\n` +
+        `2. Ouvre Seeduction et connecte-toi avec ton [b]identifiant (ou courriel) et ton mot de passe[/b]. Un compte avec double authentification demande le code à 6 chiffres ; un compte famille demande le profil (et son NIP s'il en a un).\n` +
         `3. Pas envie de taper ? Sur la page de l'application, [b]Connecter l'application[/b] affiche un code de 8 caractères à saisir dans l'application (« Se connecter avec un code »), valable 5 minutes.\n` +
         `\n` +
         `[b]Dans l'application[/b]\n` +
         `• Les onglets : [b]Accueil[/b], [b]Films[/b], [b]Séries[/b] et [b]Recherche[/b] (et [b]XXX[/b] si tu as activé le contenu pour adultes, voir plus bas). En haut à droite : ton [b]statut[/b] (VIP Donateur avec sa date de fin, ou Uploader, Membre fondateur…, sans expiration) et ton [b]avatar[/b] du site (ton initiale si tu n'en as pas), qui ouvre les [b]Paramètres[/b].\n` +
         `• [b]Ma liste[/b] : sur la fiche d'un titre, « + Ma liste » le garde sur l'accueil. Ce sont les mêmes [url=/favorites]favoris[/url] que sur le site.\n` +
         `• Sur télé, la grande image du haut suit l'affiche sélectionnée : son décor, son année, ses genres et son résumé.\n` +
+        `\n` +
+        `[b]Profils de la famille : « Qui regarde ? »[/b]\n` +
+        `• Si le [url=/wiki/guide-compte-famille]compte famille[/url] est activé, l'application demande [b]qui regarde[/b] à son ouverture (et après 30 minutes loin d'elle). Chaque profil garde ses [b]lectures en cours[/b] et ses favoris. Pour en changer : Paramètres > Changer de profil.\n` +
+        `• Tout se règle [b]sur le site[/b], page Famille : les profils, leur NIP (facultatif) et la case [b]contenu pour enfants seulement[/b].\n` +
+        `\n` +
+        `[b]Enfants[/b]\n` +
+        `• L'onglet [b]Enfants[/b] réunit les films et séries [b]familiaux ou jeunesse[/b], sans horreur ni thriller, dont la cote d'âge ne dit pas 13 ans ou plus.\n` +
+        `• Un profil [b]contenu pour enfants seulement[/b] ne voit que cela, partout : accueil, films, séries, recherche. Pas de XXX, de Hockey, de « Mes téléchargements » ni de lien lancé depuis le site, et pas de déconnexion.\n` +
+        `• La [b]cote d'âge[/b] (G, 8+, 13+…) est affichée sur les fiches, dans l'application et sur le site. Un titre dont la cote n'a pas encore été demandée n'est pas montré aux enfants : la section se remplit dans les heures qui suivent.\n` +
+        `• Cette limite vaut dans Seeduction TV. Sur le site, un profil garde les droits cochés sur la page Famille.\n` +
         `\n` +
         `[b]La section XXX (contenu pour adultes)[/b]\n` +
         `• Elle n'apparaît que si le contenu pour adultes est activé dans ton compte ([b]Profil > Compte[/b] sur le site ; un profil famille doit aussi en avoir le droit). Sinon, rien n'en est visible.\n` +
@@ -751,7 +761,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Jamais rien de la section XXX. Pour ne rien y mettre : Paramètres > Accueil de la télé.\n` +
         `\n` +
         `[b]Paramètres[/b]\n` +
-        `• [b]Lecteur intégré[/b] (par défaut) ou [b]lecteur externe[/b] (VLC, MX Player… : l'application ne suit alors ni la reprise ni le statut sur le site), [b]Affichage[/b] automatique, TV ou téléphone, [b]partage en Wi-Fi seulement[/b], [b]Mes téléchargements[/b], déconnexion, recherche de mise à jour et journal de diagnostic.\n` +
+        `• [b]Lecteur intégré[/b] (par défaut) ou [b]lecteur externe[/b] (VLC, MX Player… : l'application ne suit alors ni la reprise ni le statut sur le site), [b]Affichage[/b] automatique, TV ou téléphone, [b]partage en Wi-Fi seulement[/b], [b]Mes téléchargements[/b], changement de profil, déconnexion, recherche de mise à jour et journal de diagnostic.\n` +
         `\n` +
         `[b]Partage et espace de l'appareil[/b]\n` +
         `• Après la lecture, le partage continue en arrière-plan (Wi-Fi seulement par défaut) : arrête-le dans Mes téléchargements si besoin.\n` +

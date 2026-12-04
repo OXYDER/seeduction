@@ -61,6 +61,7 @@ class VodTitleActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (backToProfileGate()) return
         // L'application a été quittée : la fiche d'un titre protégé se cache jusqu'au NIP.
         if (data?.adult == true && !AdultGate.isOpen) { data = null; showLoader() }
         load()
@@ -211,7 +212,7 @@ class VodTitleActivity : AppCompatActivity() {
     private fun metaLine(t: VodTitle): String {
         val seasons = t.episodes.mapNotNull { it.season }.distinct().size
         return listOfNotNull(
-            t.year?.toString(), t.runtime?.let { runtimeText(it) }, if (t.kind == "serie" && seasons > 0) (if (seasons > 1) "$seasons saisons" else "1 saison") else null,
+            t.year?.toString(), t.ageRating, t.runtime?.let { runtimeText(it) }, if (t.kind == "serie" && seasons > 0) (if (seasons > 1) "$seasons saisons" else "1 saison") else null,
             t.rating?.let { "TMDB " + String.format(java.util.Locale.US, "%.1f", it) },
         ).joinToString("  ·  ")
     }

@@ -76,6 +76,7 @@ class VodListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (backToProfileGate()) return
         // L'application a été quittée : la liste protégée se vide jusqu'au NIP.
         if (xxx && !AdultGate.isOpen) { grid?.clear(); unlockThenReload() }
     }

@@ -66,7 +66,7 @@ class VodHomeActivity : AppCompatActivity() {
         val outer = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         setContentView(outer)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (prefs.vodToken != null && current != "home") select("home") else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
+            override fun handleOnBackPressed() { if (prefs.vodToken != null && !gateShown && current != "home") select("home") else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
         })
         render()
         handleLink(intent)
@@ -75,7 +75,7 @@ class VodHomeActivity : AppCompatActivity() {
         if (intent?.action?.startsWith("org.seeduction.player.TV_") == true) IntroView.shown = true
         if (!IntroView.shown && savedInstanceState == null) {
             IntroView.shown = true
-            val view = IntroView(this) { intro = null; if (isTv()) holder?.requestFocus(); checkUpdateAtStart() }
+            val view = IntroView(this) { intro = null; if (isTv()) { if (gateShown) gateFirst?.requestFocus() else holder?.requestFocus() }; checkUpdateAtStart() }
             intro = view
             outer.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         } else checkUpdateAtStart()
@@ -98,7 +98,9 @@ class VodHomeActivity : AppCompatActivity() {
     /** Lien seeduction://vod/<code> (bouton du site) : on associe tout de suite. Notification d'une lecture protégée : on la lance (le NIP est demandé). */
     private fun handleLink(i: Intent?) {
         val code = if (i?.action == Intent.ACTION_VIEW) i.data?.lastPathSegment else null
-        if (!code.isNullOrBlank()) pairWithCode(code)
+        if (!code.isNullOrBlank()) { i?.data = null; pairWithCode(code) }
+        // « Qui regarde ? » d'abord : le reste du lien est traité une fois le profil choisi.
+        if (ProfileGate.pending(prefs)) return
         // Rappel d'un match sans diffusion : on ouvre la section Hockey.
         i?.getStringExtra(EXTRA_TAB)?.let { tab ->
             i.removeExtra(EXTRA_TAB)
@@ -125,6 +127,9 @@ class VodHomeActivity : AppCompatActivity() {
         super.onResume()
         // Les partages enregistrés reprennent dès que l'application est rouverte.
         TorrentService.resumeSharing(this)
+        // Longue absence : on redemande qui regarde.
+        if (ProfileGate.pending(prefs) && !gateShown) { render(); return }
+        if (gateShown) return
         if (prefs.vodToken == null && screens.isNotEmpty()) render()
         if (prefs.vodToken != null && screens.isNotEmpty()) {
             // L'application a été quittée : la section XXX s'est refermée.
@@ -142,7 +147,10 @@ class VodHomeActivity : AppCompatActivity() {
     private var hockeyJob: Job? = null
     private var hockeyHot = false
 
-    private fun hockeyVisible() = prefs.hockeyEnabled && prefs.hockeyShow
+    private fun hockeyVisible() = prefs.hockeyEnabled && prefs.hockeyShow && !prefs.kids
+
+    /** L'onglet « Enfants » : pour tout le monde, sauf un profil pour enfants (tout y est déjà). */
+    private fun kidsTabVisible() = prefs.kidsSection && !prefs.kids
 
     /** Les matchs : la section apparaît si le site les suit, et les rappels sont reposés. */
     private fun refreshHockey() {
@@ -182,10 +190,11 @@ class VodHomeActivity : AppCompatActivity() {
         avatarJob = lifecycleScope.launch {
             try {
                 val me = VodApi.me(token)
-                if (prefs.vodToken == token && me != VodMe(prefs.vodAvatar, prefs.vodStatus, prefs.vodStatusDetail)) {
-                    prefs.vodAvatar = me.avatarUrl; prefs.vodStatus = me.status; prefs.vodStatusDetail = me.detail
-                    Avatars.refresh()
-                }
+                if (prefs.vodToken != token) return@launch
+                val reshape = applyMe(me)
+                // Un compte famille qu'on découvre, ou un profil changé sur le site (enfant ou non) : l'écran suit.
+                if (ProfileGate.pending(prefs) && !gateShown) render()
+                else if (reshape && !gateShown) { current = "home"; render() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -194,12 +203,112 @@ class VodHomeActivity : AppCompatActivity() {
         }
     }
 
+    /** Ce que le site dit du compte et du profil actif ; vrai quand le menu doit changer. */
+    private fun applyMe(me: VodMe): Boolean {
+        if (prefs.vodAvatar != me.avatarUrl || prefs.vodStatus != me.status || prefs.vodStatusDetail != me.detail) {
+            prefs.vodAvatar = me.avatarUrl; prefs.vodStatus = me.status; prefs.vodStatusDetail = me.detail
+            Avatars.refresh()
+        }
+        return applyProfile(prefs, me)
+    }
+
+    private var gateShown = false
+    private var gateFirst: View? = null
+
+    /** « Qui regarde ? » : les profils du compte famille ; un profil protégé demande son NIP. */
+    private fun renderGate() {
+        gateShown = true; gateFirst = null
+        AdultGate.lock(); current = "home"
+        val (view, row, message) = profileGateView()
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val token = prefs.vodToken ?: return
+        message.text = "Chargement des profils…"
+        lifecycleScope.launch {
+            try {
+                val profiles = VodApi.familyProfiles(token).filter { !it.blocked }
+                message.text = if (profiles.isEmpty()) "Aucun profil disponible sur ce compte." else "Les profils et leur NIP se règlent sur le site, page Famille."
+                profiles.forEach { p ->
+                    val card = profileCard(p) { pickAtGate(token, p, message) }
+                    row.addView(card)
+                    if (gateFirst == null) gateFirst = card
+                }
+                if (intro == null) gateFirst?.requestFocus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                if (e.code == 401) sessionLost(e)
+                // Le compte famille a été désactivé sur le site : plus rien à choisir.
+                else if (e.code == 400) { prefs.family = false; prefs.profileId = null; prefs.kids = false; render() }
+                else gateFailed(row, message, userMessage(e))
+            } catch (e: Exception) {
+                gateFailed(row, message, userMessage(e))
+            }
+        }
+    }
+
+    private fun gateFailed(row: LinearLayout, message: TextView, why: String) {
+        message.text = why
+        row.removeAllViews()
+        val retry = pillButton("Réessayer", null, true) { render() }
+        row.addView(retry)
+        gateFirst = retry
+        retry.requestFocus()
+    }
+
+    private var picking = false
+
+    private fun pickAtGate(token: String, p: FamilyProfile, message: TextView) {
+        if (p.hasPin) {
+            pinPad("NIP de " + p.name, "Quatre chiffres, définis sur le site.", onDone = { enterProfile() }) { pin ->
+                try { openProfile(token, p, pin); null }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { userMessage(e) }
+            }
+            return
+        }
+        if (picking) return
+        picking = true
+        message.text = "Ouverture du profil de " + p.name + "…"
+        lifecycleScope.launch {
+            try {
+                openProfile(token, p, "")
+                enterProfile()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message.text = userMessage(e)
+            } finally { picking = false }
+        }
+    }
+
+    /** Ouvre la session du profil sur le site et oublie ce qui appartenait au précédent. */
+    private suspend fun openProfile(token: String, p: FamilyProfile, pin: String) {
+        val session = VodApi.familySelect(token, p.id, pin)
+        VodApi.longSession(session, prefs)
+        hockeyJob?.cancel(); avatarJob?.cancel()
+        AdultGate.lock()
+        prefs.adultEnabled = false
+        prefs.hockeyEnabled = false; prefs.hockeyPlan = "[]"; HockeyReminders.schedule(this)
+        TvHome.clear(this)
+        prefs.family = true; prefs.kids = p.kids; prefs.vodAvatar = p.avatarUrl; prefs.profileName = p.name
+        applyMe(VodApi.me(prefs.vodToken ?: return))
+    }
+
+    private fun enterProfile() {
+        ProfileGate.chosen = true
+        current = "home"
+        render()
+        handleLink(intent)
+    }
+
     private fun render() {
         deviceJob?.cancel()
         root.removeAllViews()
         screens.clear()
         holder = null; nav = null; navItems = emptyList()
-        if (prefs.vodToken == null) { AdultGate.lock(); current = "home"; renderLogin(); return }
+        gateShown = false
+        if (prefs.vodToken == null) { AdultGate.lock(); ProfileGate.chosen = false; current = "home"; renderLogin(); return }
+        if (ProfileGate.pending(prefs)) { renderGate(); return }
         Reachable.sync(this)
         askNotificationsOnce()
         refreshAvatar()
@@ -225,6 +334,7 @@ class VodHomeActivity : AppCompatActivity() {
         drawNav()
         if (current == "xxx" && !AdultGate.isOpen) current = "home"
         select(current)
+        refreshHockey() // aussi après un changement de profil, pas seulement au retour à l'écran
     }
 
     private fun drawNav() {
@@ -236,21 +346,25 @@ class VodHomeActivity : AppCompatActivity() {
         if (tv) {
             bar.addView(ImageView(this).apply { setImageBitmap(Fx.logo(this@VodHomeActivity)) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(8) })
             // avec six onglets, le nom laisse sa place à l'avatar
-            if (!(hockeyVisible() && prefs.adultEnabled)) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
+            if (listOf(kidsTabVisible(), hockeyVisible(), prefs.adultEnabled).count { it } < 2) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
         }
         val tabs = listOfNotNull(
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
+            if (kidsTabVisible()) Triple("kids", "Enfants", R.drawable.ic_kids) else null,
             if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
-            if (prefs.adultEnabled) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
+            if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
+        // Sept onglets : on resserre, pour que l'avatar reste à l'écran.
+        val tight = tabs.size >= 7
+        if (tv) bar.setPadding(dp(if (tight) 28 else 40), dp(9), dp(if (tight) 24 else 32), dp(9))
         navItems = tabs.map { (key, name, ic) ->
             val img = ImageView(this).apply { setImageResource(ic); setColorFilter(Ui.MUTED); layoutParams = LinearLayout.LayoutParams(dp(if (tv) 20 else 23), dp(if (tv) 20 else 23)) }
-            val txt = label(name, if (tv) 12f else 10.5f, Ui.MUTED, Ui.bold).apply { setPadding(if (tv) dp(8) else 0, if (tv) 0 else dp(2), 0, 0); gravity = Gravity.CENTER_HORIZONTAL }
+            val txt = label(name, if (tv) 12f else if (tabs.size > 6) 9.5f else 10.5f, Ui.MUTED, Ui.bold).apply { setPadding(if (tv) dp(if (tight) 6 else 8) else 0, if (tv) 0 else dp(2), 0, 0); gravity = Gravity.CENTER_HORIZONTAL }
             val indicator = View(this)
             val item = LinearLayout(this).apply {
                 orientation = if (tv) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; contentDescription = name
-                if (tv) setPadding(dp(11), dp(8), dp(13), dp(8)) else setPadding(0, 0, 0, dp(2))
+                if (tv) setPadding(dp(if (tight) 8 else 11), dp(8), dp(if (tight) 9 else 13), dp(8)) else setPadding(0, 0, 0, dp(2))
                 setOnClickListener { select(key) }
                 tvFocus(if (tv) 22f else 8f)
             }
@@ -302,6 +416,7 @@ class VodHomeActivity : AppCompatActivity() {
             "series" -> BrowseScreen(this, "serie", "Séries")
             "search" -> SearchScreen(this)
             "hockey" -> HockeyScreen(this)
+            "kids" -> CatalogScreen(this, kids = true)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)
         }
@@ -368,7 +483,7 @@ class VodHomeActivity : AppCompatActivity() {
                 val r = VodApi.login(identifier, password, totp)
                 if (r.message != null) { showLoginError(r.message); return@launch }
                 val token = r.token ?: return@launch
-                if (r.needsProfile) pickProfile(token) { finishLogin(it) } else finishLogin(token)
+                if (r.needsProfile) pickProfile(token) { finishLogin(it, chosen = true) } else finishLogin(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
@@ -381,16 +496,25 @@ class VodHomeActivity : AppCompatActivity() {
     }
 
     /** Dernière étape : la session longue de l'application (refusée sans droit au catalogue). */
-    private fun finishLogin(token: String) {
+    private fun finishLogin(token: String, chosen: Boolean = false) {
         lifecycleScope.launch {
             try {
                 val name = VodApi.longSession(token, prefs)
-                Toast.makeText(this@VodHomeActivity, "Bienvenue" + (if (name.isNotEmpty()) " $name" else ""), Toast.LENGTH_SHORT).show()
-                current = "home"; render()
+                connected(name, chosen)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { showLoginError(userMessage(e)) }
             finally { setLoginBusy(false) }
         }
+    }
+
+    /** La session vient de s'ouvrir : le profil est connu avant de dessiner le catalogue. `chosen` : il vient d'être choisi. */
+    private suspend fun connected(name: String, chosen: Boolean) {
+        ProfileGate.chosen = chosen
+        try { prefs.vodToken?.let { applyMe(VodApi.me(it)) } }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Journal.log("compte : " + e.message) }
+        Toast.makeText(this, "Bienvenue" + (if (name.isNotEmpty()) " $name" else ""), Toast.LENGTH_SHORT).show()
+        current = "home"; render()
     }
 
     private fun askTotp(identifier: String, password: String) {
@@ -399,7 +523,7 @@ class VodHomeActivity : AppCompatActivity() {
             .setPositiveButton("Valider") { _, _ -> doLogin(identifier, password, input.text.toString().trim()) }.setNegativeButton("Annuler", null).show()
     }
 
-    /** Compte famille : choix du profil, puis son PIN. */
+    /** Compte famille : choix du profil, puis son NIP s'il en a un. */
     private fun pickProfile(accountToken: String, done: (String) -> Unit) {
         lifecycleScope.launch {
             try {
@@ -412,8 +536,16 @@ class VodHomeActivity : AppCompatActivity() {
     }
 
     private fun askPin(accountToken: String, p: FamilyProfile, done: (String) -> Unit) {
-        val input = EditText(this).apply { hint = "PIN"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD; setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        AlertDialog.Builder(this).setTitle("PIN de " + p.name).setView(input)
+        if (!p.hasPin) {
+            lifecycleScope.launch {
+                try { done(VodApi.familySelect(accountToken, p.id, "")) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { showLoginError(userMessage(e)); setLoginBusy(false) }
+            }
+            return
+        }
+        val input = EditText(this).apply { hint = "NIP"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD; setPadding(dp(20), dp(16), dp(20), dp(8)) }
+        AlertDialog.Builder(this).setTitle("NIP de " + p.name).setView(input)
             .setPositiveButton("OK") { _, _ ->
                 lifecycleScope.launch {
                     try { done(VodApi.familySelect(accountToken, p.id, input.text.toString())) }
@@ -480,10 +612,7 @@ class VodHomeActivity : AppCompatActivity() {
                 while (isActive && System.currentTimeMillis() < end) {
                     delay(d.intervalSeconds * 1000L)
                     val name = try { VodApi.devicePoll(d.deviceCode, prefs) } catch (e: java.io.IOException) { null }
-                    if (name != null) {
-                        Toast.makeText(this@VodHomeActivity, "Bienvenue" + (if (name.isNotEmpty()) " $name" else ""), Toast.LENGTH_SHORT).show()
-                        current = "home"; render(); return@launch
-                    }
+                    if (name != null) { connected(name, chosen = false); return@launch }
                 }
                 status.text = "Code expiré : choisis « Nouveau code »."; qr.alpha = 0.25f
             } catch (e: CancellationException) { throw e }
@@ -513,9 +642,7 @@ class VodHomeActivity : AppCompatActivity() {
         if (clean.length < 6) { Toast.makeText(this, "Saisis le code affiché sur le site.", Toast.LENGTH_SHORT).show(); return }
         lifecycleScope.launch {
             try {
-                val name = VodApi.pair(clean, prefs)
-                Toast.makeText(this@VodHomeActivity, "Bienvenue" + (if (name.isNotEmpty()) " $name" else ""), Toast.LENGTH_SHORT).show()
-                current = "home"; render()
+                connected(VodApi.pair(clean, prefs), chosen = false)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { Toast.makeText(this@VodHomeActivity, userMessage(e), Toast.LENGTH_LONG).show() }
         }

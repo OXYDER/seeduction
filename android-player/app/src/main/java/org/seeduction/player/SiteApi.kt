@@ -88,11 +88,11 @@ object SiteApi {
     }
 
     /** « 🎬 Regarde X » sur le site + position de lecture (pour « Reprendre à xx:xx » et « Continuer à regarder »). Jamais bloquant. */
-    suspend fun watching(passkey: String, torrentId: String, fileIndex: Int, positionSeconds: Int, durationSeconds: Int) {
+    suspend fun watching(passkey: String, torrentId: String, fileIndex: Int, positionSeconds: Int, durationSeconds: Int, profileId: String? = null) {
         withContext(Dispatchers.IO) {
             try {
                 val body = JSONObject().put("passkey", passkey).put("torrentId", torrentId).put("fileIndex", fileIndex)
-                    .put("positionSeconds", positionSeconds).put("durationSeconds", durationSeconds).toString()
+                    .put("positionSeconds", positionSeconds).put("durationSeconds", durationSeconds).put("profileId", profileId).toString()
                 val c = open(Config.SITE + "/api/stream/watching", "POST", body, 8000)
                 c.responseCode; c.disconnect()
             } catch (e: Exception) { Journal.log("ping « regarde » : " + e.message) }
@@ -109,9 +109,9 @@ object SiteApi {
     }
 
     /** Dernière position connue du site pour ce fichier (une reprise qui suit le membre d'un appareil à l'autre) ; 0 si inconnue. */
-    suspend fun serverPosition(passkey: String, torrentId: String, fileIndex: Int): Int = withContext(Dispatchers.IO) {
+    suspend fun serverPosition(passkey: String, torrentId: String, fileIndex: Int, profileId: String? = null): Int = withContext(Dispatchers.IO) {
         try {
-            val c = open(Config.SITE + "/api/stream/resume?passkey=" + enc(passkey) + "&torrentId=" + enc(torrentId) + "&fileIndex=" + fileIndex, timeoutMs = 6000)
+            val c = open(Config.SITE + "/api/stream/resume?passkey=" + enc(passkey) + "&torrentId=" + enc(torrentId) + "&fileIndex=" + fileIndex + (if (profileId != null) "&profileId=" + enc(profileId) else ""), timeoutMs = 6000)
             val text = readAll(c)
             if (c.responseCode !in 200..299) 0 else JSONObject(text).optInt("positionSeconds", 0)
         } catch (_: Exception) { 0 }

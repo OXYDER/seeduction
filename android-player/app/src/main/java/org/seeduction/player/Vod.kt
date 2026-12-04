@@ -49,7 +49,7 @@ class ApiError(val code: Int, message: String) : Exception(message)
 
 class LoginResult(val token: String?, val needsProfile: Boolean, val message: String?)
 
-class FamilyProfile(val id: String, val name: String, val hasPin: Boolean, val blocked: Boolean)
+class FamilyProfile(val id: String, val name: String, val hasPin: Boolean, val blocked: Boolean, val kids: Boolean = false, val avatarUrl: String? = null)
 
 class VodGenre(val name: String, val count: Int)
 
@@ -93,6 +93,8 @@ class VodTitle(
     val community: VodCommunity = VodCommunity(null, 0, null), val released: String? = null,
     /** « Ma liste » (les favoris du site), section XXX, et les vidéos d'un pack. */
     val inList: Boolean = false, val adult: Boolean = false, val clips: List<VodClip> = emptyList(),
+    /** Cote d'âge : « G », « 8+ », « 13+ »… (nul : aucune cote connue). */
+    val ageRating: String? = null,
 )
 
 /** Un épisode qui manque, avec l'état de la demande déjà faite sur le site (« mine », « others » ou aucune). */
@@ -134,7 +136,11 @@ private fun itemsOf(arr: JSONArray?): List<VodItem> = if (arr == null) emptyList
 
 private fun strList(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
 
-data class VodMe(val avatarUrl: String?, val status: String?, val detail: String?)
+/** `kids` nul : le site ne connaît pas encore la section Enfants. */
+data class VodMe(
+    val avatarUrl: String?, val status: String?, val detail: String?,
+    val family: Boolean = false, val master: Boolean = true, val profileId: String? = null, val profileName: String? = null, val kids: Boolean? = null,
+)
 
 object VodApi {
     /** Une lecture (GET) est retentée une fois si le réseau a un raté : une coupure d'une seconde ne doit pas afficher d'erreur. */
@@ -197,7 +203,7 @@ object VodApi {
 
     suspend fun familyProfiles(accountToken: String): List<FamilyProfile> = withContext(Dispatchers.IO) {
         val arr = raw("/api/family/picker", "GET", null, accountToken).optJSONArray("profiles") ?: JSONArray()
-        (0 until arr.length()).map { val p = arr.getJSONObject(it); FamilyProfile(p.getString("id"), p.optString("name"), p.optBoolean("hasPin"), p.optBoolean("blocked")) }
+        (0 until arr.length()).map { val p = arr.getJSONObject(it); FamilyProfile(p.getString("id"), p.optString("name"), p.optBoolean("hasPin"), p.optBoolean("blocked"), p.optJSONObject("perms")?.optBoolean("kids") == true, p.str("avatarUrl")) }
     }
 
     suspend fun familySelect(accountToken: String, profileId: String, pin: String): String = withContext(Dispatchers.IO) {
@@ -240,10 +246,14 @@ object VodApi {
     suspend fun me(token: String): VodMe = withContext(Dispatchers.IO) {
         val o = call("/me", token)
         val status = o.optJSONObject("status")
-        VodMe(if (o.isNull("avatarUrl")) null else o.optString("avatarUrl").ifEmpty { null }, status?.optString("title")?.ifEmpty { null }, status?.optString("detail")?.ifEmpty { null })
+        VodMe(o.str("avatarUrl"), status?.optString("title")?.ifEmpty { null }, status?.optString("detail")?.ifEmpty { null },
+            family = o.optBoolean("family"), master = o.optBoolean("master", true), profileId = o.str("profileId"), profileName = o.str("profileName"), kids = if (o.has("kids")) o.optBoolean("kids") else null)
     }
 
     suspend fun home(token: String): VodHome = withContext(Dispatchers.IO) { homeOf(call("/home", token)) }
+
+    /** L'accueil de la section Enfants. */
+    suspend fun kidsHome(token: String): VodHome = withContext(Dispatchers.IO) { homeOf(call("/kids/home", token)) }
 
     /** L'accueil de la section XXX (après le NIP). */
     suspend fun adultHome(token: String): VodHome = withContext(Dispatchers.IO) { homeOf(call("/adult/home", token)) }
@@ -345,7 +355,7 @@ object VodApi {
             countries = strList(o.optJSONArray("countries")), languages = strList(o.optJSONArray("languages")), studios = strList(o.optJSONArray("studios")),
             cast = people(o.optJSONArray("cast")), directors = people(o.optJSONArray("directors")), writers = people(o.optJSONArray("writers")),
             community = communityOf(o.optJSONObject("community")), released = o.str("released"),
-            inList = o.optBoolean("inList"), adult = o.optBoolean("adult"),
+            inList = o.optBoolean("inList"), adult = o.optBoolean("adult"), ageRating = o.str("ageRating"),
             clips = (o.optJSONArray("clips") ?: JSONArray()).let { cl ->
                 (0 until cl.length()).map { val x = cl.getJSONObject(it); VodClip(x.getString("torrentId"), x.optInt("fileIndex"), x.optString("name"), x.optLong("size"), x.intOrNull("percent")) }
             },

@@ -221,6 +221,8 @@ class PlayerActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ démarrage d'une lecture
 
     private fun handleIntent(i: Intent) {
+        // Profil pour enfants : un lien du site contournerait le filtre (il porte déjà le torrent) ; seule la lecture lancée dans l'application passe.
+        if (i.action == Intent.ACTION_VIEW && Prefs(this).kids) { showError("Ce profil ne peut pas ouvrir un lien du site. Choisis le titre dans l'application."); return }
         val token = i.getStringExtra(EXTRA_TOKEN) ?: if (i.action == Intent.ACTION_VIEW) i.data?.lastPathSegment else null
         val existing = i.getStringExtra(EXTRA_SESSION)
         series = i.getBooleanExtra(EXTRA_SERIES, false)
@@ -319,7 +321,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private suspend fun startPosition(info: SessionInfo): Int {
         val local = Prefs(this).position(info.torrentId, info.fileIndex)
-        val remote = if (info.passkey != null && info.torrentId != null) SiteApi.serverPosition(info.passkey, info.torrentId, info.fileIndex) else 0
+        val remote = if (info.passkey != null && info.torrentId != null) SiteApi.serverPosition(info.passkey, info.torrentId, info.fileIndex, Prefs(this).profileId) else 0
         return maxOf(local, remote)
     }
 
@@ -416,7 +418,7 @@ class PlayerActivity : AppCompatActivity() {
         val sec = if (finalPosition && lengthMs > 0) (lengthMs / 1000).toInt() else (mp.time / 1000).toInt()
         val dur = (lengthMs / 1000).toInt()
         if (sec > 0) Prefs(this).savePosition(i.torrentId, i.fileIndex, sec)
-        if (i.passkey != null && i.torrentId != null && sec > 0) AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur) }
+        if (i.passkey != null && i.torrentId != null && sec > 0) { val profile = Prefs(this).profileId; AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur, profile) }; Unit }
     }
 
     // ------------------------------------------------------------------ passer l'intro / passer le générique

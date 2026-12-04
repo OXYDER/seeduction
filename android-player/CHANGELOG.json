@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2026-12-04",
+    "notes": [
+      "Compte famille : « Qui regarde ? » à l'ouverture, avec le NIP des profils qui en ont un ; chaque profil garde ses lectures en cours.",
+      "Nouvelle section Enfants : films et séries familiaux ou jeunesse, sans horreur ni thriller, de moins de 13 ans.",
+      "Un profil « contenu pour enfants seulement » (réglé sur le site) ne voit que ce contenu.",
+      "La cote d'âge (G, 8+, 13+…) est affichée sur les fiches.",
+      "Paramètres > Changer de profil."
+    ]
+  },
+  {
     "version": "1.9.1",
     "date": "2026-12-04",
     "notes": [

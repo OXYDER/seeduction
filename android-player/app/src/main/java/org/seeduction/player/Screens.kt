@@ -92,9 +92,9 @@ private class Billboard(private val act: VodHomeActivity) {
 
 /**
  * L'accueil : sur télé, la grande image qui suit la sélection et les rangées dessous ; au doigt, les affiches qui défilent puis les rangées
- * (reprendre, ma liste, recommandations, Top 10, nouveautés, sagas, genres...). `xxx` : l'accueil de la section protégée par le NIP.
+ * (reprendre, ma liste, recommandations, Top 10, nouveautés, sagas, genres...). `xxx` : l'accueil de la section protégée par le NIP ; `kids` : la section Enfants.
  */
-class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean = false) : VodScreen {
+class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean = false, private val kids: Boolean = false) : VodScreen {
     private val tv = act.isTv()
     private val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val scroller = ScrollView(act).apply { addView(col); isVerticalScrollBarEnabled = false }
@@ -111,8 +111,8 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
             addView(LinearLayout(act).apply {
                 body = this
                 orientation = LinearLayout.VERTICAL
-                if (xxx) addView(xxxHeader())
-                addView(board.info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, if (xxx) 0.40f else 0.43f))
+                if (xxx || kids) addView(sectionHeader())
+                addView(board.info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, if (xxx || kids) 0.40f else 0.43f))
                 addView(scroller, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.57f))
             }, fill())
         } else addView(scroller, fill())
@@ -122,21 +122,26 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
     private var signature: String? = null
     private var job: Job? = null
 
-    private fun xxxHeader(): View {
+    /** Le haut des sections XXX et Enfants : leur nom, puis les catégories, « Tout voir » et la recherche. */
+    private fun sectionHeader(): View {
         val side = act.dp(if (tv) 48 else 16)
         val head = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(0, act.dp(if (tv) 10 else 16), 0, act.dp(4)) }
         val titleRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, 0, act.dp(14), act.dp(8)) }
-        titleRow.addView(act.icon(R.drawable.ic_lock, 20, Ui.GOLD2))
-        titleRow.addView(ShimmerText(act).apply { text = "XXX"; textSize = if (tv) 20f else 24f; typeface = Ui.black; letterSpacing = 0.18f; setPadding(act.dp(8), 0, 0, 0) },
+        titleRow.addView(act.icon(if (xxx) R.drawable.ic_lock else R.drawable.ic_kids, 20, Ui.GOLD2))
+        titleRow.addView(ShimmerText(act).apply { text = if (xxx) "XXX" else "Enfants"; textSize = if (tv) 20f else 24f; typeface = Ui.black; letterSpacing = if (xxx) 0.18f else 0.04f; setPadding(act.dp(8), 0, 0, 0) },
             if (tv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (!tv) titleRow.addView(act.accountBadge(34))
         head.addView(titleRow)
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side, act.dp(4), side, act.dp(4)); clipChildren = false; clipToPadding = false }
         fun add(v: View) { chips.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = act.dp(8) }) }
         add(act.chip("Catégories", false, true) { pickCategory() })
-        add(act.chip("Tout voir", false) { act.openMore("XXX", VodMore("xxx", null, "new", false)) })
-        add(act.chip("Rechercher", false) { act.startActivity(Intent(act, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, "Rechercher").putExtra(VodListActivity.EXTRA_KIND, "xxx").putExtra(VodListActivity.EXTRA_SEARCH, true)) })
-        add(act.chip("Verrouiller", false) { act.adultLocked() })
+        if (xxx) add(act.chip("Tout voir", false) { act.openMore("XXX", VodMore("xxx", null, "new", false)) })
+        else {
+            add(act.chip("Films", false) { act.openMore("Films pour enfants", VodMore("enfants-film", null, "new", false)) })
+            add(act.chip("Séries", false) { act.openMore("Séries pour enfants", VodMore("enfants-serie", null, "new", false)) })
+        }
+        add(act.chip("Rechercher", false) { act.startActivity(Intent(act, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, "Rechercher").putExtra(VodListActivity.EXTRA_KIND, section).putExtra(VodListActivity.EXTRA_SEARCH, true)) })
+        if (xxx) add(act.chip("Verrouiller", false) { act.adultLocked() })
         val strip = HorizontalScrollView(act).apply { addView(chips); isHorizontalScrollBarEnabled = false; clipChildren = false }
         if (tv) {
             // sur télé, le titre et les choix tiennent sur une seule ligne : les affiches gardent toute leur place dessous
@@ -146,13 +151,15 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         return head
     }
 
+    private val section get() = if (xxx) "xxx" else "enfants"
+
     private fun pickCategory() {
         val token = Prefs(act).vodToken ?: return
         act.lifecycleScope.launch {
             try {
-                val gs = VodApi.genres(token, "xxx")
+                val gs = VodApi.genres(token, section)
                 if (gs.isEmpty()) { Toast.makeText(act, "Aucune catégorie pour l'instant.", Toast.LENGTH_SHORT).show(); return@launch }
-                act.pickPanel("Catégories", gs.map { PickEntry(it.name, it.count) }, 0) { i -> act.openMore(gs[i].name, VodMore("xxx", gs[i].name, "new", false)) }
+                act.pickPanel("Catégories", gs.map { PickEntry(it.name, it.count) }, 0) { i -> act.openMore(gs[i].name, VodMore(section, gs[i].name, "new", false)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AdultLockedException) {
@@ -175,13 +182,12 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         if (job?.isActive == true) return
         if (signature != null && System.currentTimeMillis() - loadedAt < 60_000) return
         val token = Prefs(act).vodToken ?: return
-        if (signature == null) show(act.seedLoader(if (xxx) "Ouverture de la section" else "Chargement du catalogue", 132).apply { setBackgroundColor(Ui.BG) })
+        if (signature == null) show(act.seedLoader(if (xxx || kids) "Ouverture de la section" else "Chargement du catalogue", 132).apply { setBackgroundColor(Ui.BG) })
         job = act.lifecycleScope.launch {
             try {
-                val home = if (xxx) VodApi.adultHome(token) else VodApi.home(token)
+                val home = if (xxx) VodApi.adultHome(token) else if (kids) VodApi.kidsHome(token) else VodApi.home(token)
                 loadedAt = System.currentTimeMillis()
-                if (!xxx) act.setAdultEnabled(home.adultEnabled)
-                if (!xxx) TvHome.sync(act, home)
+                if (!xxx && !kids) { act.setAdultEnabled(home.adultEnabled); TvHome.sync(act, home) }
                 render(home)
                 show(null)
             } catch (e: CancellationException) {
@@ -208,9 +214,9 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         col.removeAllViews()
         val board = billboard
         if (board == null) {
-            if (xxx) col.addView(xxxHeader())
-            if (home.heroes.isNotEmpty()) col.addView(HeroCarousel(act, home.heroes, topBar = !xxx).view)
-            else if (!xxx) col.addView(View(act), LinearLayout.LayoutParams(1, act.dp(56)))
+            if (xxx || kids) col.addView(sectionHeader())
+            if (home.heroes.isNotEmpty()) col.addView(HeroCarousel(act, home.heroes, topBar = !xxx && !kids).view)
+            else if (!xxx && !kids) col.addView(View(act), LinearLayout.LayoutParams(1, act.dp(56)))
         }
         val featured = if (board != null && home.heroes.isNotEmpty()) listOf(VodRail("featured", "À l'affiche", home.heroes, null)) else emptyList()
         val rails = featured + home.rails

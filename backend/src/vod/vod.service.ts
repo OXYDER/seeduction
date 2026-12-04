@@ -483,7 +483,7 @@ export class VodService {
     return {
       username: u?.username ?? null, avatarUrl: u?.avatarUrl ?? null, status: vodStatusLine(reason, account?.donorUntil ?? null, vodEvent.name),
       // Compte famille : l'application demande « Qui regarde ? » à son ouverture.
-      family: !!account?.familyEnabled, profileId: userId, profileName: u?.profileName ?? account?.username ?? null, kids: userId !== accountId && (await loadPerms(this.prisma, userId)).kids,
+      family: !!account?.familyEnabled, master: userId === accountId, profileId: userId, profileName: u?.profileName ?? account?.username ?? null, kids: userId !== accountId && (await loadPerms(this.prisma, userId)).kids,
     };
   }
 

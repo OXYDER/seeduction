@@ -26,7 +26,7 @@ class VodSettingsActivity : AppCompatActivity() {
     /** Un réglage d'Android vient d'être ouvert : on redessine au retour pour montrer ce qui a changé. */
     private var leftForSystem = false
 
-    override fun onResume() { super.onResume(); if (leftForSystem) { leftForSystem = false; render() } }
+    override fun onResume() { super.onResume(); if (backToProfileGate()) return; if (leftForSystem) { leftForSystem = false; render() } }
 
     private fun openSystem(vararg intents: Intent) {
         for (i in intents) try { startActivity(i); leftForSystem = true; return } catch (_: Exception) { /* écran absent : on essaie le suivant */ }
@@ -147,7 +147,7 @@ class VodSettingsActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, on -> prefs.wifiOnlySeed = on }
         }
         col.addView(card(wifi, label("Après la lecture, le partage continue en arrière-plan pour aider les autres membres. Sur données mobiles, il se met en pause si ce réglage est actif ; une lecture en cours n'est jamais coupée.", 12.5f, Ui.MUTED).apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
-            divider(), action("Mes téléchargements", "Ce qui est téléchargé et partagé : lire, arrêter, supprimer.") { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NO_REDIRECT, true)) }))
+            *(if (prefs.kids) emptyArray() else arrayOf(divider(), action("Mes téléchargements", "Ce qui est téléchargé et partagé : lire, arrêter, supprimer.") { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NO_REDIRECT, true)) }))))
 
         // --- Lecture lancée depuis le site (application fermée ou en arrière-plan)
         col.addView(section("Lecture lancée depuis le site"))
@@ -220,17 +220,26 @@ class VodSettingsActivity : AppCompatActivity() {
 
         // --- Compte
         col.addView(section("Compte"))
-        col.addView(card(
-            action("Connecté" + (prefs.vodUser?.let { " : $it" } ?: ""), "Le catalogue est réservé aux donateurs (VIP) et ouvert à tous lors de certains événements.") {},
-            divider(),
-            action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
+        val accountRows = mutableListOf<View>()
+        if (prefs.family && prefs.vodToken != null) {
+            accountRows.add(action("Changer de profil", "Profil actuel : " + (prefs.profileName ?: prefs.vodUser ?: "") + (if (prefs.kids) " (contenu pour enfants)" else "") + ". Les profils se règlent sur le site, page Famille.", Ui.GOLD2) {
+                ProfileGate.chosen = false
+                startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+                finish()
+            })
+        } else accountRows.add(action("Connecté" + (prefs.vodUser?.let { " : $it" } ?: ""), "Le catalogue est réservé aux donateurs (VIP) et ouvert à tous lors de certains événements.") {})
+        // Un profil pour enfants ne peut ni déconnecter l'appareil ni ouvrir le site.
+        if (!prefs.kids) {
+            accountRows.add(divider())
+            accountRows.add(action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")
                     .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); HockeyReminders.schedule(this); TvHome.clear(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                     .setNegativeButton("Annuler", null).show()
-            },
-            divider(),
-            action("Ouvrir Seeduction", Config.SITE.removePrefix("https://")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.SITE))) },
-        ))
+            })
+            accountRows.add(divider())
+            accountRows.add(action("Ouvrir Seeduction", Config.SITE.removePrefix("https://")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.SITE))) })
+        }
+        col.addView(card(*accountRows.toTypedArray()))
 
         // --- Application
         col.addView(section("Application"))

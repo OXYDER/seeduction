@@ -153,10 +153,30 @@ class Prefs(ctx: Context) {
     /** Session du catalogue « Seeduction TV » (obtenue en saisissant le code d'association affiché sur le site) et son pseudo. */
     var vodToken: String?
         get() = p.getString("vodToken", null)
-        set(v) { p.edit().apply { if (v == null) { listOf("vodToken", "vodAvatar", "vodStatus", "vodStatusDetail", "hockeyEnabled", "hockeyPlan", "hockeyRefreshedAt").forEach { remove(it) } } else putString("vodToken", v) }.apply() }
+        set(v) { p.edit().apply { if (v == null) { listOf("vodToken", "vodAvatar", "vodStatus", "vodStatusDetail", "hockeyEnabled", "hockeyPlan", "hockeyRefreshedAt", "family", "profileId", "profileName", "kids", "kidsSection").forEach { remove(it) } } else putString("vodToken", v) }.apply() }
     var vodUser: String?
         get() = p.getString("vodUser", null)
         set(v) { p.edit().apply { if (v == null) remove("vodUser") else putString("vodUser", v) }.apply() }
+
+    /** Compte famille : « Qui regarde ? » est demandé à l'ouverture. */
+    var family: Boolean
+        get() = p.getBoolean("family", false)
+        set(v) { p.edit().putBoolean("family", v).apply() }
+    /** Le profil actif quand ce n'est pas le profil principal (positions de lecture à part). */
+    var profileId: String?
+        get() = p.getString("profileId", null)
+        set(v) { p.edit().apply { if (v == null) remove("profileId") else putString("profileId", v) }.apply() }
+    var profileName: String?
+        get() = p.getString("profileName", null)
+        set(v) { p.edit().apply { if (v == null) remove("profileName") else putString("profileName", v) }.apply() }
+    /** Profil « contenu pour enfants seulement » (réglé sur le site). */
+    var kids: Boolean
+        get() = p.getBoolean("kids", false)
+        set(v) { p.edit().putBoolean("kids", v).apply() }
+    /** Le site connaît la section Enfants (pour montrer l'onglet). */
+    var kidsSection: Boolean
+        get() = p.getBoolean("kidsSection", false)
+        set(v) { p.edit().putBoolean("kidsSection", v).apply() }
 
     /** Adresse de l'avatar du membre sur le site (null : aucun, la pastille montre son initiale). */
     var vodAvatar: String?
@@ -226,8 +246,8 @@ class Prefs(ctx: Context) {
         set(v) { p.edit().putLong("lastUpdateCheck", v).apply() }
 
     /** Dernière position de lecture (secondes) d'un fichier, pour reprendre là où on s'est arrêté. */
-    fun position(torrentId: String?, fileIndex: Int): Int = if (torrentId == null) 0 else p.getInt("pos:$torrentId:$fileIndex", 0)
-    fun savePosition(torrentId: String?, fileIndex: Int, seconds: Int) { if (torrentId != null) p.edit().putInt("pos:$torrentId:$fileIndex", seconds).apply() }
+    fun position(torrentId: String?, fileIndex: Int): Int = if (torrentId == null) 0 else p.getInt(positionKey(profileId, torrentId, fileIndex), 0)
+    fun savePosition(torrentId: String?, fileIndex: Int, seconds: Int) { if (torrentId != null) p.edit().putInt(positionKey(profileId, torrentId, fileIndex), seconds).apply() }
 }
 
 object PlayerMode {

@@ -47,6 +47,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (backToProfileGate()) return
+        // « Mes téléchargements » montre tout ce que l'appareil a gardé : pas pour un profil pour enfants.
+        if (Prefs(this).kids) { finish(); return }
         connect()
         refreshJob?.cancel()
         refreshJob = lifecycleScope.launch { while (true) { refresh(); delay(2000) } }

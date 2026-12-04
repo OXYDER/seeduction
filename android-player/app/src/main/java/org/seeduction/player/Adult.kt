@@ -65,6 +65,7 @@ class SeeductionApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AdultGate.watch(this)
+        ProfileGate.watch(this)
     }
 }
 

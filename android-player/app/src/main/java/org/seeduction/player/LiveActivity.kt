@@ -105,6 +105,7 @@ class LiveActivity : AppCompatActivity() {
 
     private fun handleIntent(i: Intent) {
         matchJob?.cancel(); matchJob = null
+        if (Prefs(this).kids) { showError("Le direct n'est pas offert à ce profil."); return }
         match = i.action == ACTION_MATCH
         hockey = null; offAirCount = 0
         // mode match : la salle d'attente reste lisible par-dessus la dernière image d'un direct terminé
