@@ -8,6 +8,7 @@ import { CoversService } from '../covers/covers.service';
 import { PrismaService } from '../common/prisma.service';
 import { TranslateService } from './translate.service';
 import { cleanTitle } from '../importer/category-guess';
+import { ficheGenres } from '../common/utils/genres';
 import { releaseDateOf } from './release-date';
 import { looseKey, searchVariants, similarity, withoutSubtitle } from './title-search';
 import { collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
@@ -97,6 +98,24 @@ export class MetadataService {
   private porndbKey = process.env.THEPORNDB_API_KEY || null;
 
   constructor(private coversService: CoversService, private prisma: PrismaService, private translate: TranslateService) {}
+
+  onModuleInit() {
+    void this.fillMissingGenres().catch((e) => this.logger.warn(`Genres des fiches : ${e?.message ?? e}`));
+  }
+
+  /**
+   * Les torrents envoyés sans genre (import automatique) ont pourtant ceux de leur fiche : on les recopie sur eux, sinon les catégories du catalogue ne les
+   * comptent pas. Une seule requête, qui ne touche plus rien une fois le retard rattrapé.
+   */
+  private async fillMissingGenres() {
+    const filled = await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE "Torrent" t SET genres = f.names
+      FROM (SELECT te."torrentId" AS id, (array_agg(e.name ORDER BY te.position, e.name))[1:8] AS names
+            FROM "TorrentEntity" te JOIN "Entity" e ON e.id = te."entityId"
+            WHERE te.role = 'GENRE' GROUP BY te."torrentId") f
+      WHERE t.id = f.id AND COALESCE(cardinality(t.genres), 0) = 0`);
+    if (filled) this.logger.log(`Genres recopiés depuis la fiche sur ${filled} torrent(s).`);
+  }
 
   get supportedKinds(): string[] {
     // Les fournisseurs en arrière-plan (extra-providers.ts, sans clé) assurent déjà les séries, les jeux, la musique, les livres et les logiciels ; les films et le XXX demandent leur clé.
@@ -881,7 +900,7 @@ export class MetadataService {
    * entre tous les torrents, donc navigables. Les photos sont ensuite
    * téléchargées sur Seeduction en arrière-plan.
    */
-  async attach(torrentId: string, kind: string, id: string, opts: { replaceCover?: boolean } = {}) {
+  async attach(torrentId: string, kind: string, id: string, opts: { replaceCover?: boolean; replaceGenres?: boolean } = {}) {
     this.assertSearchable(kind);
     const rich = await this.rich(kind, id);
 
@@ -894,6 +913,13 @@ export class MetadataService {
       },
     });
     await this.storeReleaseDate(torrentId, id, rich.info).catch((e) => this.logger.warn(`Date de sortie : ${e?.message ?? e}`));
+
+    // Les genres choisis à l'envoi priment ; sans eux, ceux de la fiche (les catégories du catalogue lisent le torrent).
+    const genres = ficheGenres(rich.entities);
+    if (genres.length) {
+      const current = opts.replaceGenres ? null : await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { genres: true } });
+      if (!current?.genres?.length) await this.prisma.torrent.update({ where: { id: torrentId }, data: { genres } });
+    }
 
     const pendingImages: { entityId: string; url: string }[] = [];
     for (const e of rich.entities) {
@@ -955,7 +981,7 @@ export class MetadataService {
     const rich = await this.rich(kind, id); // la fiche doit exister avant de toucher à l'ancienne
     if (!rich) throw new NotFoundException('Fiche introuvable');
     await this.prisma.torrentEntity.deleteMany({ where: { torrentId } });
-    await this.attach(torrentId, kind, id, { replaceCover });
+    await this.attach(torrentId, kind, id, { replaceCover, replaceGenres: true });
     await this.releaseImages(torrentImages({ metadata: t.metadata })); // les images de l'ancienne fiche
     return { replaced: true };
   }

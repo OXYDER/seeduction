@@ -86,3 +86,7 @@ export function countGenres(rows: { grp: string; genres: string[] | null }[]): G
     .map((e) => ({ name: [...e.names].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], n: e.groups.size, variants: [...e.variants] }))
     .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'fr'));
 }
+
+/** Les genres d'une fiche (ses entités « GENRE »), tels qu'on les recopie sur le torrent : c'est là que le catalogue les compte et les filtre. */
+export const ficheGenres = (entities: { type: string; name: string }[]): string[] =>
+  [...new Set(entities.filter((e) => e.type === 'GENRE').map((e) => e.name.trim()).filter(Boolean))].slice(0, 8);
