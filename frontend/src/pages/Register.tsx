@@ -45,8 +45,8 @@ export default function Register() {
       <div className="auth-art">
         <img src="/logo-full.png" alt="Seeduction" className="auth-art-logo" />
         <div className="auth-art-caption">
-          <strong>Rejoins la légende</strong>
-          <p>{open ? "Les inscriptions sont ouvertes : le code d'invitation est facultatif." : "Un code d'invitation valide est requis — le tracker est fermé."}</p>
+          <strong>Bienvenue</strong>
+          <p>{open ? "Les inscriptions sont ouvertes : le code d'invitation est facultatif." : "Un code d'invitation valide est requis."}</p>
         </div>
       </div>
 

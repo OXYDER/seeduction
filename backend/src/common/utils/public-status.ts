@@ -7,7 +7,7 @@ export type DayState = 'ok' | 'degraded' | 'down' | 'nodata';
 
 export const COMPONENTS: { id: string; label: string }[] = [
   { id: 'site', label: 'Site web et API' },
-  { id: 'tracker', label: 'Tracker BitTorrent' },
+  { id: 'tracker', label: 'Synchronisation' },
   { id: 'database', label: 'Base de données' },
   { id: 'sports', label: 'Pronostics et données sportives' },
   { id: 'mail', label: 'Courriels' },

@@ -119,7 +119,7 @@ export default function Status() {
           </>
         )}
 
-        <p className="muted" style={{ fontSize: 12, textAlign: 'center' }}>Une mise à jour du site dure en général 5 à 10 minutes : pendant ce temps, tu peux continuer à seeder, tes téléchargements en cours ne sont pas touchés.{data ? ' · Version ' + data.version : ''}</p>
+        <p className="muted" style={{ fontSize: 12, textAlign: 'center' }}>Une mise à jour du site dure en général 5 à 10 minutes.{data ? ' · Version ' + data.version : ''}</p>
       </div>
     </div>
   );

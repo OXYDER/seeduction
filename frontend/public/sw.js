@@ -1,6 +1,6 @@
 // Service worker : garde la page d'entrée du site pour l'afficher tout de suite quand le serveur tarde (ou hors ligne) et permettre l'installation
-// (PWA), sans jamais mettre en cache l'API ni les routes d'announce du tracker (les données doivent toujours refléter l'état réel).
-const CACHE_NAME = 'seeduction-shell-v4';
+// (PWA), sans jamais mettre en cache l'API ni les routes dynamiques (les données doivent toujours refléter l'état réel).
+const CACHE_NAME = 'seeduction-shell-v5';
 /** Au-delà de ce délai sans réponse, la page d'entrée gardée est affichée ; la réponse du serveur la remplacera pour la fois suivante. */
 const PAGE_WAIT_MS = 1500;
 const SHELL_ASSETS = ['/', '/logo-icon.png', '/logo-full.png', '/manifest.webmanifest'];
@@ -19,9 +19,9 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  const isApiOrTracker = url.pathname.startsWith('/api/') || url.pathname.startsWith('/tracker/') || url.pathname.startsWith('/socket.io/');
+  const isDynamic = url.pathname.startsWith('/api/') || url.pathname.startsWith('/tracker/') || url.pathname.startsWith('/socket.io/');
   // /assets/ : fichiers à empreinte déjà gardés par le navigateur (cache HTTP, 1 an) ; les repasser par le service worker ne ferait que les ralentir.
-  if (event.request.method !== 'GET' || isApiOrTracker || url.pathname.startsWith('/assets/') || url.origin !== self.location.origin) return;
+  if (event.request.method !== 'GET' || isDynamic || url.pathname.startsWith('/assets/') || url.origin !== self.location.origin) return;
 
   event.respondWith(event.request.mode === 'navigate' ? page(event) : staticFile(event));
 });

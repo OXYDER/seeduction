@@ -41,8 +41,8 @@ export default function Login() {
       <div className="auth-art">
         <img src="/logo-full.png" alt="Seeduction" className="auth-art-logo" />
         <div className="auth-art-caption">
-          <strong>Bienvenue sur Seeduction</strong>
-          <p>Le tracker BitTorrent privé d'exception.</p>
+          <strong>Bienvenue</strong>
+          <p>Espace réservé aux membres.</p>
         </div>
       </div>
 
@@ -78,10 +78,6 @@ export default function Login() {
           )}
 
           <div className="ornate-divider" />
-          <div className="muted" style={{ fontSize: 12 }}>
-            <strong style={{ color: 'var(--gold-bright)', display: 'block', marginBottom: 4 }}>CONSEIL</strong>
-            Maintiens un bon ratio pour aider la communauté à seed.
-          </div>
           <div className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}><Link to="/status">📡 Le site fonctionne-t-il ? État du site</Link></div>
         </div>
       </div>
