@@ -11,7 +11,7 @@ import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
 import { vodEvent } from '../common/utils/vod-event';
-import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodAccess, vodHealth, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason } from '../common/utils/vod';
+import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodAccess, vodHealth, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
 import { audioLanguageNames, subtitleNames } from '../common/utils/language-names';
 import { EpisodeInfoService } from './episode-info.service';
 import { VodAdultService } from './vod-adult.service';
@@ -441,6 +441,16 @@ export class VodService {
     return Array.from({ length: Math.min(6, pool.length) }, (_, i) => pool[(day + i) % Math.min(10, pool.length)])
       .filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i)
       .map((r) => ({ ...this.card(r, xxx), synopsis: shortText(r.overview, 240) ?? '' }));
+  }
+
+  /** Pour le haut de l'application : le nom et l'avatar du membre (ou du profil), et le statut du COMPTE qui donne accès. */
+  async me(userId: string, accountId: string) {
+    const [u, account, reason] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, avatarUrl: true } }),
+      this.prisma.user.findUnique({ where: { id: accountId }, select: { donorUntil: true } }),
+      this.access(accountId),
+    ]);
+    return { username: u?.username ?? null, avatarUrl: u?.avatarUrl ?? null, status: vodStatusLine(reason, account?.donorUntil ?? null, vodEvent.name) };
   }
 
   async home(viewer: VodViewer) {

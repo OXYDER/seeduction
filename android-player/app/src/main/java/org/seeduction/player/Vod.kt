@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -133,6 +134,8 @@ private fun itemsOf(arr: JSONArray?): List<VodItem> = if (arr == null) emptyList
 
 private fun strList(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
 
+data class VodMe(val avatarUrl: String?, val status: String?, val detail: String?)
+
 object VodApi {
     /** Une lecture (GET) est retentée une fois si le réseau a un raté : une coupure d'une seconde ne doit pas afficher d'erreur. */
     private fun call(path: String, token: String?, method: String = "GET", body: String? = null, timeoutMs: Int = 20000): JSONObject = try {
@@ -224,6 +227,13 @@ object VodApi {
         prefs.vodToken = o.getString("accessToken")
         prefs.vodUser = o.optString("username").ifEmpty { null }
         prefs.vodUser ?: ""
+    }
+
+    /** L'avatar réglé dans le compte (ou null), et le statut qui donne accès avec sa fin. */
+    suspend fun me(token: String): VodMe = withContext(Dispatchers.IO) {
+        val o = call("/me", token)
+        val status = o.optJSONObject("status")
+        VodMe(if (o.isNull("avatarUrl")) null else o.optString("avatarUrl").ifEmpty { null }, status?.optString("title")?.ifEmpty { null }, status?.optString("detail")?.ifEmpty { null })
     }
 
     suspend fun home(token: String): VodHome = withContext(Dispatchers.IO) { homeOf(call("/home", token)) }
@@ -524,10 +534,10 @@ object Images {
     }
 
     /** `maxWidth` : largeur utile en pixels (l'image est réduite à peu près à cette taille pour ménager la mémoire). */
-    fun load(view: ImageView, url: String?, maxWidth: Int = 400) {
+    fun load(view: ImageView, url: String?, maxWidth: Int = 400, hold: Drawable? = placeholder) {
         view.tag = url
         view.animate().cancel(); view.alpha = 1f
-        view.setImageDrawable(placeholder)
+        view.setImageDrawable(hold)
         if (url == null) return
         val full = sized(url, maxWidth)
         cache.get(full)?.let { view.setImageBitmap(it); return }

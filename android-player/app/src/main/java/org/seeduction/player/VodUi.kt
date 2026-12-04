@@ -1,5 +1,6 @@
 package org.seeduction.player
 
+import java.util.WeakHashMap
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -474,18 +475,59 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
     }
 }
 
-/** Pastille ronde avec l'initiale du membre : ouvre les Paramètres (compte, lecteur, partages). */
+/** Les pastilles déjà à l'écran : elles se redessinent quand l'avatar arrive du site ou change. */
+object Avatars {
+    private val painters = WeakHashMap<View, () -> Unit>()
+    fun register(view: View, paint: () -> Unit) { painters[view] = paint; paint() }
+    fun refresh() { painters.values.toList().forEach { it() } }
+}
+
+/** Pastille ronde du membre : son avatar s'il en a un dans son compte, sinon son initiale. Ouvre les Paramètres (compte, lecteur, partages). */
 fun AppCompatActivity.avatar(sizeDp: Int = 34): View {
-    val initial = (Prefs(this).vodUser?.trim()?.firstOrNull() ?: 'S').uppercaseChar().toString()
-    return TextView(this).apply {
-        text = initial; gravity = Gravity.CENTER; textSize = sizeDp * 0.42f; typeface = Ui.black; setTextColor(Ui.INK)
+    val prefs = Prefs(this)
+    val initial = (prefs.vodUser?.trim()?.firstOrNull() ?: 'S').uppercaseChar().toString()
+    val letter = TextView(this).apply { text = initial; gravity = Gravity.CENTER; textSize = sizeDp * 0.42f; typeface = Ui.black; setTextColor(Ui.INK) }
+    val photo = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setOval(0, 0, view.width, view.height) } }
+        clipToOutline = true
+    }
+    return FrameLayout(this).apply {
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Fx.GOLD_LIGHT, Ui.GOLD2, Ui.GOLD)).apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Fx.alpha(Fx.EMERALD, 0.85f)) }
+        addView(letter, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // l'avatar couvre l'initiale (qui reste visible tant qu'il n'est pas chargé), sans cacher l'anneau
+        addView(photo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         elevation = dpf(8f)
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
         isClickable = true; tvFocus(sizeDp / 2f, 1.12f); contentDescription = "Paramètres"
         setOnClickListener { startActivity(Intent(this@avatar, VodSettingsActivity::class.java)) }
+        Avatars.register(this) { Images.load(photo, prefs.vodAvatar, dp(sizeDp) * 2, hold = null) }
     }
 }
+
+/** Le haut de l'application : le statut qui donne accès (et jusqu'à quand), puis la pastille du membre. */
+fun AppCompatActivity.accountBadge(sizeDp: Int = 34): View {
+    val prefs = Prefs(this)
+    val title = label("", if (isTv()) 12f else 10.5f, Ui.GOLD2, Ui.black).apply { gravity = Gravity.END; maxLines = 1 }
+    val detail = label("", if (isTv()) 11f else 9.5f, Ui.MUTED, Ui.medium).apply { gravity = Gravity.END; maxLines = 1 }
+    val text = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(dp(8), 0, dp(8), 0)
+        addView(title); addView(detail)
+        setShadow(title, detail)
+        Avatars.register(this) {
+            title.text = prefs.vodStatus ?: ""; detail.text = prefs.vodStatusDetail ?: ""
+            visibility = if (prefs.vodStatus == null) View.GONE else View.VISIBLE
+        }
+    }
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false
+        addView(text)
+        addView(avatar(sizeDp))
+    }
+}
+
+/** Le texte reste lisible quand il passe sur la grande image de l'accueil. */
+private fun setShadow(vararg views: TextView) = views.forEach { it.setShadowLayer(6f, 0f, 1f, Color.BLACK) }
 
 /** Quand quelque chose échoue : la raison en français et un bouton pour recommencer. */
 fun AppCompatActivity.errorPanel(title: String, message: String, retry: () -> Unit): View = LinearLayout(this).apply {

@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.7.14",
+    "date": "2026-12-04",
+    "notes": [
+      "Ton avatar du site s'affiche en haut de l'application à la place de la lettre, si tu en as un.",
+      "Ton statut (VIP Donateur, Uploader, Membre fondateur...) et sa date de fin sont affichés en haut de l'application."
+    ]
+  },
+  {
     "version": "1.7.13",
     "date": "2026-12-04",
     "notes": [

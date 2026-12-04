@@ -687,7 +687,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `3. Pas envie de taper ? Sur la page de l'application, [b]Connecter l'application[/b] affiche un code de 8 caractères à saisir dans l'application (« Se connecter avec un code »), valable 5 minutes.\n` +
         `\n` +
         `[b]Dans l'application[/b]\n` +
-        `• Les onglets : [b]Accueil[/b], [b]Films[/b], [b]Séries[/b] et [b]Recherche[/b] (et [b]XXX[/b] si tu as activé le contenu pour adultes, voir plus bas). Ton initiale, en haut à droite, ouvre les [b]Paramètres[/b].\n` +
+        `• Les onglets : [b]Accueil[/b], [b]Films[/b], [b]Séries[/b] et [b]Recherche[/b] (et [b]XXX[/b] si tu as activé le contenu pour adultes, voir plus bas). En haut à droite : ton [b]statut[/b] (VIP Donateur avec sa date de fin, ou Uploader, Membre fondateur…, sans expiration) et ton [b]avatar[/b] du site (ton initiale si tu n'en as pas), qui ouvre les [b]Paramètres[/b].\n` +
         `• [b]Ma liste[/b] : sur la fiche d'un titre, « + Ma liste » le garde sur l'accueil. Ce sont les mêmes [url=/favorites]favoris[/url] que sur le site.\n` +
         `• Sur télé, la grande image du haut suit l'affiche sélectionnée : son décor, son année, ses genres et son résumé.\n` +
         `\n` +

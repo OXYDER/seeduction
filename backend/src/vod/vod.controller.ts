@@ -53,6 +53,14 @@ export class VodController {
     return this.vod.adultHome(viewerOf(req));
   }
 
+  /** Le membre (ou le profil) connecté dans l'application : son nom, son avatar et son statut, pour le haut de l'écran. */
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  me(@Req() req: any) {
+    const v = viewerOf(req);
+    return this.vod.me(v.userId, v.accountId);
+  }
+
   /** « Ma liste » (les favoris du site). */
   @UseGuards(JwtAuthGuard)
   @Post('mylist')

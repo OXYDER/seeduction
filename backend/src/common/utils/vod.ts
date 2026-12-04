@@ -33,6 +33,17 @@ export function vodAccess(u: { role?: string | null; founderAt?: Date | null; do
   return null;
 }
 
+/** Ce que l'application affiche en haut de l'écran : le statut qui donne accès, et jusqu'à quand. Seul le don a une fin. */
+export function vodStatusLine(reason: VodReason | null, donorUntil: Date | null, eventName: string | null = null, now: Date = new Date()): { title: string; detail: string } | null {
+  if (!reason) return null;
+  if (reason === 'event') return { title: 'Ouvert à tous', detail: eventName ?? 'pendant l\'événement' };
+  if (reason !== 'donor' || !donorUntil) return { title: VOD_REASON_LABELS[reason], detail: 'sans expiration' };
+  const days = Math.max(1, Math.ceil((donorUntil.getTime() - now.getTime()) / 86_400_000));
+  const soon = days <= 7; // la dernière semaine : les jours restants prennent la place de l'année (la ligne reste courte)
+  const date = new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/Toronto', day: 'numeric', month: 'short', ...(soon ? {} : { year: 'numeric' }) }).format(donorUntil);
+  return { title: 'VIP Donateur', detail: `jusqu'au ${date}${soon ? ` · ${days} j` : ''}` };
+}
+
 export type VodHealth = 'instant' | 'ok' | 'slow' | 'none';
 
 /** Ce qu'on peut attendre du démarrage, d'après le seul nombre de seeders. */

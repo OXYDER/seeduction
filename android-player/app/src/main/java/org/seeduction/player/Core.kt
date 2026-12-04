@@ -136,10 +136,23 @@ class Prefs(ctx: Context) {
     /** Session du catalogue « Seeduction TV » (obtenue en saisissant le code d'association affiché sur le site) et son pseudo. */
     var vodToken: String?
         get() = p.getString("vodToken", null)
-        set(v) { p.edit().apply { if (v == null) remove("vodToken") else putString("vodToken", v) }.apply() }
+        set(v) { p.edit().apply { if (v == null) { remove("vodToken"); remove("vodAvatar"); remove("vodStatus"); remove("vodStatusDetail") } else putString("vodToken", v) }.apply() }
     var vodUser: String?
         get() = p.getString("vodUser", null)
         set(v) { p.edit().apply { if (v == null) remove("vodUser") else putString("vodUser", v) }.apply() }
+
+    /** Adresse de l'avatar du membre sur le site (null : aucun, la pastille montre son initiale). */
+    var vodAvatar: String?
+        get() = p.getString("vodAvatar", null)
+        set(v) { p.edit().apply { if (v == null) remove("vodAvatar") else putString("vodAvatar", v) }.apply() }
+
+    /** Statut qui donne accès au catalogue (« VIP Donateur », « Uploader »...) et sa fin, tels que le site les écrit. */
+    var vodStatus: String?
+        get() = p.getString("vodStatus", null)
+        set(v) { p.edit().apply { if (v == null) remove("vodStatus") else putString("vodStatus", v) }.apply() }
+    var vodStatusDetail: String?
+        get() = p.getString("vodStatusDetail", null)
+        set(v) { p.edit().apply { if (v == null) remove("vodStatusDetail") else putString("vodStatusDetail", v) }.apply() }
 
     /** Dernière réponse du site : la section XXX est-elle activée dans ce compte ? (pour dessiner le menu sans attendre) */
     var adultEnabled: Boolean

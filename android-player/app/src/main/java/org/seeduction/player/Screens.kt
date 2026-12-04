@@ -129,7 +129,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         titleRow.addView(act.icon(R.drawable.ic_lock, 20, Ui.GOLD2))
         titleRow.addView(ShimmerText(act).apply { text = "XXX"; textSize = if (tv) 20f else 24f; typeface = Ui.black; letterSpacing = 0.18f; setPadding(act.dp(8), 0, 0, 0) },
             if (tv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (!tv) titleRow.addView(act.avatar(34))
+        if (!tv) titleRow.addView(act.accountBadge(34))
         head.addView(titleRow)
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side, act.dp(4), side, act.dp(4)); clipChildren = false; clipToPadding = false }
         fun add(v: View) { chips.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = act.dp(8) }) }
@@ -280,7 +280,7 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
             val top = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(14), act.dp(10), act.dp(14), 0); clipChildren = false }
             top.addView(ImageView(act).apply { setImageBitmap(Fx.logo(act)) }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { rightMargin = act.dp(8) })
             top.addView(act.wordmark(17f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            top.addView(act.avatar(34))
+            top.addView(act.accountBadge(34))
             view.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         }
         show(0, false)
@@ -337,7 +337,7 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
         orientation = LinearLayout.VERTICAL; background = AmbientDrawable()
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(if (act.isTv()) 48 else 16), act.dp(14), act.dp(14), act.dp(6)) }
         head.addView(screenTitle(act, title), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (!act.isTv()) head.addView(act.avatar(34))
+        if (!act.isTv()) head.addView(act.accountBadge(34))
         addView(head)
         addView(HorizontalScrollView(act).apply { addView(chips); isHorizontalScrollBarEnabled = false; clipChildren = false })
         addView(grid.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

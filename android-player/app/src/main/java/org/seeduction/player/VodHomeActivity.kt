@@ -118,6 +118,28 @@ class VodHomeActivity : AppCompatActivity() {
             if (!AdultGate.isOpen) screens.remove("xxx")
         }
         prefs.vodToken?.let { tk -> lifecycleScope.launch { ConnectionSpeed.ensure(prefs, tk) } }
+        refreshAvatar()
+    }
+
+    private var avatarJob: Job? = null
+
+    /** Avatar et statut du compte : redemandés à chaque retour à l'écran (ils ont pu changer sur le site) ; en cas de raté, les derniers connus restent. */
+    private fun refreshAvatar() {
+        val token = prefs.vodToken ?: return
+        if (avatarJob?.isActive == true) return
+        avatarJob = lifecycleScope.launch {
+            try {
+                val me = VodApi.me(token)
+                if (prefs.vodToken == token && me != VodMe(prefs.vodAvatar, prefs.vodStatus, prefs.vodStatusDetail)) {
+                    prefs.vodAvatar = me.avatarUrl; prefs.vodStatus = me.status; prefs.vodStatusDetail = me.detail
+                    Avatars.refresh()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Journal.log("compte : " + e.message)
+            }
+        }
     }
 
     private fun render() {
@@ -128,6 +150,7 @@ class VodHomeActivity : AppCompatActivity() {
         if (prefs.vodToken == null) { AdultGate.lock(); current = "home"; renderLogin(); return }
         Reachable.sync(this)
         askNotificationsOnce()
+        refreshAvatar()
         val tv = isTv()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val content = FrameLayout(this).apply { isFocusable = false; descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS }
@@ -158,7 +181,7 @@ class VodHomeActivity : AppCompatActivity() {
         bar.removeAllViews()
         if (tv) {
             bar.addView(ImageView(this).apply { setImageBitmap(Fx.logo(this@VodHomeActivity)) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(8) })
-            bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(26) })
+            bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
         }
         val tabs = listOfNotNull(
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
@@ -171,18 +194,18 @@ class VodHomeActivity : AppCompatActivity() {
             val indicator = View(this)
             val item = LinearLayout(this).apply {
                 orientation = if (tv) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; contentDescription = name
-                if (tv) setPadding(dp(15), dp(8), dp(17), dp(8)) else setPadding(0, 0, 0, dp(2))
+                if (tv) setPadding(dp(11), dp(8), dp(13), dp(8)) else setPadding(0, 0, 0, dp(2))
                 setOnClickListener { select(key) }
                 tvFocus(if (tv) 22f else 8f)
             }
             if (!tv) item.addView(indicator, LinearLayout.LayoutParams(dp(30), dp(3)).apply { bottomMargin = dp(6) })
             item.addView(img); item.addView(txt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            bar.addView(item, if (tv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) } else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            bar.addView(item, if (tv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(3) } else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             NavItem(key, item, img, txt, indicator)
         }
         if (tv) {
             bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            bar.addView(avatar(36))
+            bar.addView(accountBadge(36))
         }
         paintNav()
     }
