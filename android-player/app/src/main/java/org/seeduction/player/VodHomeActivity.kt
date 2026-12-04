@@ -229,6 +229,8 @@ class VodHomeActivity : AppCompatActivity() {
     fun select(key: String) {
         val content = holder ?: return
         if (key == "xxx" && !AdultGate.isOpen) { askAdultPin { select("xxx") }; return }
+        // Quitter l'onglet XXX le referme : le NIP sera redemandé à chaque retour.
+        if (current == "xxx" && key != "xxx") { AdultGate.lock(); screens.remove("xxx") }
         val changed = key != current
         current = key
         val target = screen(key)

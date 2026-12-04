@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.13",
+    "date": "2026-12-04",
+    "notes": [
+      "Section XXX : le NIP est redemandé à chaque fois qu'on la quitte pour un autre onglet."
+    ]
+  },
+  {
     "version": "1.7.12",
     "date": "2026-12-04",
     "notes": [
