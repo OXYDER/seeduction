@@ -745,6 +745,11 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Rappels[/b] : l'appareil te prévient avant chaque match, aux mêmes délais que le site. Toucher la notification d'un match diffusé ouvre la salle d'attente. Ils suivent aussi tes préférences de notification du site ([b]Avant-match du Canadien[/b]). Certaines télés n'affichent pas les notifications : un court message apparaît à l'écran quand c'est possible.\n` +
         `• [b]Tu n'en veux pas ?[/b] Paramètres > Hockey : masque la section, ou garde-la et coupe seulement les rappels.\n` +
         `\n` +
+        `[b]Sur l'accueil de la télé[/b]\n` +
+        `• Sur une télé ou une box Android (8 ou plus), l'application propose ce que tu as commencé à [b]Continuer à regarder[/b] et les nouveautés dans une rangée [b]Seeduction TV[/b]. Une carte ouvre directement la lecture ou la fiche.\n` +
+        `• C'est la télé qui décide de les montrer : beaucoup d'appareils [b]Google TV[/b] n'affichent pas ces rangées pour une application installée hors du Play Store.\n` +
+        `• Jamais rien de la section XXX. Pour ne rien y mettre : Paramètres > Accueil de la télé.\n` +
+        `\n` +
         `[b]Paramètres[/b]\n` +
         `• [b]Lecteur intégré[/b] (par défaut) ou [b]lecteur externe[/b] (VLC, MX Player… : l'application ne suit alors ni la reprise ni le statut sur le site), [b]Affichage[/b] automatique, TV ou téléphone, [b]partage en Wi-Fi seulement[/b], [b]Mes téléchargements[/b], déconnexion, recherche de mise à jour et journal de diagnostic.\n` +
         `\n` +

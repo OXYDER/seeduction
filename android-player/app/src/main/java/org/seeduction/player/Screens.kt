@@ -181,6 +181,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
                 val home = if (xxx) VodApi.adultHome(token) else VodApi.home(token)
                 loadedAt = System.currentTimeMillis()
                 if (!xxx) act.setAdultEnabled(home.adultEnabled)
+                if (!xxx) TvHome.sync(act, home)
                 render(home)
                 show(null)
             } catch (e: CancellationException) {

@@ -20,8 +20,8 @@ android {
         applicationId = "org.seeduction.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 25
-        versionName = "1.8.0"
+        versionCode = 26
+        versionName = "1.9.0"
         // Les tÃ©lÃ©phones d'aujourd'hui : 64 bits (la grande majoritÃ©) et 32 bits (anciens modÃ¨les). Pas x86 : l'APK serait bien plus gros.
         // -PabiOnly=arm64-v8a : version allÃ©gÃ©e pour les tÃ©lÃ©phones rÃ©cents (envoi par messagerie).
         ndk { abiFilters += ((project.findProperty("abiOnly") as String?)?.split(",") ?: listOf("arm64-v8a", "armeabi-v7a")) }
@@ -61,6 +61,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    // Les rangees de l accueil Google TV.
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Client BitTorrent (libtorrent) et lecteur vidÃ©o (VLC) : les deux savent tout lire, comme le lecteur Windows.

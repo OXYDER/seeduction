@@ -71,6 +71,8 @@ class VodHomeActivity : AppCompatActivity() {
         render()
         handleLink(intent)
         // L'intro joue une fois par lancement ; le catalogue se charge derrière elle.
+        // Arrivé depuis une carte de l'accueil de la télé : droit au film, sans l'intro.
+        if (intent?.action?.startsWith("org.seeduction.player.TV_") == true) IntroView.shown = true
         if (!IntroView.shown && savedInstanceState == null) {
             IntroView.shown = true
             val view = IntroView(this) { intro = null; if (isTv()) holder?.requestFocus(); checkUpdateAtStart() }
@@ -101,6 +103,11 @@ class VodHomeActivity : AppCompatActivity() {
         i?.getStringExtra(EXTRA_TAB)?.let { tab ->
             i.removeExtra(EXTRA_TAB)
             if (tab == "hockey" && prefs.vodToken != null && hockeyVisible()) select(tab)
+        }
+        // Une carte de la rangée « Seeduction TV » de l'accueil de la télé : sa fiche.
+        i?.getStringExtra(EXTRA_OPEN_TITLE)?.let { id ->
+            i.removeExtra(EXTRA_OPEN_TITLE)
+            if (prefs.vodToken != null) startActivity(Intent(this, VodTitleActivity::class.java).putExtra(VodTitleActivity.EXTRA_ID, id))
         }
         val torrentId = i?.getStringExtra(EXTRA_PLAY_TORRENT) ?: return
         i.removeExtra(EXTRA_PLAY_TORRENT)
@@ -519,5 +526,6 @@ class VodHomeActivity : AppCompatActivity() {
         const val EXTRA_PLAY_FILE = "playFile"
         const val EXTRA_PLAY_TITLE = "playTitle"
         const val EXTRA_TAB = "tab"
+        const val EXTRA_OPEN_TITLE = "openTitle"
     }
 }

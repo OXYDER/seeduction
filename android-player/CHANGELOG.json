@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-04",
+    "notes": [
+      "Télé : ce que tu as commencé est proposé dans « Continuer à regarder » de l'accueil, et les nouveautés dans une rangée Seeduction TV, quand la télé les affiche.",
+      "Une carte de l'accueil ouvre directement la lecture ou la fiche du titre. Jamais rien de la section XXX.",
+      "Paramètres > Accueil de la télé : pour ne rien y mettre."
+    ]
+  },
+  {
     "version": "1.8.0",
     "date": "2026-12-04",
     "notes": [

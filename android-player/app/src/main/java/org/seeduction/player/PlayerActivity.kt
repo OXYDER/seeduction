@@ -807,6 +807,16 @@ class PlayerActivity : AppCompatActivity() {
         // Lecteur quitté des yeux : le partage peut reprendre (une application externe qui lit le flux le garde en retrait).
         info?.let { service?.setPlayback(it.id, false) }
         sendPing(finalPosition = false)
+        updateTvHome()
+    }
+
+    /** « Continuer à regarder » de la télé suit la lecture du catalogue (jamais la section XXX). */
+    private fun updateTvHome() {
+        val i = info ?: return
+        val tid = i.torrentId ?: return
+        val mp = player ?: return
+        if (!i.vod || i.adult || lengthMs <= 0) return
+        TvHome.playbackStopped(this, tid, i.fileIndex, showTitle, i.coverImage, mp.time, lengthMs)
     }
 
     override fun onDestroy() {

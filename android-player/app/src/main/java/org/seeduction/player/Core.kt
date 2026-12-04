@@ -181,6 +181,14 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("hockeyEnabled", false)
         set(v) { p.edit().putBoolean("hockeyEnabled", v).apply() }
 
+    /** Proposer ses films sur l'accueil Google TV (Paramètres > Accueil de la télé). */
+    var tvHome: Boolean
+        get() = p.getBoolean("tvHome", true)
+        set(v) { p.edit().putBoolean("tvHome", v).apply() }
+    /** La rangée « Seeduction TV » créée sur l'accueil de la télé (0 : aucune). */
+    var tvChannelId: Long
+        get() = p.getLong("tvChannelId", 0)
+        set(v) { p.edit().putLong("tvChannelId", v).apply() }
     /** Choix du membre : montrer la section Hockey, et prévenir avant les matchs (Paramètres > Hockey). */
     var hockeyShow: Boolean
         get() = p.getBoolean("hockeyShow", true)

@@ -22,6 +22,8 @@
     <!-- Rappel avant un match, à l'heure prévue : sans alarme exacte, Android peut le retarder d'une heure -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Accueil de la télé : « Continuer à regarder » et la rangée des nouveautés -->
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
     <!-- Voir les applications vidéo installées (réglage « Lecteur externe ») -->
     <queries>

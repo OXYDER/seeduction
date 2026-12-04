@@ -173,6 +173,19 @@ class VodSettingsActivity : AppCompatActivity() {
         }
         col.addView(card(*rows.toTypedArray()))
 
+        // --- Accueil de la télé (Google TV, Android TV)
+        if (TvHome.supported(this) && prefs.vodToken != null) {
+            col.addView(section("Accueil de la télé"))
+            col.addView(card(
+                Switch(this).apply {
+                    text = "Proposer mes films sur l'accueil"; setTextColor(Ui.TEXT); textSize = 15f; typeface = Ui.bold; isChecked = prefs.tvHome; setPadding(dp(16), dp(14), dp(16), dp(4))
+                    setOnCheckedChangeListener { _, on -> prefs.tvHome = on; if (!on) TvHome.clear(this@VodSettingsActivity) }
+                },
+                label("Ce que tu as commencé apparaît dans « Continuer à regarder », et les nouveautés dans une rangée Seeduction TV, quand ta télé les affiche. Jamais rien de la section XXX. Toute la maison voit cet accueil.", 12.5f, Ui.MUTED)
+                    .apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
+            ))
+        }
+
         // --- Hockey (seulement si le site suit les matchs)
         if (prefs.hockeyEnabled && prefs.vodToken != null) {
             col.addView(section("Hockey"))
@@ -212,7 +225,7 @@ class VodSettingsActivity : AppCompatActivity() {
             divider(),
             action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")
-                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); HockeyReminders.schedule(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); HockeyReminders.schedule(this); TvHome.clear(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                     .setNegativeButton("Annuler", null).show()
             },
             divider(),
