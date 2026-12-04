@@ -29,7 +29,8 @@ describe('dons : réglages et paliers', () => {
     expect(c.goalMonthly).toBe(0);
     expect(c.currency).toBe('CAD');
     expect(c.tiers.map((t) => t.label)).toEqual(['A', 'B']);
-    expect(c.tiers[1]).toMatchObject({ days: 3650, freeleechDays: 0, invites: 50 });
+    expect(c.tiers[1]).toMatchObject({ days: 3650, freeleechDays: 0, invites: 50, uploadGb: 0 });
+    expect(sanitizeDonationConfig({ tiers: [{ minAmount: 5, uploadGb: 12.345 }] }).tiers[0].uploadGb).toBe(12.35);
   });
 
   it('une configuration vide donne les valeurs par défaut', () => {
