@@ -149,6 +149,26 @@
 .sc-faq details { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); padding: 12px 16px; }
 .sc-faq details + details { margin-top: 8px; }
 .sc-faq summary { cursor: pointer; font-weight: 700; }
+.sc-tournav { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-tournav button { background: var(--bg-panel); border: 1px solid var(--border); color: var(--text); border-radius: 99px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sc-tournav button:hover { border-color: var(--border-gold); }
+.sc-tour { margin-top: 28px; scroll-margin-top: 90px; }
+.sc-tour h3 { font-size: 19px; margin: 0 0 4px; }
+.sc-tour > p { color: var(--text-dim); margin: 0 0 14px; max-width: 75ch; line-height: 1.55; font-size: 14px; }
+.sc-shots { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.sc-shots.phone { grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); }
+.sc-shots figure { margin: 0; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.sc-shots figure button { display: block; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #06080f; cursor: zoom-in; line-height: 0; box-shadow: none; }
+.sc-shots figure button:hover, .sc-shots figure button:focus-visible { border-color: var(--border-gold); }
+.sc-shots img { width: 100%; height: auto; display: block; }
+.sc-shots figcaption, .sc-zoom figcaption { display: grid; gap: 2px; font-size: 13px; line-height: 1.5; }
+.sc-shots figcaption span { color: var(--text-dim); }
+.sc-zoom { position: fixed; inset: 0; z-index: 1000; background: rgba(2, 4, 10, 0.94); display: grid; place-items: center; padding: 16px; overflow: auto; }
+.sc-zoom figure { margin: 0; display: grid; gap: 10px; justify-items: center; max-width: min(1280px, 100%); text-align: center; color: #fff; }
+.sc-zoom img { max-width: 100%; max-height: 72vh; width: auto; height: auto; border-radius: 10px; border: 1px solid var(--border-gold); }
+.sc-zoom figcaption { max-width: 75ch; }
+.sc-zoom figcaption span { color: #c3cbdc; }
+.sc-zoom-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .sc-faq details p { margin: 8px 0 0; color: var(--text-dim); line-height: 1.55; font-size: 14px; }
 
 /* perk sur la page Soutenir */

@@ -7,6 +7,7 @@ import { formatBytes } from '../lib/format';
 import QrCode from '../components/QrCode';
 import AppChangelog from '../components/AppChangelog';
 import SdtvInstallGuide, { DOWNLOADER_CODE } from '../components/SdtvInstallGuide';
+import SdtvTour from '../components/SdtvTour';
 
 // Même principe pour Android : l'APK (environ 57 Mo) est ajouté à la release GitHub, sous ce nom (voir android-player/README.md).
 const ANDROID_URL = 'https://github.com/OXYDER/seeduction/releases/download/android-player-v0.1.0/Seeduction.Player.apk';
@@ -115,12 +116,15 @@ const FEATURES: { ic: string; t: string; d: string; hot?: boolean }[] = [
   { ic: '📺', t: 'Télé et box Android', d: 'Un mode TV pensé pour la télécommande, et une connexion sans clavier : scanne le QR code avec ton téléphone, c\'est branché.' },
   { ic: '🎛️', t: 'Télécommande sur le site', d: 'Mes appareils : vois en direct ce qui joue et sur quel appareil, mets en pause, saute dans le film, ou lance un titre à distance.' },
   { ic: '🔁', t: 'Reprise partout', d: 'Commence sur le téléphone dans l\'autobus, finis sur la télé au salon : ta progression te suit sur tous tes appareils.' },
-  { ic: '👨‍👩‍👧', t: 'Profils famille', d: 'Les profils de ton compte famille et leurs réglages (contenu adulte, PIN) sont respectés dans l\'application.' },
+  { ic: '👨‍👩‍👧', t: 'Profils famille', d: "À l'ouverture, « Qui regarde ? » : chaque profil a ses lectures en cours et ses favoris. NIP facultatif, et option « contenu pour enfants seulement »." },
+  { ic: '🧒', t: 'Section Enfants', d: "Des titres familiaux et jeunesse choisis selon les genres et la cote d'âge, affichée sur les films et les séries." },
+  { ic: '🏒', t: 'Les Canadiens', d: "Calendrier, résultats, rappels et diffusion en direct quand elle est offerte. La section se masque si tu n'en veux pas." },
   { ic: '📊', t: 'Tes statistiques', d: 'Heures regardées, jour par jour, genres et titres préférés, appareils les plus utilisés : un tableau de bord rien qu\'à toi.' },
   { ic: '🔒', t: 'Chez nous, pas ailleurs', d: 'Aucune pub, aucun abonnement tiers, aucun pistage : ce sont les seeders de la communauté qui font vivre le catalogue.' },
 ];
 
 const FAQ: [string, string][] = [
+  ['Comment protéger les enfants ?', "Sur le site, page Famille, crée un profil et coche « contenu pour enfants seulement ». En choisissant ce profil au démarrage, l'application ne montre que du contenu pour enfants. Mets un NIP sur les autres profils pour qu'un enfant ne puisse pas les choisir. Cette limite vaut dans Seeduction TV."],
   ['Et le contenu pour adultes ?', "Si tu l'as activé dans ton compte (Profil > Compte), l'application a une section « XXX » à part, jamais mélangée au reste du catalogue, ouverte avec un NIP à quatre chiffres (0000 au départ, à changer dans l'application ou sur ton profil). Sinon, la section n'existe pas."],
   ['C\'est quoi, exactement ?', "Un service de vidéo à la demande (VOD) basé sur le protocole BitTorrent : les films et les séries de Seeduction se lisent directement depuis les membres qui les partagent, sans serveur de streaming. Tu le contrôles sur ton appareil et depuis le site."],
   ['Comment lancer un titre depuis le site ?', "Sur la fiche d'un film ou d'une série, clique sur « Jouer dans Seeduction TV » : si plusieurs de tes appareils ont l'application ouverte, tu choisis celui qui doit jouer. Mon espace Seeduction TV permet ensuite de piloter la lecture (pause, avance, arrêt)."],
@@ -174,6 +178,7 @@ export default function PlayerDownload() {
             {eligible
               ? <a href="#installer" className="download-btn big">⬇ Installer l'application</a>
               : <Link to="/soutenir" className="download-btn big">❤️ Débloquer l'application</Link>}
+            <a href="#visite" className="ghost">Voir l'application en images</a>
             <a href="#comment" className="ghost">Voir comment ça marche</a>
           </div>
           {promo && titles > 0 && (
@@ -203,6 +208,8 @@ export default function PlayerDownload() {
         <p>Une application pensée de A à Z pour regarder : rapide, belle, simple à la télécommande, et libérée de la contrainte du ratio.</p>
         <div className="sc-feats">{FEATURES.map((f) => <article key={f.t} className={`sc-feat${f.hot ? ' hot' : ''}`}><span className="ic" aria-hidden>{f.ic}</span><h3>{f.t}</h3><p>{f.d}</p></article>)}</div>
       </section>
+
+      <SdtvTour />
 
       <section className="sc-sec sc-split">
         <div>
