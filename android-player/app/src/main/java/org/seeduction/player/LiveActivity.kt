@@ -13,10 +13,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -51,6 +54,13 @@ class LiveActivity : AppCompatActivity() {
     private var playbackUrl: String? = null
     private var retries = 0
 
+    // Mode match (section Hockey) : on suit le site et la salle d'attente démarre la diffusion toute seule. Rien n'est ajouté sur l'image : le relais y écrit déjà le pointage.
+    private var matchJob: Job? = null
+    private var match = false
+    private var matchId = 0L
+    private var hockey: HockeyData? = null
+    private var offAirCount = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Journal.init(this)
@@ -59,6 +69,8 @@ class LiveActivity : AppCompatActivity() {
         video = findViewById(R.id.video); bar = findViewById(R.id.bar); loading = findViewById(R.id.loading)
         loadingText = findViewById(R.id.loadingText); loadingSub = findViewById(R.id.loadingSub); spinner = findViewById<View>(R.id.spinner); retry = findViewById(R.id.retry)
         bufferSpinner = findViewById<View>(R.id.bufferSpinner); titleText = findViewById(R.id.title); toast = findViewById(R.id.toast)
+        listOf(R.id.back, R.id.audio, R.id.aspect).forEach { findViewById<View>(it).isFocusable = true; findViewById<View>(it).tvFocus(4f) }
+        retry.isFocusable = true; retry.tvFocus(4f)
         hideSystemBars()
 
         findViewById<View>(R.id.back).setOnClickListener { finish() }
@@ -92,6 +104,12 @@ class LiveActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemBars() }
 
     private fun handleIntent(i: Intent) {
+        matchJob?.cancel(); matchJob = null
+        match = i.action == ACTION_MATCH
+        hockey = null; offAirCount = 0
+        // mode match : la salle d'attente reste lisible par-dessus la dernière image d'un direct terminé
+        loading.setBackgroundColor(if (match) android.graphics.Color.parseColor("#E606080F") else android.graphics.Color.TRANSPARENT)
+        if (match) { startMatch(i.getLongExtra(EXTRA_GAME, 0)); return }
         val token = if (i.action == Intent.ACTION_VIEW) liveTokenOf(i.dataString) else null
         if (token == null) { showError("Aucun direct à ouvrir : touche « Ouvrir dans le lecteur Seeduction » sur la page « Canadiens en direct » du site."); return }
         job?.cancel()
@@ -144,6 +162,12 @@ class LiveActivity : AppCompatActivity() {
     private fun retry() {
         val url = playbackUrl ?: return
         if (retries >= MAX_RETRIES) {
+            if (match) {
+                // La salle d'attente reprend : la diffusion repartira dès que le site l'annonce.
+                releasePlayer(); playbackUrl = null; retries = 0
+                showLoading("Connexion au direct perdue", "Nouvelle tentative dès que la diffusion revient.")
+                return
+            }
             showError("Le direct n'est plus disponible (terminé ou interrompu). Reviens sur la page « Canadiens en direct » du site pour voir la suite du programme.")
             return
         }
@@ -211,11 +235,111 @@ class LiveActivity : AppCompatActivity() {
         if (player != null && url != null) start(url)
     }
 
+    // ------------------------------------------------------------------ mode match
+
+    private fun startMatch(gameId: Long) {
+        job?.cancel()
+        releasePlayer()
+        playbackUrl = null; retries = 0; matchId = gameId
+        val token = Prefs(this).vodToken
+        if (token == null) { showError("Connecte d'abord Seeduction TV à ton compte, puis rouvre le match."); return }
+        titleText.text = "🏒 Match"
+        showLoading("Match des Canadiens", "Chargement…")
+        matchJob = lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var next = 0L
+                while (isActive) {
+                    if (android.os.SystemClock.elapsedRealtime() >= next) {
+                        try {
+                            onHockey(HockeyApi.load(token))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Journal.log("match : " + e.message)
+                            if (hockey == null && player == null) showLoading("Match des Canadiens", userMessage(e))
+                        }
+                        val busy = player != null || hockey?.featured?.state == "LIVE"
+                        next = android.os.SystemClock.elapsedRealtime() + if (busy) 5_000 else 10_000
+                    }
+                    matchTick()
+                    delay(1_000)
+                }
+            }
+        }
+    }
+
+    /** Le match suivi : celui qu'on a demandé, sinon celui du moment. */
+    private fun gameOf(d: HockeyData): HockeyGame? =
+        if (matchId == 0L) d.featured else d.featured?.takeIf { it.id == matchId } ?: (d.upcoming + d.past).firstOrNull { it.id == matchId } ?: d.featured
+
+    private fun onHockey(d: HockeyData) {
+        hockey = d
+        if (!d.enabled) { releasePlayer(); playbackUrl = null; showError("Les matchs ne sont pas offerts sur le site en ce moment."); return }
+        val now = System.currentTimeMillis()
+        val g = gameOf(d)
+        if (g != null) titleText.text = "🏒 " + matchup(g)
+        val url = d.direct.playbackUrl
+        val ours = d.direct.live && url != null && (matchId == 0L || g == null || directIsFor(g, d.direct, d.siteNow(now)))
+        if (ours) {
+            offAirCount = 0
+            if (url != playbackUrl || player == null) {
+                playbackUrl = url; retries = 0
+                if (g == null) titleText.text = "🔴 " + d.direct.title
+                showLoading("Connexion au direct…", "La première connexion peut prendre quelques secondes.")
+                start(url!!)
+            }
+        } else if (player != null && !d.direct.live && ++offAirCount >= 2) {
+            // deux réponses de suite : la diffusion est bien terminée
+            releasePlayer(); playbackUrl = null
+        }
+    }
+
+    /** Chaque seconde : la salle d'attente (décompte) tant qu'il n'y a pas d'image. */
+    private fun matchTick() {
+        val d = hockey ?: return
+        if (d.enabled && player == null) waitingRoom(d, System.currentTimeMillis())
+    }
+
+    private fun waitingRoom(d: HockeyData, now: Long) {
+        val g = gameOf(d)
+        if (g == null) { showLoading("Aucune diffusion en ce moment", "Cet écran démarrera tout seul quand le direct commencera."); return }
+        val start = g.startMs - d.skewMs
+        val score = "${g.away.name} ${g.away.score ?: 0}  –  ${g.home.score ?: 0} ${g.home.name}"
+        val sub = when {
+            g.state == "FINAL" -> (g.outcome ?: "Final") + "\n" + score
+            g.state == "PPD" -> "Match reporté."
+            !g.broadcast -> "Aucune diffusion prévue sur Seeduction pour ce match.\n" +
+                if (g.state == "LIVE") score else "Mise au jeu " + gameDay(start) + " à " + gameTime(start)
+            g.state == "LIVE" -> score + "\nEn attente de la diffusion : elle démarrera toute seule."
+            else -> "Mise au jeu " + countdownText(g.startMs - d.siteNow(now)) + "\n" + gameDay(start) + " à " + gameTime(start) + "\nLa diffusion démarrera toute seule : tu peux rester ici."
+        }
+        val over = g.state == "FINAL" || g.state == "PPD" || !g.broadcast
+        loading.visibility = View.VISIBLE; spinner.visibility = if (over) View.GONE else View.VISIBLE; retry.visibility = if (over) View.VISIBLE else View.GONE
+        bufferSpinner.visibility = View.GONE
+        loadingText.text = matchup(g); loadingSub.text = sub
+    }
+
+    /** À la télécommande : OK, haut ou menu font apparaître les commandes. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val opens = keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || keyCode == android.view.KeyEvent.KEYCODE_MENU
+        if (opens && bar.visibility != View.VISIBLE && retry.visibility != View.VISIBLE) {
+            showBar()
+            findViewById<View>(R.id.audio).requestFocus()
+            return true
+        }
+        if (bar.visibility == View.VISIBLE) showBar() // chaque touche garde la barre ouverte
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onDestroy() {
         job?.cancel()
         releasePlayer()
         super.onDestroy()
     }
 
-    companion object { private const val MAX_RETRIES = 6 }
+    companion object {
+        private const val MAX_RETRIES = 6
+        const val ACTION_MATCH = "org.seeduction.player.MATCH"
+        const val EXTRA_GAME = "game"
+    }
 }

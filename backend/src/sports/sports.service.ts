@@ -10,7 +10,8 @@ import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { Game, Summary, inLiveWindow, normalizeGame, summarize } from '../common/utils/nhl';
 import { TeamRecord, recordOf } from '../common/utils/picks';
-import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationsService, prefAllows } from '../notifications/notifications.service';
+import { broadcastFor, remindAt } from '../common/utils/hockey-app';
 import { LiveService } from '../live/live.service';
 import { DEFAULT_GOAL_BONUS, GoalBonusConfig, GoalBonusService, normalizeGoalBonus } from './goal-bonus.service';
 
@@ -365,6 +366,51 @@ export class SportsService {
       const logos = pick.p.state === 'none' ? {} : { mineLogo: await this.logoPng(pick.p.mine), oppLogo: await this.logoPng(pick.p.opp) };
       await this.live.sendBug({ ...pick.p, ...logos, age: pick.p.age + (now - pick.at) / 1000 });
     } catch (e) { this.logger.debug(`Logo du direct : ${(e as Error).message}`); }
+  }
+
+  private appLive: { at: number; value: Awaited<ReturnType<SportsService['appBroadcast']>> } | null = null;
+
+  /** L'état du direct et les diffusions prévues, communs à tous les membres : recalculés au plus toutes les 5 secondes. */
+  private async appBroadcast(now: Date) {
+    const [live, notify, slots] = await Promise.all([this.live.forMembers(), this.live.config(), this.live.broadcasts(new Date(now.getTime() - 6 * 3600_000), new Date(now.getTime() + 45 * 86400_000))]);
+    return {
+      slots,
+      broadcastMinutes: notify.notifyMinutes,
+      state: { live: live.live, title: live.title, playbackUrl: live.playbackUrl },
+    };
+  }
+
+  /**
+   * « Hockey » dans Seeduction TV : le match du moment (score, période, chrono), les prochains matchs et les résultats, l'état du direct du site,
+   * et pour chaque match à venir l'heure du rappel d'après les réglages du site et les préférences du membre.
+   */
+  async appData(userId: string, now = new Date()) {
+    const cfg = await this.config();
+    if (!cfg.enabled) return { enabled: false };
+    if (!this.appLive || now.getTime() - this.appLive.at >= 5_000) this.appLive = { at: now.getTime(), value: await this.appBroadcast(now) };
+    const { slots, broadcastMinutes, state } = this.appLive.value;
+    const [summary, games, prefs] = await Promise.all([this.canadiens() as Promise<any>, this.seasonGames(), this.notifications.prefsOf(userId)]);
+    const rules = { allowed: prefAllows(prefs, 'prematch'), broadcastMinutes, preGameMinutes: cfg.preGame.enabled ? cfg.preGame.minutes : 0 };
+    const dress = (g: Game) => {
+      const start = new Date(g.startUtc).getTime();
+      const coming = g.state === 'FUT' || g.state === 'PRE';
+      const b = g.state === 'PPD' || g.state === 'FINAL' ? null : broadcastFor(start, slots);
+      const remind = coming ? remindAt(start, b, rules) : null;
+      return { ...g, broadcast: !!b, broadcastStart: b ? new Date(b.start).toISOString() : null, remindAt: remind ? new Date(remind).toISOString() : null };
+    };
+    const sorted = [...games].sort((a, b) => a.startUtc.localeCompare(b.startUtc));
+    return {
+      enabled: true,
+      team: { abbrev: cfg.team, name: TEAMS[cfg.team] },
+      available: summary.available !== false,
+      featured: summary.featured ? dress(summary.featured) : null,
+      upcoming: sorted.filter((g) => (g.state === 'FUT' || g.state === 'PRE' || g.state === 'PPD') && new Date(g.startUtc).getTime() > now.getTime() - 6 * 3600_000).slice(0, 25).map(dress),
+      past: sorted.filter((g) => g.state === 'FINAL').slice(-40).reverse().map(dress),
+      remindersAllowed: rules.allowed,
+      direct: state,
+      clockAt: summary.clockAt ?? null,
+      serverNow: new Date().toISOString(),
+    };
   }
 
   async canadiens() {

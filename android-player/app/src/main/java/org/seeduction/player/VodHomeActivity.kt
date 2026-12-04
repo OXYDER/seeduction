@@ -53,7 +53,7 @@ class VodHomeActivity : AppCompatActivity() {
 
     /** « Toujours joignable » : la notification sert à annoncer une lecture lancée depuis le site quand Android ne laisse pas l'ouvrir toute seule. */
     private fun askNotificationsOnce() {
-        if (android.os.Build.VERSION.SDK_INT < 33 || prefs.askedNotifications || !Reachable.wanted(this)) return
+        if (android.os.Build.VERSION.SDK_INT < 33 || prefs.askedNotifications || !(Reachable.wanted(this) || HockeyReminders.wanted(this))) return
         prefs.askedNotifications = true
         if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -97,6 +97,11 @@ class VodHomeActivity : AppCompatActivity() {
     private fun handleLink(i: Intent?) {
         val code = if (i?.action == Intent.ACTION_VIEW) i.data?.lastPathSegment else null
         if (!code.isNullOrBlank()) pairWithCode(code)
+        // Rappel d'un match sans diffusion : on ouvre la section Hockey.
+        i?.getStringExtra(EXTRA_TAB)?.let { tab ->
+            i.removeExtra(EXTRA_TAB)
+            if (tab == "hockey" && prefs.vodToken != null && hockeyVisible()) select(tab)
+        }
         val torrentId = i?.getStringExtra(EXTRA_PLAY_TORRENT) ?: return
         i.removeExtra(EXTRA_PLAY_TORRENT)
         RemotePlay.dismiss(this)
@@ -121,6 +126,44 @@ class VodHomeActivity : AppCompatActivity() {
         }
         prefs.vodToken?.let { tk -> lifecycleScope.launch { ConnectionSpeed.ensure(prefs, tk) } }
         refreshAvatar()
+        // La section a pu être masquée ou réaffichée dans les Paramètres.
+        if (current == "hockey" && !hockeyVisible()) select("home")
+        drawNav()
+        refreshHockey()
+    }
+
+    private var hockeyJob: Job? = null
+    private var hockeyHot = false
+
+    private fun hockeyVisible() = prefs.hockeyEnabled && prefs.hockeyShow
+
+    /** Les matchs : la section apparaît si le site les suit, et les rappels sont reposés. */
+    private fun refreshHockey() {
+        val token = prefs.vodToken ?: return
+        if (hockeyJob?.isActive == true) return
+        hockeyJob = lifecycleScope.launch {
+            try {
+                val data = HockeyApi.load(token)
+                if (prefs.vodToken != token) return@launch
+                HockeyReminders.apply(this@VodHomeActivity, data)
+                onHockey(data)
+                askNotificationsOnce()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Journal.log("matchs : " + e.message)
+            }
+        }
+    }
+
+    /** Ce que le site dit des matchs : montre ou retire l'onglet, et l'allume en rouge quand un match approche ou se joue. */
+    fun onHockey(data: HockeyData) {
+        hockeyHot = hockeyIsHot(data, System.currentTimeMillis())
+        val shown = navItems.any { it.key == "hockey" }
+        if (shown != hockeyVisible()) {
+            if (!hockeyVisible()) { screens.remove("hockey"); if (current == "hockey") select("home") }
+            drawNav()
+        } else paintNav()
     }
 
     private var avatarJob: Job? = null
@@ -180,13 +223,17 @@ class VodHomeActivity : AppCompatActivity() {
     private fun drawNav() {
         val bar = nav ?: return
         val tv = isTv()
+        // à la télécommande, la sélection reste sur son onglet quand le menu est redessiné
+        val focused = navItems.firstOrNull { it.box.hasFocus() }?.key
         bar.removeAllViews()
         if (tv) {
             bar.addView(ImageView(this).apply { setImageBitmap(Fx.logo(this@VodHomeActivity)) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(8) })
-            bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
+            // avec six onglets, le nom laisse sa place à l'avatar
+            if (!(hockeyVisible() && prefs.adultEnabled)) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
         }
         val tabs = listOfNotNull(
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
+            if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
             if (prefs.adultEnabled) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
@@ -210,6 +257,7 @@ class VodHomeActivity : AppCompatActivity() {
             bar.addView(accountBadge(36))
         }
         paintNav()
+        if (focused != null) navItems.firstOrNull { it.key == focused }?.box?.requestFocus()
     }
 
     /** L'onglet visité s'allume : or, avec sa lueur. */
@@ -217,7 +265,7 @@ class VodHomeActivity : AppCompatActivity() {
         val tv = isTv()
         for (n in navItems) {
             val on = n.key == current
-            val c = if (on) Ui.GOLD2 else Ui.MUTED
+            val c = if (on) Ui.GOLD2 else if (n.key == "hockey" && hockeyHot) Color.parseColor("#FF6B7A") else Ui.MUTED
             n.icon.setColorFilter(c); n.text.setTextColor(c)
             if (on) n.text.setShadowLayer(14f, 0f, 0f, Fx.alpha(Ui.GOLD, 0.9f)) else n.text.setShadowLayer(0f, 0f, 0f, 0)
             if (tv) n.box.background = if (on) GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Fx.alpha(Ui.GOLD, 0.26f), Fx.alpha(Fx.EMERALD, 0.14f))).apply { cornerRadius = dpf(22f); setStroke(dp(1), Fx.alpha(Ui.GOLD2, 0.65f)) } else null
@@ -246,6 +294,7 @@ class VodHomeActivity : AppCompatActivity() {
             "films" -> BrowseScreen(this, "film", "Films")
             "series" -> BrowseScreen(this, "serie", "Séries")
             "search" -> SearchScreen(this)
+            "hockey" -> HockeyScreen(this)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)
         }
@@ -469,5 +518,6 @@ class VodHomeActivity : AppCompatActivity() {
         const val EXTRA_PLAY_TORRENT = "playTorrent"
         const val EXTRA_PLAY_FILE = "playFile"
         const val EXTRA_PLAY_TITLE = "playTitle"
+        const val EXTRA_TAB = "tab"
     }
 }

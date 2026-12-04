@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Mise à jour de l'application par elle-même : Android demande toujours la confirmation de l'utilisateur -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Rappel avant un match, à l'heure prévue : sans alarme exacte, Android peut le retarder d'une heure -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- Voir les applications vidéo installées (réglage « Lecteur externe ») -->
     <queries>
@@ -109,6 +112,8 @@
         <service android:name=".ReachableService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Écoute des lectures lancées par le membre depuis le site (télécommande à distance)" />
         </service>
+        <!-- Rappel avant un match des Canadiens (alarme posée par l'application) -->
+        <receiver android:name=".HockeyAlarmReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -739,6 +739,12 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Une courte [b]intro[/b] à la fleur de lys au démarrage (un toucher ou une touche la passe) ; le logo animé pendant les chargements.\n` +
         `• Si le site ne répond pas, l'application le dit en clair et propose de réessayer ; ce qui était déjà affiché reste à l'écran.\n` +
         `\n` +
+        `[b]Hockey : les matchs des Canadiens[/b]\n` +
+        `• Un onglet [b]Hockey[/b] apparaît quand le site suit les matchs : le match du moment (décompte, puis pointage, période et temps restant), les [b]prochains matchs[/b] avec ceux qui seront diffusés sur Seeduction, et les [b]résultats[/b]. L'onglet devient rouge quand un match approche ou se joue.\n` +
+        `• [b]Regarder[/b] : la [b]salle d'attente[/b] ouvre une heure avant la diffusion avec le décompte ; la diffusion [url=/canadiens-en-direct]Canadiens en direct[/url] démarre ensuite toute seule. L'application n'ajoute rien sur l'image : le pointage et les logos sont ceux écrits dans la diffusion.\n` +
+        `• [b]Rappels[/b] : l'appareil te prévient avant chaque match, aux mêmes délais que le site. Toucher la notification d'un match diffusé ouvre la salle d'attente. Ils suivent aussi tes préférences de notification du site ([b]Avant-match du Canadien[/b]). Certaines télés n'affichent pas les notifications : un court message apparaît à l'écran quand c'est possible.\n` +
+        `• [b]Tu n'en veux pas ?[/b] Paramètres > Hockey : masque la section, ou garde-la et coupe seulement les rappels.\n` +
+        `\n` +
         `[b]Paramètres[/b]\n` +
         `• [b]Lecteur intégré[/b] (par défaut) ou [b]lecteur externe[/b] (VLC, MX Player… : l'application ne suit alors ni la reprise ni le statut sur le site), [b]Affichage[/b] automatique, TV ou téléphone, [b]partage en Wi-Fi seulement[/b], [b]Mes téléchargements[/b], déconnexion, recherche de mise à jour et journal de diagnostic.\n` +
         `\n` +
@@ -960,7 +966,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
       keywords: 'direct, diffusion, en direct, live, stream, flux, calendrier, programmation, émission, podcast, vidéo, relais',
       isFaq: true,
       content:
-        `La page [b]Canadiens en direct[/b] diffuse les émissions en direct planifiées par l'équipe, directement dans le site.\n` +
+        `La page [b]Canadiens en direct[/b] diffuse les émissions en direct planifiées par l'équipe, directement dans le site. Les matchs se regardent aussi dans [url=/wiki/guide-cinema]Seeduction TV[/url] (onglet Hockey), avec rappels sur l'appareil.\n` +
         `\n` +
         `[b]Être prévenu avant le début[/b] : environ [b]10 minutes avant[/b] chaque diffusion du calendrier (un match du Canadien, une émission...), tu reçois une notification (et un avis sur ton téléphone si tu les as activés) avec le lien vers [url=/canadiens-en-direct]Canadiens en direct[/url]. Tu peux la couper dans les préférences de notifications, sous [b]Nouvelles et événements[/b]. L'équipe règle le délai (ou le coupe) dans Admin > Direct. Pour un [b]match du Canadien[/b] du calendrier de la LNH, un [b]avis d'avant-match[/b] part aussi environ 15 minutes avant la mise au jeu, avec le même lien (sauf quand une diffusion du calendrier Direct commence au même moment : un seul avis) ; tu le coupes à part dans tes notifications, sous [b]Avant-match du Canadien[/b], sans toucher aux buts du Canadien.\n\n` +
         `[b]Où le trouver ?[/b]\n` +

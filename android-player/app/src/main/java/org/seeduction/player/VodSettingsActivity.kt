@@ -173,6 +173,30 @@ class VodSettingsActivity : AppCompatActivity() {
         }
         col.addView(card(*rows.toTypedArray()))
 
+        // --- Hockey (seulement si le site suit les matchs)
+        if (prefs.hockeyEnabled && prefs.vodToken != null) {
+            col.addView(section("Hockey"))
+            fun toggle(title: String, checked: Boolean, change: (Boolean) -> Unit) = Switch(this).apply {
+                text = title; setTextColor(Ui.TEXT); textSize = 15f; typeface = Ui.bold; isChecked = checked; setPadding(dp(16), dp(14), dp(16), dp(4))
+                setOnCheckedChangeListener { _, on -> change(on) }
+            }
+            fun explain(text: String) = label(text, 12.5f, Ui.MUTED).apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) }
+            val parts = mutableListOf<View>(
+                toggle("Afficher la section Hockey", prefs.hockeyShow) { prefs.hockeyShow = it; HockeyReminders.schedule(this); render() },
+                explain("Les matchs des Canadiens dans le menu : prochains matchs, résultats et diffusion en direct. Masquée, elle ne t'envoie aucun rappel."),
+            )
+            if (prefs.hockeyShow) {
+                parts.add(divider())
+                parts.add(toggle("Me prévenir avant les matchs", prefs.hockeyReminders) { on -> prefs.hockeyReminders = on; if (on) askNotificationPermission(); HockeyReminders.schedule(this); render() })
+                parts.add(explain("Un rappel sur cet appareil, aux mêmes moments que sur le site. Il suit aussi tes préférences de notification du site."))
+                if (prefs.hockeyReminders && !notificationsAllowed()) {
+                    parts.add(divider())
+                    parts.add(action("Autoriser les notifications", "Android les bloque pour Seeduction TV : sans elles, aucun rappel n'apparaît.") { openNotificationSettings() })
+                }
+            }
+            col.addView(card(*parts.toTypedArray()))
+        }
+
         // --- Section XXX (seulement si le contenu pour adultes est activé dans le compte)
         if (prefs.adultEnabled && prefs.vodToken != null) {
             col.addView(section("Section XXX"))
@@ -188,7 +212,7 @@ class VodSettingsActivity : AppCompatActivity() {
             divider(),
             action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")
-                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); HockeyReminders.schedule(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                     .setNegativeButton("Annuler", null).show()
             },
             divider(),
@@ -205,6 +229,22 @@ class VodSettingsActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Journal de Seeduction TV").putExtra(Intent.EXTRA_TEXT, log), "Envoyer le journal"))
             },
         ))
+    }
+
+    private fun notificationsAllowed() = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+
+    private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { render() }
+
+    private fun askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun openNotificationSettings() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) openSystem(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName),
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        else openSystem(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     }
 
     private fun measureNow() {

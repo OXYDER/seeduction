@@ -327,6 +327,15 @@ export class LiveService {
     return visible.some((s) => occurrencesBetween(s, from, to, cfg.timezone).some((o) => o.start.getTime() >= from.getTime() && o.start.getTime() <= to.getTime()));
   }
 
+  /** Les diffusions prévues entre deux instants (flux et créneaux actifs seulement) : rien si les directs sont arrêtés. */
+  async broadcasts(from: Date, to: Date): Promise<{ start: number; end: number }[]> {
+    const cfg = await this.config();
+    if (!cfg.enabled) return [];
+    const [rows, streams] = await Promise.all([this.prisma.liveSlot.findMany(), this.prisma.liveStream.findMany()]);
+    const visible = this.slotLikes(rows).filter((s) => streams.find((x) => x.id === s.streamId)?.enabled);
+    return visible.flatMap((s) => occurrencesBetween(s, from, to, cfg.timezone)).map((o) => ({ start: o.start.getTime(), end: o.end.getTime() }));
+  }
+
   async remind(now = new Date()) {
     const cfg = await this.config();
     if (!cfg.enabled || !cfg.notifyMinutes) return [];

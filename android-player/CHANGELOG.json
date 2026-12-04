@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-12-04",
+    "notes": [
+      "Nouvel onglet Hockey : les matchs des Canadiens, les prochains rendez-vous et les résultats, selon ce que le site suit.",
+      "Direct du match dans l'application : salle d'attente avec décompte, la diffusion démarre toute seule.",
+      "Rappel sur l'appareil avant chaque match, aux mêmes délais que le site.",
+      "Paramètres > Hockey : la section et les rappels peuvent être désactivés."
+    ]
+  },
+  {
     "version": "1.7.15",
     "date": "2026-12-04",
     "notes": [

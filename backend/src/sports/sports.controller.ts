@@ -19,6 +19,19 @@ export class SportsController {
     return d && (d as any).enabled ? { ...d, goalSound: await this.sports.goalSoundUrl() } : d;
   }
 
+  /** « Hockey » dans Seeduction TV : matchs à venir et passés, direct, rappels. */
+  @UseGuards(JwtAuthGuard)
+  @Get('app')
+  app(@Request() req: any) { return this.sports.appData(req.user.userId); }
+
+  /** Logo d'une équipe en PNG (l'application Android n'affiche pas le SVG). */
+  @Get('logo-png/:abbrev')
+  async logoPng(@Param('abbrev') abbrev: string, @Res() res: any) {
+    const png = await this.sports.logoPng(String(abbrev).toUpperCase());
+    if (!png) throw new NotFoundException();
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(png, 'base64'));
+  }
+
   /** Le son de but choisi par l'administration (public : joué par le navigateur des membres). */
   @Get('goal-sound')
   async goalSound(@Res() res: any) {

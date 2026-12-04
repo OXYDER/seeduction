@@ -153,7 +153,7 @@ class Prefs(ctx: Context) {
     /** Session du catalogue « Seeduction TV » (obtenue en saisissant le code d'association affiché sur le site) et son pseudo. */
     var vodToken: String?
         get() = p.getString("vodToken", null)
-        set(v) { p.edit().apply { if (v == null) { remove("vodToken"); remove("vodAvatar"); remove("vodStatus"); remove("vodStatusDetail") } else putString("vodToken", v) }.apply() }
+        set(v) { p.edit().apply { if (v == null) { listOf("vodToken", "vodAvatar", "vodStatus", "vodStatusDetail", "hockeyEnabled", "hockeyPlan", "hockeyRefreshedAt").forEach { remove(it) } } else putString("vodToken", v) }.apply() }
     var vodUser: String?
         get() = p.getString("vodUser", null)
         set(v) { p.edit().apply { if (v == null) remove("vodUser") else putString("vodUser", v) }.apply() }
@@ -175,6 +175,33 @@ class Prefs(ctx: Context) {
     var adultEnabled: Boolean
         get() = p.getBoolean("adultEnabled", false)
         set(v) { p.edit().putBoolean("adultEnabled", v).apply() }
+
+    /** Dernière réponse du site : suit-il les matchs des Canadiens ? (pour dessiner le menu sans attendre) */
+    var hockeyEnabled: Boolean
+        get() = p.getBoolean("hockeyEnabled", false)
+        set(v) { p.edit().putBoolean("hockeyEnabled", v).apply() }
+
+    /** Choix du membre : montrer la section Hockey, et prévenir avant les matchs (Paramètres > Hockey). */
+    var hockeyShow: Boolean
+        get() = p.getBoolean("hockeyShow", true)
+        set(v) { p.edit().putBoolean("hockeyShow", v).apply() }
+    var hockeyReminders: Boolean
+        get() = p.getBoolean("hockeyReminders", true)
+        set(v) { p.edit().putBoolean("hockeyReminders", v).apply() }
+
+    /** Rappels prévus (JSON), ceux déjà montrés et les alarmes posées. */
+    var hockeyPlan: String
+        get() = p.getString("hockeyPlan", "[]") ?: "[]"
+        set(v) { p.edit().putString("hockeyPlan", v).apply() }
+    var hockeyShown: Set<String>
+        get() = p.getStringSet("hockeyShown", emptySet())?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("hockeyShown", v).apply() }
+    var hockeyAlarms: Set<String>
+        get() = p.getStringSet("hockeyAlarms", emptySet())?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("hockeyAlarms", v).apply() }
+    var hockeyRefreshedAt: Long
+        get() = p.getLong("hockeyRefreshedAt", 0)
+        set(v) { p.edit().putLong("hockeyRefreshedAt", v).apply() }
 
     /** Identifiant tiré au hasard à la première ouverture : il sert au site à reconnaître cet appareil (liste « Mes appareils »). */
     val deviceKey: String
