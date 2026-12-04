@@ -4949,3 +4949,13 @@ button.stat-chip.on { background: #5b3bd6 !important; border-color: #8b5cf6 !imp
 .lm-page button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.07); border: 0; color: inherit; font-size: 18px; line-height: 1; box-shadow: none; filter: none; }
 .lm-page button:disabled { opacity: 0.3; }
 @media (max-width: 760px) { .lm-page { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); } .lm-page-sub { display: none; } }
+
+/* ---- Retour en haut (BackToTop.tsx) : en bas à droite, au-dessus des bulles de discussion ---- */
+button.to-top {
+  position: fixed; right: 18px; bottom: 84px; z-index: 110; width: 46px; height: 46px; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(12, 15, 28, 0.9); border: 1px solid var(--border-gold);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); animation: tipIn .2s ease both;
+}
+button.to-top:hover { background: var(--acc1, var(--gold)); color: var(--on-acc, #fff); }
+body:has(.mini-live) button.to-top { bottom: 270px; }
+@media (max-width: 900px) { button.to-top { right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); width: 42px; height: 42px; } }
