@@ -111,6 +111,8 @@ bug = {"state": "none", "score": "", "period": "", "remaining": None, "running":
 bug_lock = threading.Lock()
 textes = {}
 dernier_redemarrage = [0.0]
+logos_a_relire = [False]  # un logo d'équipe a changé et ffmpeg affiche encore l'ancien
+redemarrage_lock = threading.Lock()
 
 
 def filtre_logo():
@@ -242,11 +244,26 @@ def ecrire_bug():
     ecrire_fichier(os.path.join(BUG, "cheer.txt"), cheer)
 
 
+def relancer_pour_logos(maintenant=None):
+    """ffmpeg ne relit les logos qu'à son démarrage : on le relance (une coupure de quelques secondes), au plus une fois par minute.
+    Un changement arrivé pendant cette minute reste en attente, il n'est pas perdu."""
+    with redemarrage_lock:
+        now = maintenant if maintenant is not None else time.time()
+        if not logos_a_relire[0] or now - dernier_redemarrage[0] <= 60:
+            return
+        logos_a_relire[0] = False
+        n = lire("canal")
+        if n and actif(n):
+            dernier_redemarrage[0] = now
+            systemctl("restart", "--no-block", "relais-live@" + n)
+
+
 def boucle_bug():
     # Cinq fois par seconde : le temps restant change dès que la seconde tourne (et non avec un retard variable), donc il défile régulièrement.
     while True:
         try:
             ecrire_bug()
+            relancer_pour_logos()
         except OSError:
             pass
         time.sleep(0.2)
@@ -461,11 +478,11 @@ class Demande(BaseHTTPRequestHandler):
                 ecrire_bug()
             except OSError:
                 pass
-            # Un logo d'équipe a changé (nouveau match) : ffmpeg ne relit pas l'image tout seul, on le relance (une coupure de quelques secondes, au plus une fois par minute).
-            n = lire("canal")
-            if changed and n and actif(n) and time.time() - dernier_redemarrage[0] > 60:
-                dernier_redemarrage[0] = time.time()
-                systemctl("restart", "--no-block", "relais-live@" + n)
+            # Un logo d'équipe a changé (nouveau match) : ffmpeg doit être relancé pour le lire. Arrêté, il le lira simplement en démarrant.
+            if changed:
+                n = lire("canal")
+                logos_a_relire[0] = bool(n) and actif(n)
+                relancer_pour_logos()
             return self.repondre(200, {"ok": True, "logo": logo_actif()})
         if self.command == "PUT" and chemin == "/controle/source":
             longueur = int(self.headers.get("Content-Length") or 0)
