@@ -8,6 +8,9 @@
   python3 tools/tunnel-cloudflare.py --appliquer --seulement NOM       bascule un seul nom (essai)
   python3 tools/tunnel-cloudflare.py --appliquer                       bascule tous les sites
   python3 tools/tunnel-cloudflare.py --appliquer --admin               bascule les pages d'administration (après Cloudflare Access)
+  python3 tools/tunnel-cloudflare.py --par-npm DOMAINE                 les noms de ce domaine déjà dans le tunnel :
+      les faire passer par NPM au lieu d'aller directement au service (avec --appliquer ; --seulement NOM pour essayer).
+      Chaque nom est vérifié ensuite, et remis comme avant s'il ne répond pas comme avant.
   python3 tools/tunnel-cloudflare.py --annuler FICHIER                 remet les noms d'une bascule comme avant
 
 La clé API Cloudflare est demandée au clavier et n'est écrite nulle part. Permissions nécessaires :
@@ -126,6 +129,8 @@ def parse_npm(text):
             'ip_rules': bool(re.search(r'^\s*(allow|deny)\s+(?!all\b)', block, flags=re.M)),
             'proxy': bool(server),
             'custom': 'custom/server_proxy[.]conf' in block,
+            'websocket': 'http_upgrade' in block,
+            'aliases': [n.lower() for n in names],
         }
         for n in names:
             if not any(h['name'] == n.lower() for h in hosts):
@@ -262,7 +267,12 @@ def rule_for(host, address, test_tls):
         return {'hostname': name, 'service': 'http://%s:80' % address, 'originRequest': {}}
     origin = {'originServerName': name}
     if test_tls and not certificate_ok(address, name):
-        origin['noTLSVerify'] = True  # certificat absent ou périmé : la liaison reste chiffrée sur le réseau local
+        # le certificat d'un autre nom de la même entrée NPM fait l'affaire (« www » ajouté après coup, par exemple)
+        other = next((a for a in host.get('aliases', []) if a != name and '*' not in a and certificate_ok(address, a)), None)
+        if other:
+            origin = {'originServerName': other}
+        else:
+            origin['noTLSVerify'] = True  # certificat absent ou périmé : la liaison reste chiffrée sur le réseau local
     return {'hostname': name, 'service': 'https://%s:443' % address, 'originRequest': origin}
 
 
@@ -281,6 +291,19 @@ def probe(url):
     except urllib.error.HTTPError as e:
         return e.code, e.headers.get('Location')
     except Exception as e:  # noqa: BLE001 - une vérification ratée ne doit pas interrompre la suite
+        return None, str(getattr(e, 'reason', e))
+
+
+def page(url):
+    """(code, titre de la page ou destination du renvoi) : de quoi reconnaître un site avant et après."""
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(urllib.request.Request(url, headers={'User-Agent': 'verification-tunnel/1.0'}), timeout=20) as r:
+            found = re.search(r'<title[^>]*>(.*?)</title>', r.read(65536).decode('utf-8', 'replace'), flags=re.S | re.I)
+            return r.status, found.group(1).strip() if found else ''
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get('Location') or ''
+    except Exception as e:  # noqa: BLE001
         return None, str(getattr(e, 'reason', e))
 
 
@@ -324,10 +347,118 @@ def token_from_user():
     return token.strip()
 
 
+def replace_rules(config, rules):
+    """Remplace les règles de même nom à leur place ; les autres s'ajoutent avant la règle finale."""
+    new = {r['hostname']: r for r in rules}
+    present = {r.get('hostname') for r in config['ingress']}
+    config = dict(config, ingress=[new.get(r.get('hostname'), r) for r in config['ingress']])
+    missing = [r for r in rules if r['hostname'] not in present]
+    return with_rules(config, missing) if missing else config
+
+
+def via_npm(args):
+    """Les noms d'un domaine déjà dans le tunnel : les faire passer par NPM. Le DNS ne change pas."""
+    domain = args.par_npm.lower()
+    hosts = {h['name']: h for h in parse_npm(read_npm(args.conteneur, args.npm_conf))}
+    cf = Cloudflare(token_from_user())
+    zones = cf.paged('/zones')
+    acc, tunnel = pick_tunnel(cf, sorted({z['account']['id'] for z in zones}), args.tunnel)
+    tid = tunnel['id']
+    config = get_config(cf, acc, tid)
+    address = args.adresse or lan_address()
+    already = {'https://%s:443' % address, 'http://%s:80' % address}
+
+    chosen, skipped = [], []
+    for old in config['ingress']:
+        name = old.get('hostname')
+        if not name or not (name == domain or name.endswith('.' + domain)) or (args.seulement and name not in args.seulement):
+            continue
+        host = hosts.get(name)
+        port = urllib.parse.urlsplit(old['service']).port
+        reason = None
+        if old['service'] in already:
+            reason = 'passe déjà par NPM'
+        elif name in args.sauf:
+            reason = 'exclu à ta demande'
+        elif not host:
+            apex = name[4:] if name.startswith('www.') else None
+            reason = ('ajoute-le aux « Domain Names » de %s dans NPM, puis relance' % apex if apex in hosts
+                      else "NPM ne le connaît pas : il reste tel quel")
+        elif host['ip_rules']:
+            reason = 'NPM le limite par adresse IP : à vérifier à la main'
+        elif host['proxy'] and not host['custom']:
+            reason = "sa configuration NPM n'accepte pas le réglage « adresse réelle » : ré-enregistre-le dans NPM"
+        elif host['proxy'] and port and host['port'] != port:
+            reason = "NPM l'envoie au port %s, le tunnel au port %s : corrige d'abord NPM" % (host['port'], port)
+        if reason:
+            skipped.append((name, reason))
+        else:
+            chosen.append((old, host, rule_for(host, address, not args.sans_test_tls)))
+
+    print('\nTunnel : %s   ·   domaine : %s' % (tunnel['name'], domain))
+    if skipped:
+        print('\nLaissés tels quels :')
+        for name, reason in skipped:
+            print('  - %-28s %s' % (name, reason))
+    print('\nÀ faire passer par NPM (%d) :' % len(chosen))
+    for old, host, new in chosen:
+        target = '%s:%s' % (host['server'], host['port']) if host['proxy'] else 'renvoi vers une autre adresse'
+        print('  + %-28s %s  ->  NPM %s  ->  %s' % (host['name'], old['service'], new['service'], target))
+        if new['originRequest'].get('noTLSVerify'):
+            print('      (certificat non vérifié)')
+        if host['proxy'] and not host['websocket']:
+            print('      !! « Websockets Support » ne semble pas coché dans NPM : coche-le avant (messagerie en direct)')
+    if not chosen:
+        print('  rien')
+        return
+    needs_realip = any(h['proxy'] for _, h, _ in chosen)
+    if needs_realip and realip_state(args.conteneur) == 'absent':
+        print('\nNPM recevra aussi un réglage (%s) pour voir la vraie adresse des visiteurs.' % REALIP_FILE)
+    if not args.appliquer:
+        print('\nRien n\'a été modifié. Ajoute --appliquer pour le faire.')
+        return
+    if not ask('\nModifier %s' % ('cette route' if len(chosen) == 1 else 'ces %d routes' % len(chosen))):
+        print('Annulé, rien n\'a été modifié.')
+        return
+
+    before = {h['name']: page('https://%s/' % h['name']) for _, h, _ in chosen}
+    backup = args.sauvegarde or 'tunnel-sauvegarde-%s.json' % time.strftime('%Y%m%d-%H%M%S')
+    save(backup, {'type': 'routes', 'account': acc, 'tunnel': tid, 'rules_before': [o for o, _, _ in chosen], 'config_before': config})
+    print('Sauvegarde : %s' % os.path.abspath(backup))
+    if needs_realip:
+        install_realip(args.conteneur)
+    put_config(cf, acc, tid, replace_rules(get_config(cf, acc, tid), [n for _, _, n in chosen]))
+
+    print('\nVérification (patiente quelques secondes)...')
+    time.sleep(float(os.environ.get('VERIFY_WAIT', '10')))
+    bad = []
+    for old, host, _ in chosen:
+        name = host['name']
+        after = page('https://%s/' % name)
+        works = after[0] is not None and after[0] < 500
+        same = after == before[name] or (not host['proxy'] and works and 300 <= after[0] < 400)
+        note = ' (page différente)' if works and not same and after[0] == before[name][0] else ''
+        print('  %s %-28s avant %s, après %s%s' % ('OK ' if works and same else '!! ', name, before[name][0], after[0] if after[0] is not None else after[1], note))
+        if not (works and same):
+            bad.append(old)
+    if bad:
+        put_config(cf, acc, tid, replace_rules(get_config(cf, acc, tid), bad))
+        print('\nRemis comme avant (la réponse n\'était plus la même) : %s' % ', '.join(r['hostname'] for r in bad))
+        print('Vérifie dans NPM où ces noms sont envoyés, puis relance.')
+    if len(bad) < len(chosen):
+        print('\nPour revenir en arrière :  python3 %s --annuler %s' % (sys.argv[0], backup))
+
+
 def undo(cf, path):
     with open(path, encoding='utf-8') as f:
         saved = json.load(f)
     acc, tid = saved['account'], saved['tunnel']
+    if saved.get('type') == 'routes':
+        print('Anciennes routes à remettre : %s' % ', '.join(r['hostname'] for r in saved['rules_before']))
+        if ask('Continuer'):
+            put_config(cf, acc, tid, replace_rules(get_config(cf, acc, tid), saved['rules_before']))
+            print('Routes remises comme avant. Terminé.')
+        return
     names = [c['name'] for c in saved['changes']]
     print('Remise en place de : %s' % ', '.join(names))
     if not ask('Continuer'):
@@ -349,6 +480,9 @@ def undo(cf, path):
 def run(args):
     if args.annuler:
         undo(Cloudflare(token_from_user()), args.annuler)
+        return
+    if args.par_npm:
+        via_npm(args)
         return
 
     hosts = parse_npm(read_npm(args.conteneur, args.npm_conf))
@@ -456,6 +590,7 @@ def main(argv=None):
     p.add_argument('--admin', action='store_true', help="les pages d'administration au lieu des sites")
     p.add_argument('--seulement', action='append', default=[], metavar='NOM', help='ne traiter que ce nom (répétable)')
     p.add_argument('--sauf', action='append', default=[], metavar='NOM', help='laisser ce nom tel quel (répétable)')
+    p.add_argument('--par-npm', metavar='DOMAINE', help='faire passer par NPM les noms de ce domaine déjà dans le tunnel')
     p.add_argument('--tunnel', help='nom du tunnel, s\'il y en a plusieurs')
     p.add_argument('--annuler', metavar='FICHIER', help='remettre comme avant à partir d\'une sauvegarde')
     p.add_argument('--conteneur', default='npm', help='nom du conteneur NPM (npm)')
