@@ -1,3 +1,5 @@
+import { useAuthStore } from '../store/auth';
+import { recallList, rememberList } from '../lib/snapshot';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -32,6 +34,7 @@ export default function Discover() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
+  const userId = useAuthStore((s) => s.user?.id);
   const [view, setView] = useViewMode('discover');
   const [prefs, setPrefs] = useListPrefs();
   const size = prefs.size;
@@ -45,9 +48,12 @@ export default function Discover() {
     const id = ++seq.current;
     setLoading(true);
     const done = (list: any[], n: number, append: boolean) => { if (id !== seq.current) return; setItems((cur) => (append ? [...cur, ...list] : list)); setTotal(n); setLoading(false); };
-    const fail = () => { if (id === seq.current) { setItems([]); setTotal(0); setLoading(false); } };
+    const known = page > 1 ? null : recallList<{ list: any[]; n: number }>('discover', key, userId);
+    if (known) done(known.list, known.n, false); // déjà vu : affiché tout de suite, puis rafraîchi
+    const fail = () => { if (id === seq.current && !known) { setItems([]); setTotal(0); setLoading(false); } };
+    const keep = (list: any[], n: number) => { if (page === 1) rememberList('discover', key, userId, { list, n }); };
     if (tab === 'pour-toi') {
-      api.get('/torrents/mine/recommended', { params: { limit: 60 } }).then((r) => done(r.data, r.data.length, false)).catch(fail);
+      api.get('/torrents/mine/recommended', { params: { limit: 60 } }).then((r) => { keep(r.data, r.data.length); done(r.data, r.data.length, false); }).catch(fail);
       return;
     }
     const params: Record<string, string | number> = { page, pageSize: size, sort: 'date' };
@@ -56,7 +62,7 @@ export default function Discover() {
     if (tab === 'a-seeder') { params.minSeeders = 1; params.maxSeeders = 2; params.sort = 'seeders'; params.order = 'asc'; }
     if (period && (tab === 'nouveautes' || tab === 'populaires')) params.period = period;
     if (cat) params.categoryId = cat;
-    api.get('/torrents', { params }).then((r) => done(r.data.items, r.data.total, page > 1)).catch(fail);
+    api.get('/torrents', { params }).then((r) => { keep(r.data.items, r.data.total); done(r.data.items, r.data.total, page > 1); }).catch(fail);
   }, [tab, period, mode, cat, page, size]);
 
   const showPeriod = tab === 'nouveautes' || tab === 'populaires';

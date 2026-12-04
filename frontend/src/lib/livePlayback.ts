@@ -1,4 +1,5 @@
-import Hls from 'hls.js';
+import type Hls from 'hls.js';
+import type { FragLoadedData } from 'hls.js';
 import { setVideoDelay } from './liveSync';
 
 /** Branche le direct (HLS) sur un élément <video> : lecteur de la page « Canadiens en direct » et mini-lecteur qui suit la navigation. */
@@ -9,6 +10,8 @@ interface AttachOptions {
   onConnecting: (b: boolean) => void;
   /** Message d'erreur affiché à l'utilisateur ('' = plus de problème). */
   onProblem: (message: string) => void;
+  /** Chaque morceau reçu (mesure de la qualité du direct). */
+  onFragment?: (data: FragLoadedData) => void;
 }
 
 const GIVE_UP = 30;
@@ -41,12 +44,19 @@ export function attachLive(v: HTMLVideoElement, url: string, o: AttachOptions): 
     return { hls: () => null, stop: () => { window.clearTimeout(timer); v.removeEventListener('error', onError); v.removeEventListener('playing', ready); v.removeAttribute('src'); v.load(); } };
   }
 
-  if (!Hls.isSupported()) { o.onProblem('Ton navigateur ne peut pas lire ce direct.'); return { hls: () => null, stop: () => undefined }; }
-  const hls = new Hls({ liveSyncDuration: 24, liveMaxLatencyDuration: 60, manifestLoadingTimeOut: 30_000, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2_000 });
+  // La bibliothèque vidéo est lourde : elle n'est téléchargée que lorsqu'on regarde vraiment un direct, jamais au chargement du site.
+  let hls: Hls | null = null;
+  let stopped = false;
+  const start = (Hls: typeof import('hls.js').default) => {
+  if (stopped) return;
+  if (!Hls.isSupported()) { o.onProblem('Ton navigateur ne peut pas lire ce direct.'); return; }
+  const h = new Hls({ liveSyncDuration: 24, liveMaxLatencyDuration: 60, manifestLoadingTimeOut: 30_000, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2_000 });
   const ready = () => { tries = 0; o.onConnecting(false); o.onProblem(''); };
-  hls.on(Hls.Events.MANIFEST_PARSED, ready);
-  hls.on(Hls.Events.FRAG_LOADED, ready);
-  hls.on(Hls.Events.ERROR, (_e, d) => {
+  hls = h;
+  h.on(Hls.Events.MANIFEST_PARSED, ready);
+  h.on(Hls.Events.FRAG_LOADED, ready);
+  h.on(Hls.Events.FRAG_LOADED, (_e, d) => o.onFragment?.(d));
+  h.on(Hls.Events.ERROR, (_e, d) => {
     if (!d.fatal) return;
     if (d.type === Hls.ErrorTypes.NETWORK_ERROR) {
       if (++tries > GIVE_UP) { giveUp(); return; }
@@ -54,13 +64,16 @@ export function attachLive(v: HTMLVideoElement, url: string, o: AttachOptions): 
       const manifest = d.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || d.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT || d.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR;
       window.clearTimeout(timer);
       // Une liste de lecture qui a échoué ne se recharge pas avec startLoad() : il faut la redemander.
-      timer = window.setTimeout(() => { if (manifest) hls.loadSource(url); else hls.startLoad(); }, Math.min(1000 * tries, 5000));
-    } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+      timer = window.setTimeout(() => { if (manifest) h.loadSource(url); else h.startLoad(); }, Math.min(1000 * tries, 5000));
+    } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) h.recoverMediaError();
     else o.onProblem('La lecture a été interrompue. Clique sur « Réessayer » ou recharge la page.');
   });
-  hls.loadSource(url);
-  hls.attachMedia(v);
-  return { hls: () => hls, stop: () => { window.clearTimeout(timer); hls.destroy(); } };
+  h.loadSource(url);
+  h.attachMedia(v);
+  };
+  o.onConnecting(true);
+  import('hls.js').then((m) => start(m.default), () => { if (!stopped) { o.onConnecting(false); o.onProblem('Le lecteur n\'a pas pu être chargé : recharge la page.'); } });
+  return { hls: () => hls, stop: () => { stopped = true; window.clearTimeout(timer); hls?.destroy(); } };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { recallList, rememberList } from '../lib/snapshot';
 import Pager from '../components/Pager';
 import { facetsFromParams } from '../lib/facets';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -85,6 +86,7 @@ export default function Browse() {
   const infinite = listPrefs.infinite;
   const effSize = infinite ? listPrefs.size : pageSize;
   const [loadingList, setLoadingList] = useState(false);
+  const userId = useAuthStore((s) => s.user?.id);
   const listSeq = useRef(0);
   const [scroll, setScroll] = useState({ key: '', page: 1 });
   // Les filtres sont ouverts par défaut sur ordinateur, fermés sur téléphone (ils prendraient tout l'écran avant la liste) ; le choix du membre est ensuite retenu.
@@ -112,6 +114,17 @@ export default function Browse() {
   useEffect(() => {
     const id = ++listSeq.current;
     setLoadingList(true);
+    const show = (data: any) => {
+      setItems((cur) => (infinite && effPage > 1 ? [...cur, ...data.items.filter((n: any) => !cur.some((o) => o.id === n.id))] : data.items));
+      setTotal(data.total);
+      setTotalTorrents(data.totalTorrents ?? data.total);
+      setTotalSize(typeof data.totalSize === 'number' ? data.totalSize : null);
+      setCatalog(data.catalog ?? null);
+    };
+    // liste déjà vue : affichée tout de suite, puis remplacée par la réponse du serveur
+    const memoKey = `${filterKey}|${effPage}|${effSize}`;
+    const known = infinite && effPage > 1 ? null : recallList<any>('browse', memoKey, userId);
+    if (known) show(known);
     api.get('/torrents', {
       params: {
         search: parsed.name, categoryId, uploaderId, page: effPage, pageSize: effSize, sort, order,
@@ -129,11 +142,8 @@ export default function Browse() {
       },
     }).then((r) => {
       if (id !== listSeq.current) return; // réponse d'une requête déjà dépassée
-      setItems((cur) => (infinite && effPage > 1 ? [...cur, ...r.data.items.filter((n: any) => !cur.some((o) => o.id === n.id))] : r.data.items));
-      setTotal(r.data.total);
-      setTotalTorrents(r.data.totalTorrents ?? r.data.total);
-      setTotalSize(typeof r.data.totalSize === 'number' ? r.data.totalSize : null);
-      setCatalog(r.data.catalog ?? null);
+      show(r.data);
+      if (!(infinite && effPage > 1)) rememberList('browse', memoKey, userId, r.data);
     }).catch(() => undefined).finally(() => { if (id === listSeq.current) setLoadingList(false); });
   }, [view, parsed.name, categoryId, uploaderId, effPage, effSize, infinite, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
 

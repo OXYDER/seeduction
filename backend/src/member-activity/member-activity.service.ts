@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleDestroy } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
 
@@ -29,13 +29,32 @@ const AUDIT_LABEL: Record<string, string> = {
   TORRENT_APPROVE: 'Approuve un torrent', TORRENT_HOLD: 'Demande une correction sur un torrent', TORRENT_REJECT: 'Rejette un torrent', TORRENT_EDIT: 'Modifie un torrent', TORRENT_DELETE: 'Supprime un torrent',
 };
 
+/** Les actions sont gardées en mémoire et écrites en un seul lot : toutes les 20 s, ou dès qu'il y en a 200. */
+const FLUSH_MS = 20_000;
+const FLUSH_AT = 200;
 const RETENTION_DAYS = Math.max(7, Number(process.env.MEMBER_ACTIVITY_DAYS ?? 180) || 180);
 
 /** Journal des actions de chaque membre (voir MemberActivityInterceptor) : écriture sans jamais bloquer ni faire échouer l'action. */
 @Injectable()
-export class MemberActivityService {
+export class MemberActivityService implements OnModuleDestroy {
   private readonly logger = new Logger(MemberActivityService.name);
   private readonly recent = new Map<string, number>();
+  private waiting: any[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  onModuleDestroy() { return this.flush(); }
+
+  /** Écrit ce qui attend. Un échec ne bloque rien : ces lignes sont abandonnées et signalées. */
+  async flush(): Promise<void> {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    const rows = this.waiting.splice(0);
+    if (!rows.length) return;
+    try {
+      await this.prisma.memberActivity.createMany({ data: rows });
+    } catch (err: any) {
+      this.logger.warn(`Journal d'activité : ${rows.length} ligne(s) non écrite(s) (${err?.message ?? err})`);
+    }
+  }
 
   constructor(private prisma: PrismaService) {}
 
@@ -49,12 +68,13 @@ export class MemberActivityService {
         this.recent.set(key, now);
         if (this.recent.size > 5000) for (const [k, t] of this.recent) if (now - t > 10 * 60_000) this.recent.delete(k);
       }
-      await this.prisma.memberActivity.create({
-        data: {
-          accountId: a.accountId, userId: a.userId, category: a.category, action: a.action.slice(0, 120),
-          targetType: a.targetType, targetId: a.targetId, detail: a.detail ? a.detail.replace(/\s+/g, ' ').slice(0, 300) : null, ip: a.ip,
-        },
+      this.waiting.push({
+        accountId: a.accountId, userId: a.userId, category: a.category, action: a.action.slice(0, 120),
+        targetType: a.targetType, targetId: a.targetId, detail: a.detail ? a.detail.replace(/\s+/g, ' ').slice(0, 300) : null, ip: a.ip,
+        createdAt: new Date(),
       });
+      if (this.waiting.length >= FLUSH_AT) await this.flush();
+      else if (!this.timer) { this.timer = setTimeout(() => void this.flush(), FLUSH_MS); this.timer.unref?.(); }
     } catch (err: any) {
       this.logger.warn(`Journal d'activité : écriture impossible (${err?.message ?? err})`);
     }
@@ -72,6 +92,7 @@ export class MemberActivityService {
    * les connexions et l'historique de modération (journal d'audit), ou vide pour tout ce que le membre a fait.
    */
   async list(userId: string, opts: { page: number; category?: string; pageSize?: number }) {
+    await this.flush(); // l'équipe voit tout, y compris les dernières secondes
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, parentId: true, username: true } });
     if (!user) throw new NotFoundException('Utilisateur introuvable');
     const accountId = user.parentId ?? user.id;

@@ -1,6 +1,7 @@
 import { useAuthStore } from './auth';
 import { useMessenger } from './messenger';
 import { useDmStore } from './dm';
+import { clearSnapshots } from '../lib/snapshot';
 
 /**
  * Quand la session change (déconnexion, session expirée, autre compte ou autre profil), les connexions temps réel ouvertes avec
@@ -11,5 +12,6 @@ useAuthStore.subscribe((state, prev) => {
   if (state.accessToken !== prev.accessToken || state.user?.id !== prev.user?.id) {
     useMessenger.getState().disconnect();
     useDmStore.getState().disconnect();
+    if (!state.accessToken || state.user?.id !== prev.user?.id) clearSnapshots();
   }
 });

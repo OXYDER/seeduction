@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from '../lib/roles';
 import Emo from './Emo';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -7,7 +8,6 @@ import { useMailStore } from '../store/mail';
 import { CLASS_LABEL } from '../lib/memberClass';
 
 const RANK: Record<string, number> = { USER: 0, UPLOADER: 1, MODERATOR: 2, SUPER_MODERATOR: 3, ADMIN: 4, OWNER: 5 };
-const ROLE_LABEL: Record<string, string> = { USER: 'Membre', UPLOADER: 'Uploader', MODERATOR: 'Modérateur', SUPER_MODERATOR: 'Super modérateur', ADMIN: 'Administrateur', OWNER: 'Propriétaire' };
 export { ROLE_LABEL };
 
 const toGo = (bytes: string | number) => (Number(bytes) / 1e9).toFixed(2);

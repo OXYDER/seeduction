@@ -10,7 +10,7 @@ import Avatar from './Avatar';
 import { formatBytes } from '../lib/format';
 import { lastSeenText } from '../lib/time';
 import { displayRank } from '../lib/memberClass';
-import { ROLE_LABEL } from './StaffUserPanel';
+import { ROLE_LABEL } from '../lib/roles';
 import { useAuthStore } from '../store/auth';
 import { useMessenger } from '../store/messenger';
 import { useMsgRequest } from '../store/msgRequest';

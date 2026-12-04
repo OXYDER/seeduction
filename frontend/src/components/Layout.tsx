@@ -1,3 +1,4 @@
+import { useSnapshot } from '../lib/snapshot';
 import Nick from './Nick';
 import Emo from './Emo';
 import Ic, { GROUP_IC } from './Ic';
@@ -190,7 +191,7 @@ function LayoutInner() {
   const { user, accessToken, logout, login } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useSnapshot<Profile | null>('profile', null);
   const navPrefs = useNavPrefs((st) => st.prefs); // style, taille et liens du menu de gauche (Profil > Compte > Menu de gauche)
   // Grand écran (menu latéral ou barre du haut) ou petit écran (tiroir) : la limite est celle de la mise en page mobile (980 px).
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 981px)').matches);
@@ -243,7 +244,7 @@ function LayoutInner() {
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, [topOpen]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useSnapshot<Category[]>('categories', []);
   // Torrents sans seeder que ce membre a déjà téléchargés : la pastille « Réanimation » l'invite à les remettre en seed.
   const [deadMine, setDeadMine] = useState(0);
   const [search, setSearch] = useState('');

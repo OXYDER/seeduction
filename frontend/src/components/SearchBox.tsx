@@ -7,7 +7,7 @@ import Avatar from './Avatar';
 import { CATEGORY_STYLE } from './Layout';
 import { TYPE_LABEL } from '../lib/entityLabels';
 import { displayRank } from '../lib/memberClass';
-import { ROLE_LABEL } from './StaffUserPanel';
+import { ROLE_LABEL } from '../lib/roles';
 import { clearSearchHistory, readSearchHistory, removeSearch } from '../lib/searchHistory';
 import { thumb } from '../lib/thumb';
 

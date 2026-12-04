@@ -1,7 +1,8 @@
-// Service worker minimal : cache l'app-shell pour permettre l'installation
-// (PWA) et un repli hors-ligne, sans jamais mettre en cache l'API ni les
-// routes d'announce du tracker (le site doit toujours refléter l'état réel).
-const CACHE_NAME = 'seeduction-shell-v3';
+// Service worker : garde la page d'entrée du site pour l'afficher tout de suite quand le serveur tarde (ou hors ligne) et permettre l'installation
+// (PWA), sans jamais mettre en cache l'API ni les routes d'announce du tracker (les données doivent toujours refléter l'état réel).
+const CACHE_NAME = 'seeduction-shell-v4';
+/** Au-delà de ce délai sans réponse, la page d'entrée gardée est affichée ; la réponse du serveur la remplacera pour la fois suivante. */
+const PAGE_WAIT_MS = 1500;
 const SHELL_ASSETS = ['/', '/logo-icon.png', '/logo-full.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -22,16 +23,37 @@ self.addEventListener('fetch', (event) => {
   // /assets/ : fichiers à empreinte déjà gardés par le navigateur (cache HTTP, 1 an) ; les repasser par le service worker ne ferait que les ralentir.
   if (event.request.method !== 'GET' || isApiOrTracker || url.pathname.startsWith('/assets/') || url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached ?? caches.match('/'))),
-  );
+  event.respondWith(event.request.mode === 'navigate' ? page(event) : staticFile(event));
 });
+
+/** Pages du site : le serveur d'abord ; s'il ne répond pas assez vite (ou pas du tout), la page d'entrée gardée. */
+async function page(event) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match('/');
+  const network = fetch(event.request).then((response) => {
+    if (response.ok && (response.headers.get('content-type') || '').includes('text/html')) cache.put('/', response.clone());
+    return response;
+  });
+  if (!cached) return network;
+  event.waitUntil(network.catch(() => undefined));
+  return Promise.race([
+    network.then((response) => (response.status >= 500 ? cached.clone() : response), () => cached.clone()),
+    new Promise((resolve) => setTimeout(() => resolve(cached.clone()), PAGE_WAIT_MS)),
+  ]);
+}
+
+/** Logos, icônes, thème : la copie gardée tout de suite, rafraîchie en arrière-plan. */
+async function staticFile(event) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(event.request);
+  const network = fetch(event.request).then((response) => {
+    if (response.ok) cache.put(event.request, response.clone());
+    return response;
+  });
+  if (!cached) return network;
+  event.waitUntil(network.catch(() => undefined));
+  return cached;
+}
 
 // ---------------------------------------------------------------------------
 // Notifications push : le serveur envoie { title, body, url, tag }. Si le site est déjà ouvert et visible, la notification est déjà dans la cloche :

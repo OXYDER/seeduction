@@ -31,3 +31,13 @@
     root.setAttribute('data-theme', 'prestige');
   }
 })();
+
+// Filet de sécurité : si la page affichée (gardée par le navigateur) demande un fichier du site qui n'existe plus après une mise à jour,
+// on oublie la copie gardée et on recharge, une seule fois.
+window.addEventListener('error', function (e) {
+  var t = e.target;
+  if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK') || String(t.src || t.href || '').indexOf('/assets/') < 0) return;
+  try { if (sessionStorage.getItem('sd-shell-reload')) return; sessionStorage.setItem('sd-shell-reload', '1'); } catch (x) { return; }
+  var forget = window.caches ? caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+  forget.then(function () { location.reload(); }, function () { location.reload(); });
+}, true);

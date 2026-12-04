@@ -6,7 +6,7 @@ import UserLink from '../components/UserLink';
 import WysiwygEditor from '../components/WysiwygEditor';
 import { Pagination } from '../components/ForumBits';
 import ReportButton from '../components/ReportButton';
-import { ROLE_LABEL } from '../components/StaffUserPanel';
+import { ROLE_LABEL } from '../lib/roles';
 import { bbcodeToHtml } from '../lib/bbcode';
 import { displayRank } from '../lib/memberClass';
 import Avatar from '../components/Avatar';

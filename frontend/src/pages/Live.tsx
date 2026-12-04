@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import Hls from 'hls.js';
+import type Hls from 'hls.js';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -38,7 +38,7 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
   const [problem, setProblem] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [attempt, setAttempt] = useState(0); // « Réessayer » : relance la connexion sans recharger la page
-  const hlsRef = useRef<Hls | null>(null);
+  const hlsRef = useRef<(() => Hls | null) | null>(null);
   const stats = useRef<StreamStats | null>(null); // délai et durée de téléchargement du dernier morceau reçu : alimentent le point de qualité (voir LiveControls)
   // Un seul plein écran : celui de la scène (lecteur + chat + réactions), bouton du coin haut droit. Si le navigateur met la vidéo seule en plein écran (double-clic, bouton natif
   // qu'il ne sait pas masquer), on la remet dans la scène.
@@ -56,12 +56,19 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    return watchLatency(v, () => hlsRef.current);
+    return watchLatency(v, () => hlsRef.current?.() ?? null);
   }, []);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    const h = attachLive(v, url, { muted, onConnecting: setConnecting, onProblem: setProblem });
+    stats.current = null;
+    const h = attachLive(v, url, {
+      muted, onConnecting: setConnecting, onProblem: setProblem,
+      onFragment: (d) => {
+        const st = d.frag.stats;
+        stats.current = { ttfb: Math.max(0, st.loading.first - st.loading.start), load: Math.max(0, st.loading.end - st.loading.start), dur: d.frag.duration };
+      },
+    });
     // Le navigateur refuse le son tant qu'on n'a pas touché à la page (rechargement, lien ouvert de l'extérieur) : la vidéo démarre alors sans le son, et le premier clic, le premier
     // toucher ou la première touche du clavier n'importe où sur la page l'active tout de suite. (Un clic sur la barre de commande du lecteur n'est pas compté : il fait ce qu'il dit.)
     const gestures = ['pointerdown', 'keydown', 'touchend'];
@@ -71,12 +78,7 @@ function Player({ url, muted, overlay }: { url: string; muted: boolean; overlay?
       for (const g of gestures) document.removeEventListener(g, onGesture, true);
     };
     if (!muted) for (const g of gestures) document.addEventListener(g, onGesture, true);
-    hlsRef.current = h.hls();
-    stats.current = null;
-    h.hls()?.on(Hls.Events.FRAG_LOADED, (_e, d) => {
-      const st = d.frag.stats;
-      stats.current = { ttfb: Math.max(0, st.loading.first - st.loading.start), load: Math.max(0, st.loading.end - st.loading.start), dur: d.frag.duration };
-    });
+    hlsRef.current = h.hls;
     return () => { for (const g of gestures) document.removeEventListener(g, onGesture, true); hlsRef.current = null; h.stop(); };
   }, [url, muted, attempt]);
   return (

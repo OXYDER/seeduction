@@ -1,3 +1,4 @@
+import { useSnapshot } from '../lib/snapshot';
 import Emo from './Emo';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
@@ -153,20 +154,20 @@ function CategoryRails({ rows }: { rows: { id: string; name: string; slug: strin
 export default function HomeStreaming() {
   const { categories } = useOutletContext<LayoutContext>();
   const user = useAuthStore((s) => s.user);
-  const [popular, setPopular] = useState<any[]>([]);
-  const [latest, setLatest] = useState<any[]>([]);
-  const [byCategory, setByCategory] = useState<{ id: string; name: string; slug: string; items: any[] }[]>([]);
-  const [topUploaders, setTopUploaders] = useState<any[]>([]);
-  const [stats, setStats] = useState<any>(null);
+  const [popular, setPopular] = useSnapshot<any[]>('home.popular', []);
+  const [latest, setLatest] = useSnapshot<any[]>('home.latest', []);
+  const [byCategory, setByCategory] = useSnapshot<{ id: string; name: string; slug: string; items: any[] }[]>('home.byCategory', []);
+  const [topUploaders, setTopUploaders] = useSnapshot<any[]>('home.topUploaders', []);
+  const [stats, setStats] = useSnapshot<any>('home.stats', null);
   const isStaffUser = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'].includes(user?.role ?? '');
-  const [tg, setTg] = useState<{ enabled?: boolean; inviteUrl?: string | null } | null>(null);
-  const [topics, setTopics] = useState<any[]>([]);
+  const [tg, setTg] = useSnapshot<{ enabled?: boolean; inviteUrl?: string | null } | null>('home.tg', null);
+  const [topics, setTopics] = useSnapshot<any[]>('home.topics', []);
   const [active, setActive] = useState<any[]>([]);
-  const [followed, setFollowed] = useState<any[]>([]);
-  const [recommended, setRecommended] = useState<any[]>([]);
-  const [because, setBecause] = useState<{ based: { id: string; title: string } | null; items: any[] }>({ based: null, items: [] });
-  const [atRisk, setAtRisk] = useState<any[]>([]);
-  const [free, setFree] = useState<any[]>([]);
+  const [followed, setFollowed] = useSnapshot<any[]>('home.followed', []);
+  const [recommended, setRecommended] = useSnapshot<any[]>('home.recommended', []);
+  const [because, setBecause] = useSnapshot<{ based: { id: string; title: string } | null; items: any[] }>('home.because', { based: null, items: [] });
+  const [atRisk, setAtRisk] = useSnapshot<any[]>('home.atRisk', []);
+  const [free, setFree] = useSnapshot<any[]>('home.free', []);
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
 
@@ -201,9 +202,10 @@ export default function HomeStreaming() {
           .then((r) => ({ id: c.id, name: c.name, slug: c.slug, items: r.data.items as any[] }))
           .catch(() => ({ id: c.id, name: c.name, slug: c.slug, items: [] as any[] })),
       ),
-    ).then((rows) => { if (!cancelled) setByCategory(rows.filter((r) => r.items.length > 0)); });
+    ).then((rows) => { if (!cancelled && rows.length) setByCategory(rows.filter((r) => r.items.length > 0)); });
     return () => { cancelled = true; };
-  }, [categories]);
+    // les mêmes catégories relues du serveur ne redemandent pas les six rangées
+  }, [categories.slice(0, 6).map((c) => c.id).join()]);
 
   // À la une : le torrent populaire qui a une grande image de fond (TMDB) ou au moins une pochette, de préférence avec un synopsis.
   const withArt = (t: any) => t.backdrop || t.coverImage;

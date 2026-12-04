@@ -1,3 +1,4 @@
+import { useSnapshot } from '../lib/snapshot';
 import Emo from '../components/Emo';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
@@ -45,9 +46,9 @@ interface GlobalStats {
 function ClassicDashboard() {
   const { profile } = useOutletContext<LayoutContext>();
   const user = useAuthStore((s) => s.user);
-  const [torrents, setTorrents] = useState<any[]>([]);
-  const [topUploaders, setTopUploaders] = useState<TopUploader[]>([]);
-  const [stats, setStats] = useState<GlobalStats | null>(null);
+  const [torrents, setTorrents] = useSnapshot<any[]>('dash.torrents', []);
+  const [topUploaders, setTopUploaders] = useSnapshot<TopUploader[]>('dash.uploaders', []);
+  const [stats, setStats] = useSnapshot<GlobalStats | null>('dash.stats', null);
 
   useEffect(() => {
     api.get('/torrents', { params: { pageSize: 20 } }).then((r) => {

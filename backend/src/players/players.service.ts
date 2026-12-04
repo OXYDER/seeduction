@@ -30,6 +30,14 @@ export function isPlatform(v: string): v is Platform { return v === 'android'; }
  * plus besoin de la publier sur GitHub. L'administration l'envoie par morceaux (elle dépasse les limites du serveur web), avec un numéro de version.
  * L'application interroge la liste des versions pour proposer elle-même une mise à jour.
  */
+/** Change à chaque fichier publié (même version republiée comprise). */
+const fileTag = (r: { version: string; sha256?: string | null }) => `${r.version}-${String(r.sha256 ?? '').slice(0, 8)}`;
+/**
+ * L'adresse de téléchargement se termine par « .apk » et change avec le fichier : Cloudflare peut la garder et l'envoyer lui-même,
+ * au lieu de faire sortir les dizaines de Mo du serveur à chaque téléchargement.
+ */
+const downloadUrl = (platform: string, r: { version: string; sha256?: string | null }) => `/api/downloads/players/${platform}/${fileTag(r)}/Seeduction.TV.apk`;
+
 @Injectable()
 export class PlayersService implements OnModuleInit {
   private readonly log = new Logger(PlayersService.name);
@@ -83,7 +91,7 @@ export class PlayersService implements OnModuleInit {
     const out: Record<string, unknown> = {};
     for (const p of ['android'] as Platform[]) {
       const r = m[p];
-      if (r) out[p] = { version: r.version, size: r.size, sha256: r.sha256, notes: r.notes, publishedAt: r.publishedAt, url: `/api/downloads/players/${p}` };
+      if (r) out[p] = { version: r.version, size: r.size, sha256: r.sha256, notes: r.notes, publishedAt: r.publishedAt, url: downloadUrl(p, r) };
     }
     return out;
   }
@@ -93,7 +101,7 @@ export class PlayersService implements OnModuleInit {
     if (!r) throw new NotFoundException('Aucun installateur publié pour ce système.');
     const full = path.join(this.dir(), r.file);
     try { await fsp.access(full); } catch { throw new NotFoundException('Fichier introuvable sur le serveur.'); }
-    return { path: full, name: SPEC[platform].downloadName(r.version), mime: SPEC[platform].mime };
+    return { path: full, name: SPEC[platform].downloadName(r.version), mime: SPEC[platform].mime, tag: fileTag(r), url: downloadUrl(platform, r) };
   }
 
   // ── Côté administration : publication par morceaux ────────────────────────

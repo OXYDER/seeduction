@@ -9,6 +9,10 @@ gzip_vary on;
 gzip_proxied any;
 # Les fichiers du site sont compressés une fois à la construction (voir Dockerfile) : nginx envoie la version .gz sans recompresser à chaque visite.
 gzip_static on;
+# Les fichiers du site ne changent qu'au déploiement (le conteneur est alors recréé) : nginx retient où ils sont au lieu d'interroger les disques à chaque demande.
+open_file_cache max=1000 inactive=10m;
+open_file_cache_valid 2m;
+open_file_cache_errors on;
 
 gzip_types text/css text/javascript application/javascript application/json application/manifest+json application/xml text/xml image/svg+xml;
 

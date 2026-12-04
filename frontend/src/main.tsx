@@ -23,6 +23,7 @@ import { watchErrors } from './lib/errorReport';
 watchSystemMode(); // « Auto » : suit le système en direct
 applyRadii(readRadii()); // angles choisis (droits par défaut)
 watchErrors(); // erreurs JavaScript du navigateur -> Admin > Erreurs
+try { sessionStorage.removeItem('sd-shell-reload'); } catch { /* le site a démarré : le filet de theme-init.js est réarmé */ }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

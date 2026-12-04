@@ -5,7 +5,7 @@ import UserLink from './UserLink';
 import ReportButton from './ReportButton';
 import WysiwygEditor from './WysiwygEditor';
 import { Pagination } from './ForumBits';
-import { ROLE_LABEL } from './StaffUserPanel';
+import { ROLE_LABEL } from '../lib/roles';
 import { bbcodeToHtml } from '../lib/bbcode';
 import { timeAgo } from '../lib/time';
 import { displayRank } from '../lib/memberClass';

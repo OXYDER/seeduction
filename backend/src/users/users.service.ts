@@ -264,8 +264,10 @@ export class UsersService {
   }
 
   /** Identifiants des comptes supprimés (le pseudo reste affiché avec une petite icône) : liste courte, sans aucune donnée personnelle. */
-  async deletedIds(): Promise<string[]> {
-    return (await this.prisma.user.findMany({ where: { deletedAt: { not: null } }, select: { id: true }, take: 5000 })).map((u) => u.id);
+  private gone = createMemo(60_000, 1);
+
+  deletedIds(): Promise<string[]> {
+    return this.gone.get('ids', async () => (await this.prisma.user.findMany({ where: { deletedAt: { not: null } }, select: { id: true }, take: 5000 })).map((u) => u.id));
   }
 
   private boards = createMemo(60_000, 10);

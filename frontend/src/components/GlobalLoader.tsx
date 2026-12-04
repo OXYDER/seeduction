@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { sweepLoading, useLoading } from '../store/loading';
 
-const MIN_VISIBLE_MS = 450; // une fois affiché, l'écran reste assez longtemps pour ne pas clignoter
+const MIN_VISIBLE_MS = 450; // une fois affiché, l'indicateur reste assez longtemps pour ne pas clignoter
+/** Plein écran à l'ouverture : très court. La page s'affiche ensuite et se remplit au fur et à mesure, même si le serveur répond lentement. */
+const BOOT_MAX_MS = 250;
 
 type Mode = 'full' | 'soft' | 'subtle' | null;
 
@@ -34,7 +36,7 @@ export function LoadingScreen({ mode, label = 'Chargement…' }: { mode: Mode; l
 
 /**
  * Indique que ça charge, partout, sans gêner :
- *  - au démarrage du site : plein écran, le temps du premier chargement ;
+ *  - au démarrage du site : plein écran un instant seulement, puis la page se remplit à mesure que les données arrivent ;
  *  - à la connexion / inscription : voile léger tout de suite ;
  *  - à chaque changement de page et pour les actions qui traînent : barre fine + pastille, qui n'apparaissent qu'après un petit
  *    délai (rien du tout pour une page qui charge vite) et qui laissent la page utilisable.
@@ -66,6 +68,7 @@ export default function GlobalLoader() {
   }, [pageWindow, page]);
 
   useEffect(() => { if (!pageWindow) setBooting(false); }, [pageWindow]);
+  useEffect(() => { const t = setTimeout(() => setBooting(false), BOOT_MAX_MS); return () => clearTimeout(t); }, []);
   useEffect(() => { const t = setInterval(sweepLoading, 5000); return () => clearInterval(t); }, []);
 
   const waitingPage = pageWindow && page > 0;
@@ -80,7 +83,7 @@ export default function GlobalLoader() {
       return () => clearTimeout(t);
     }
     // Une fois affiché, l'indicateur reste assez longtemps pour ne pas clignoter.
-    const t = setTimeout(() => setShown(null), Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt.current)));
+    const t = setTimeout(() => setShown(null), shown === 'full' ? 0 : Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt.current)));
     return () => clearTimeout(t);
   }, [want, shown, delay]);
 

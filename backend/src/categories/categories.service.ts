@@ -3,6 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { AdultService } from '../adult/adult.service';
 import { SettingsService } from '../settings/settings.service';
 import { LEGACY_FACET_CATEGORIES, RECOMMENDED_CATEGORIES } from './recommended';
+import { createMemo } from '../common/utils/memo';
 
 const DEFAULT_CATEGORIES = [
   { name: 'Films', slug: 'films', contentKind: 'FILM' as const },
@@ -26,6 +27,12 @@ function slugify(name: string) {
 @Injectable()
 export class CategoriesService implements OnModuleInit {
   constructor(private prisma: PrismaService, private adult: AdultService, private settings: SettingsService) {}
+
+  /** La liste avec le nombre de torrents par catégorie est demandée à chaque ouverture du site : calculée au plus toutes les 30 s, par ensemble de catégories masquées. */
+  private lists = createMemo(30_000, 20);
+
+  /** Après toute modification des catégories. */
+  refresh() { this.lists.clear(); }
 
   /** Crée les catégories par défaut si la table est vide (idempotent, sûr à chaque redémarrage). */
   async onModuleInit() {
@@ -167,7 +174,7 @@ export class CategoriesService implements OnModuleInit {
     // valeur propre doit rester "vide" pour l'admin (édition) — c'est au
     // consommateur (page Envoyer) de retomber sur celui de la catégorie
     // parente si besoin, voir lib/categoryKind.ts côté frontend.
-    return this.prisma.category.findMany({
+    return this.lists.get([...hidden].sort().join(','), () => this.prisma.category.findMany({
       where: { parentId: null, ...(hidden.length ? { id: { notIn: hidden } } : {}) },
       orderBy: { name: 'asc' },
       include: {
@@ -179,7 +186,7 @@ export class CategoriesService implements OnModuleInit {
           include: { _count: { select: { torrents: { where: { status: 'APPROVED' } } } } },
         },
       },
-    });
+    }));
   }
 
   create(name: string, parentId?: string, contentKind?: string | null, imageUrl?: string | null, adult = false) {

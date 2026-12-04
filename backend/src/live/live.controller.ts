@@ -1,3 +1,4 @@
+import { createMemo } from '../common/utils/memo';
 import { Body, Controller, Delete, Get, Param, Post, Put, Request, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -11,8 +12,11 @@ import { LiveService } from './live.service';
 export class LiveController {
   constructor(private live: LiveService) {}
 
+  /** Chaque onglet ouvert le demande : la réponse, commune à tous, est calculée au plus toutes les 5 s. */
+  private current = createMemo(5_000, 1);
+
   @Get()
-  now() { return this.live.forMembers(); }
+  now() { return this.current.get('now', () => this.live.forMembers()); }
 
   /** Jeton pour le lien seeduction://live/<jeton> (lecteur desktop : VLC lit le son et l'image d'origine, sans conversion). */
   @Post('player')
