@@ -1,4 +1,6 @@
-FROM node:22-alpine AS build
+# Version d'Alpine fixée : « node:22-alpine » suit la dernière, et 3.25 n'offre plus postgresql16-client (déploiement en échec le 2026-12-04).
+# Pour la changer, vérifier d'abord que le client PostgreSQL de la même version majeure que le serveur y existe.
+FROM node:22-alpine3.24 AS build
 RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package.json ./
@@ -10,7 +12,7 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
-FROM node:22-alpine
+FROM node:22-alpine3.24
 # Outils des sauvegardes complètes (voir src/backup) : pg_dump / pg_restore / psql (client PostgreSQL 16, comme le serveur), GNU tar, rclone (copie vers un nuage ou un serveur SFTP).
 RUN apk add --no-cache openssl mediainfo postgresql16-client tar rclone
 WORKDIR /app
