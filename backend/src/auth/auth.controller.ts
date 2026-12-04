@@ -4,21 +4,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { accountOf, assertMaster } from '../common/utils/account';
-
-const ipOf = (req: any): string | null => (req.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() ?? req.ip ?? null;
-
-/**
- * Adresse IP du visiteur pour les limites d'inscription : on ne se fie pas à la PREMIÈRE valeur de X-Forwarded-For (un
- * visiteur peut en envoyer une fausse), mais à celle ajoutée par notre chaîne de proxys. TRUSTED_PROXY_HOPS = nombre de
- * proxys devant le backend qui ajoutent l'adresse de leur client (2 par défaut : Nginx Proxy Manager + le nginx du site ;
- * 3 si Cloudflare est devant).
- */
-const trustedIpOf = (req: any): string | null => {
-  const hops = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS ?? 2) || 2);
-  const parts = String(req.headers?.['x-forwarded-for'] ?? '').split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0) return req.ip ?? null;
-  return parts[Math.max(0, parts.length - hops)] ?? null;
-};
+import { clientIp } from '../common/utils/client-ip';
 
 @Controller('auth')
 export class AuthController {
@@ -36,17 +22,17 @@ export class AuthController {
   @Roles('ADMIN', 'OWNER')
   @Put('open-registration')
   setOpenRegistration(@Body() body: any, @Request() req: any) {
-    return this.authService.setOpenRegistration(req.user.userId, body, ipOf(req));
+    return this.authService.setOpenRegistration(req.user.userId, body, clientIp(req));
   }
 
   @Post('register')
   register(@Body() body: { inviteCode: string; username: string; email: string; password: string }, @Request() req: any) {
-    return this.authService.register(body.inviteCode, body.username, body.email, body.password, trustedIpOf(req));
+    return this.authService.register(body.inviteCode, body.username, body.email, body.password, clientIp(req));
   }
 
   @Post('login')
   login(@Body() body: { usernameOrEmail: string; password: string; totpToken?: string }, @Request() req: any) {
-    return this.authService.login(body.usernameOrEmail, body.password, body.totpToken, trustedIpOf(req));
+    return this.authService.login(body.usernameOrEmail, body.password, body.totpToken, clientIp(req));
   }
 
   // ---- double authentification (2FA)
@@ -69,14 +55,14 @@ export class AuthController {
   @Post('2fa/confirm')
   confirm2FA(@Body('token') token: string, @Request() req: any) {
     assertMaster(req);
-    return this.authService.confirm2FA(accountOf(req), token, ipOf(req));
+    return this.authService.confirm2FA(accountOf(req), token, clientIp(req));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('2fa/disable')
   disable2FA(@Body() body: { password: string; token: string }, @Request() req: any) {
     assertMaster(req);
-    return this.authService.disable2FA(accountOf(req), body.password, body.token, ipOf(req));
+    return this.authService.disable2FA(accountOf(req), body.password, body.token, clientIp(req));
   }
 
   // ---- mot de passe
@@ -86,27 +72,27 @@ export class AuthController {
   @Post('logout-all')
   logoutAll(@Request() req: any) {
     assertMaster(req);
-    return this.authService.logoutAll(accountOf(req), ipOf(req));
+    return this.authService.logoutAll(accountOf(req), clientIp(req));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('change-password')
   changePassword(@Body() body: { currentPassword: string; newPassword: string; totpToken?: string }, @Request() req: any) {
     assertMaster(req);
-    return this.authService.changePassword(accountOf(req), body.currentPassword, body.newPassword, body.totpToken, ipOf(req));
+    return this.authService.changePassword(accountOf(req), body.currentPassword, body.newPassword, body.totpToken, clientIp(req));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('change-email')
   changeEmail(@Body() body: { currentPassword: string; newEmail: string; totpToken?: string }, @Request() req: any) {
     assertMaster(req);
-    return this.authService.changeEmail(accountOf(req), body.currentPassword, body.newEmail, body.totpToken, ipOf(req));
+    return this.authService.changeEmail(accountOf(req), body.currentPassword, body.newEmail, body.totpToken, clientIp(req));
   }
 
   /** Confirmation par courriel (inscription, changement de mot de passe ou de courriel) : code à 6 chiffres + identifiant de la demande, ou lien. */
   @Post('verify-email')
   verifyEmail(@Body() body: { challengeId?: string; code?: string; token?: string }, @Request() req: any) {
-    return this.authService.verifyEmail(body ?? {}, ipOf(req));
+    return this.authService.verifyEmail(body ?? {}, clientIp(req));
   }
 
   @Get('features')
@@ -117,12 +103,12 @@ export class AuthController {
 
   @Post('forgot-password')
   forgotPassword(@Body('email') email: string, @Request() req: any) {
-    return this.authService.forgotPassword(email, trustedIpOf(req));
+    return this.authService.forgotPassword(email, clientIp(req));
   }
 
   @Post('reset-password')
   resetPassword(@Body() body: { token: string; newPassword: string }, @Request() req: any) {
-    return this.authService.resetPassword(body.token, body.newPassword, trustedIpOf(req));
+    return this.authService.resetPassword(body.token, body.newPassword, clientIp(req));
   }
 
   @UseGuards(JwtAuthGuard)

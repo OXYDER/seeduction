@@ -1,6 +1,7 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import { Observable, tap } from 'rxjs';
 import { MemberActivityService } from './member-activity.service';
+import { clientIp } from '../common/utils/client-ip';
 
 type Cat = 'download' | 'upload' | 'view' | 'search' | 'comment' | 'forum' | 'social' | 'message' | 'economy' | 'settings' | 'team' | 'family' | 'security' | 'staff' | 'other';
 
@@ -220,7 +221,7 @@ export class MemberActivityInterceptor implements NestInterceptor {
               tid = String(req.params.id);
             }
           }
-          const ip = (req.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() ?? req.ip ?? null;
+          const ip = clientIp(req);
           void this.activity.record({
             accountId: user.accountId ?? user.userId, userId: user.userId, category: cat, action: label, targetType: tt, targetId: tid,
             detail: detail == null || detail === '' ? null : String(detail), ip, dedupeMs: dedupe,

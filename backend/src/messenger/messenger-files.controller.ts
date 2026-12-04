@@ -30,7 +30,7 @@ export class MessengerFilesController {
     const base: Record<string, string> = {
       'Content-Type': type ?? 'application/octet-stream',
       'Accept-Ranges': 'bytes',
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': 'private, max-age=31536000, immutable', // fichier d'une discussion : jamais dans un cache partagé
       'X-Content-Type-Options': 'nosniff',
       // Seuls les enregistrements audio se lisent en ligne ; tout le reste se télécharge.
       'Content-Disposition': type ? 'inline' : `attachment; filename="${encodeURIComponent(originalName)}"`,

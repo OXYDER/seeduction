@@ -2,8 +2,9 @@ import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, R
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AllowAccountScope } from '../common/decorators/allow-account-scope.decorator';
 import { FamilyService } from './family.service';
+import { clientIp } from '../common/utils/client-ip';
 
-const ipOf = (req: any): string | null => (req.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() ?? req.ip ?? null;
+const ipOf = clientIp;
 
 /** Seul le profil principal (le compte lui-même) gère le compte famille. */
 function assertMaster(req: any) {

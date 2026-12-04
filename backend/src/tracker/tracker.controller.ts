@@ -4,6 +4,7 @@ import { TrackerService } from './tracker.service';
 import { bencode } from '../common/utils/bencode';
 import { percentDecodedToHex } from '../common/utils/bittorrent';
 import { failureReasonOf, isInternalError, isTransientError } from '../common/utils/tracker-errors';
+import { peerIp } from '../common/utils/client-ip';
 
 /**
  * Endpoints BitTorrent standard — PAS de JSON ici, les clients BitTorrent
@@ -38,7 +39,7 @@ export class TrackerController {
         infoHash,
         peerId: query.peer_id,
         passkey,
-        ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0] ?? req.ip,
+        ip: peerIp(req),
         port: parseInt(query.port, 10),
         uploaded: parseInt(query.uploaded, 10) || 0,
         downloaded: parseInt(query.downloaded, 10) || 0,

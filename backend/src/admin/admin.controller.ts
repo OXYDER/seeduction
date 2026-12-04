@@ -8,6 +8,7 @@ import { MetadataService } from '../metadata/metadata.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { clientIp } from '../common/utils/client-ip';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER')
@@ -145,7 +146,7 @@ export class AdminController {
   }
 
   private ip(req: any): string | null {
-    return (req.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() ?? req.ip ?? null;
+    return clientIp(req);
   }
 
   @Patch('users/:id')

@@ -50,7 +50,7 @@ export class ChatController {
     res.set({
       'Content-Type': 'application/octet-stream',
       'Content-Disposition': `attachment; filename="${encodeURIComponent(originalName)}"`,
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': 'private, max-age=31536000, immutable', // fichier d'une discussion : jamais dans un cache partagé
     });
     res.send(buffer);
   }

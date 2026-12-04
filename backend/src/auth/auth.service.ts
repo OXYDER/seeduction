@@ -20,6 +20,9 @@ import { DEFAULT_OPEN_REGISTRATION, normalizeOpenRegistration, OPEN_REGISTRATION
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
+/** Empreinte d'un mot de passe jamais utilisé, comparée quand le compte demandé n'existe pas. */
+const NO_ACCOUNT_HASH = bcrypt.hashSync(randomBytes(24).toString('hex'), 12);
+
 /** Limiteur de tentatives de connexion en mémoire : par compte visé et par adresse IP. */
 class AttemptLimiter {
   private entries = new Map<string, { count: number; windowStart: number }>();
@@ -69,6 +72,17 @@ export class AuthService {
   }
 
   /**
+   * Un pseudo ne se réutilise jamais, même celui d'un compte supprimé (la casse ne change rien).
+   * À n'appeler qu'après avoir vérifié le droit de s'inscrire : sinon n'importe qui peut tester quels pseudos existent.
+   */
+  private async assertUsernameFree(username: string) {
+    const name = String(username ?? '').trim();
+    if (name && (await this.prisma.user.findFirst({ where: { username: { equals: name, mode: 'insensitive' } }, select: { id: true } }))) {
+      throw new BadRequestException("Ce nom d'utilisateur est déjà pris (ou réservé : le pseudo d'un compte supprimé ne se réutilise pas)");
+    }
+  }
+
+  /**
    * Inscription : nécessite un code d'invitation valide et non utilisé —
    * SAUF pour le tout premier compte du tracker (base vide), qui devient
    * automatiquement ADMIN sans invitation, pour amorcer le premier accès,
@@ -80,10 +94,6 @@ export class AuthService {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Courriel invalide');
     // « · » sépare le nom d'un profil famille du pseudo de son compte : un pseudo ordinaire ne peut pas le contenir.
     if (String(username ?? '').includes('·')) throw new BadRequestException("Le caractère « · » n'est pas autorisé dans un pseudo");
-    // Un pseudo ne se réutilise jamais, même celui d'un compte supprimé (la casse ne change rien).
-    if (String(username ?? '').trim() && (await this.prisma.user.findFirst({ where: { username: { equals: String(username).trim(), mode: 'insensitive' } }, select: { id: true } }))) {
-      throw new BadRequestException("Ce nom d'utilisateur est déjà pris (ou réservé : le pseudo d'un compte supprimé ne se réutilise pas)");
-    }
     const isFirstUser = (await this.prisma.user.count()) === 0;
     const passwordHash = await bcrypt.hash(password, 12);
     // Cadeau de bienvenue : un peu d'upload de départ (pour ne pas commencer à 0/∞) et un freeleech personnel
@@ -104,7 +114,10 @@ export class AuthService {
     // Inscriptions ouvertes (Admin > Invitations) : sans code, on passe par les limites de l'inscription libre ; avec un code, le code est vérifié comme d'habitude.
     if (!typed) {
       const open = await this.openRegistration();
-      if (open.enabled) return this.registerOpen(open, username, email, passwordHash, welcomeGift, ip);
+      if (open.enabled) {
+        await this.assertUsernameFree(username);
+        return this.registerOpen(open, username, email, passwordHash, welcomeGift, ip);
+      }
     }
     const invite = (await this.prisma.inviteCode.findUnique({ where: { code: typed } }))
       ?? (typed ? await this.prisma.inviteCode.findUnique({ where: { code: typed.toUpperCase() } }) : null); // les codes de l'administration sont en majuscules
@@ -119,6 +132,8 @@ export class AuthService {
         throw new BadRequestException('Ce code a déjà servi à créer un compte depuis cette connexion (une inscription par adresse IP)');
       }
     }
+
+    await this.assertUsernameFree(username);
 
     let user;
     try {
@@ -261,11 +276,13 @@ export class AuthService {
     const user = await this.prisma.user.findFirst({
       where: { OR: [{ username: usernameOrEmail }, { email: usernameOrEmail }] },
     });
-    if (!user || user.parentId) throw new UnauthorizedException('Identifiants invalides'); // un profil famille n'a pas de mot de passe : on entre par son compte
-    if (user.status === 'BANNED') throw new UnauthorizedException('Compte banni');
-
+    if (!user || user.parentId) { // un profil famille n'a pas de mot de passe : on entre par son compte
+      await bcrypt.compare(password, NO_ACCOUNT_HASH); // même durée de réponse qu'avec un vrai compte
+      throw new UnauthorizedException('Identifiants invalides');
+    }
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) throw new UnauthorizedException('Identifiants invalides');
+    if (user.status === 'BANNED') throw new UnauthorizedException('Compte banni');
     return user;
   }
 

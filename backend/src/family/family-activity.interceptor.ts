@@ -1,6 +1,7 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import { Observable, tap } from 'rxjs';
 import { FamilyService } from './family.service';
+import { clientIp } from '../common/utils/client-ip';
 
 interface Rule {
   method: string;
@@ -56,7 +57,7 @@ export class FamilyActivityInterceptor implements NestInterceptor {
         if (!rule) return;
         const targetId = rule.target?.(req, res) ?? null;
         if (rule.targetType && !targetId) return;
-        const ip = (req.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() ?? req.ip ?? null;
+        const ip = clientIp(req);
         void this.family.record(user.accountId, user.userId, rule.action, rule.targetType ?? null, targetId, rule.detail?.(req, res) ?? null, ip);
       }),
     );
