@@ -1,3 +1,4 @@
+import { thumb } from '../lib/thumb';
 import Emo from '../components/Emo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -571,7 +572,7 @@ function UploadOne() {
             <div className="muted" style={{ marginBottom: 6 }}>Pochette / affiche (optionnelle)</div>
             <div className="row" style={{ alignItems: 'center', gap: 10 }}>
               {coverImage
-                ? <img loading="lazy" decoding="async" src={coverImage} alt="" style={{ width: 60, height: 84, objectFit: 'cover', borderRadius: 4 }} />
+                ? <img loading="lazy" decoding="async" src={thumb(coverImage, 160)} alt="" style={{ width: 60, height: 84, objectFit: 'cover', borderRadius: 4 }} />
                 : <div style={{ width: 60, height: 84, background: 'var(--bg-panel-raised)', borderRadius: 4 }} />}
               <div className="grid" style={{ gap: 6 }}>
                 <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onCoverFileChange} disabled={coverUploading} />

@@ -135,7 +135,7 @@ function DeviceCard({ d, reload, say }: { d: Device; reload: () => void; say: (t
       <div className="ctl-dev-body">
         {p ? (
           <div className="ctl-np">
-            {p.cover && <div className="ctl-np-bg" style={{ backgroundImage: `url(${p.cover})` }} />}
+            {p.cover && <div className="ctl-np-bg" style={{ backgroundImage: `url(${thumb(p.cover, 420)})` }} />}
             {p.cover ? <img loading="lazy" decoding="async" src={thumb(p.cover, 420)} alt="" /> : <div style={{ display: 'grid', placeItems: 'center', fontSize: 40 }}>🎬</div>}
             <div style={{ minWidth: 0 }}>
               <div className="appnow-sub" style={{ color: '#d6dcea' }}>{p.paused ? '⏸ En pause' : '▶ En lecture sur cet appareil'}</div>

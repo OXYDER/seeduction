@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { purgeThumbnails, thumbDir, thumbnailFor } from './thumbnails';
+import { dropThumbnails, prepareAllThumbnails, purgeThumbnails, queueThumbnails, releaseThumbnails, thumbDir, thumbnailFor, torrentImages } from './thumbnails';
 import { createMemo } from '../common/utils/memo';
 
 describe('miniatures des affiches', () => {
@@ -39,6 +39,58 @@ describe('miniatures des affiches', () => {
     await thumbnailFor(source, name, 160);
     await purgeThumbnails();
     expect(await fs.readdir(thumbDir())).toEqual([]);
+  });
+});
+
+describe('miniatures préparées à l’avance et gardées', () => {
+  let dir: string;
+  let covers: string;
+  const big = 'bbbbbbbb-0000-0000-0000-000000000000.jpg';
+  const small = 'cccccccc-0000-0000-0000-000000000000.webp';
+  const thumbs = async (name: string) => Promise.all([160, 420, 840].map(async (w) => (await fs.readdir(path.join(thumbDir(), String(w))).catch(() => [] as string[])).filter((f) => f.startsWith(name))));
+
+  beforeAll(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'thumbs2-'));
+    process.env.THUMB_CACHE_DIR = path.join(dir, 'cache');
+    covers = path.join(dir, 'covers');
+    await fs.mkdir(path.join(covers, 'sounds'), { recursive: true });
+    const sharp = require('sharp');
+    const noise = Buffer.alloc(1200 * 1800 * 3);
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 7919) % 251;
+    await sharp(noise, { raw: { width: 1200, height: 1800, channels: 3 } }).jpeg({ quality: 95 }).toFile(path.join(covers, big));
+    await sharp({ create: { width: 20, height: 20, channels: 3, background: '#123' } }).webp({ quality: 1, effort: 6 }).toFile(path.join(covers, small));
+  });
+  afterAll(async () => { delete process.env.THUMB_CACHE_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+
+  it('dès l’enregistrement, les trois tailles sont prêtes', async () => {
+    await queueThumbnails(path.join(covers, big), big);
+    expect(await thumbs(big)).toEqual([[`${big}.webp`], [`${big}.webp`], [`${big}.webp`]]);
+  });
+
+  it('le rattrapage ne traite que ce qui manque, et retient les images qui n’ont pas besoin de miniature', async () => {
+    expect(await prepareAllThumbnails(covers, 0)).toBe(1); // la petite image seulement
+    expect((await thumbs(small))[0]).toEqual([`${small}.webp.orig`]);
+    expect(await prepareAllThumbnails(covers, 0)).toBe(0);
+    expect(await prepareAllThumbnails(path.join(dir, 'absent'), 0)).toBe(0);
+  });
+
+  it('retire les miniatures d’un torrent supprimé ou modifié, sauf si un autre torrent montre la même affiche', async () => {
+    const url = `/api/covers/${big}`;
+    await releaseThumbnails(async () => 1, [url]);
+    expect((await thumbs(big))[1]).toHaveLength(1);
+    await releaseThumbnails(async () => 0, [url], [url]); // l’image est toujours montrée
+    expect((await thumbs(big))[1]).toHaveLength(1);
+    await releaseThumbnails(async () => 0, [url]);
+    expect(await thumbs(big)).toEqual([[], [], []]);
+    // elle se refabrique si on la redemande
+    expect(await thumbnailFor(path.join(covers, big), big, 420)).toBeTruthy();
+    await dropThumbnails('https://ailleurs.example/x.jpg'); // adresse externe : rien à faire
+  });
+
+  it('connaît toutes les images d’un torrent', () => {
+    const u = (n: number) => `/api/covers/0000000${n}-aaaa.jpg`;
+    expect(torrentImages({ coverImage: u(1), metadata: { backdrop: u(2), gallery: [u(3), u(2), 'https://x.example/y.jpg'], trailer: { poster: u(4) } } })).toEqual([u(1), u(2), u(3), u(4)]);
+    expect(torrentImages(null)).toEqual([]);
   });
 });
 

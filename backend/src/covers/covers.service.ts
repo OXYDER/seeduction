@@ -1,9 +1,10 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { assertPublicUrl } from '../importer/net-guard';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { optimizeImage } from './image-optimize';
+import { prepareAllThumbnails, queueThumbnails } from './thumbnails';
 
 const STORAGE_DIR = process.env.COVER_STORAGE_DIR ?? './storage/covers';
 const MAX_BYTES = 8 * 1024 * 1024; // 8 Mo : taille maximale d'une image enregistrée telle quelle (sans compression possible)
@@ -21,7 +22,19 @@ const EXT_BY_MIME: Record<string, string> = {
  * Google Books) pour afficher une image déjà utilisée.
  */
 @Injectable()
-export class CoversService {
+export class CoversService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(CoversService.name);
+
+  /** Une minute après le démarrage : les miniatures des images déjà sur le site (et celles perdues par une restauration) sont préparées en arrière-plan. */
+  onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test') return;
+    setTimeout(() => {
+      prepareAllThumbnails(path.resolve(STORAGE_DIR))
+        .then((n) => { if (n) this.logger.log(`Miniatures préparées pour ${n} image(s)`); })
+        .catch((e) => this.logger.warn(`Préparation des miniatures : ${e?.message ?? e}`));
+    }, 60_000).unref();
+  }
+
   /** Télécharge une image depuis une URL externe et la sauvegarde localement une fois pour toutes. */
   async saveFromUrl(url: string): Promise<string> {
     if (!/^https?:\/\//i.test(url)) throw new BadRequestException("URL d'image invalide");
@@ -85,6 +98,8 @@ export class CoversService {
     await fs.mkdir(STORAGE_DIR, { recursive: true });
     const filename = `${randomUUID()}.${ext}`;
     await fs.writeFile(path.join(STORAGE_DIR, filename), buffer);
+    // Les miniatures sont fabriquées tout de suite (en arrière-plan) : le premier visiteur ne les attend pas.
+    void queueThumbnails(path.join(STORAGE_DIR, filename), filename);
     // Préfixe /api inclus : la valeur est utilisée telle quelle en <img src>
     // côté client et embarquée telle quelle dans le BBCode ([img]...[/img]).
     return `/api/covers/${filename}`;

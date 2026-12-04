@@ -1,3 +1,4 @@
+import { thumb } from '../lib/thumb';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
@@ -141,7 +142,7 @@ function Phone({ covers }: { covers: string[] }) {
         </div>
         <div>
           <div className="lbl">TOP 10 EN CE MOMENT</div>
-          <div className="rail">{c.slice(1, 5).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}</div>
+          <div className="rail">{c.slice(1, 5).map((u) => <img key={u} src={thumb(u, 420)} alt="" loading="lazy" decoding="async" />)}</div>
         </div>
         <div className="tabs"><b>Accueil</b><span>Films</span><span>Séries</span><span>Recherche</span></div>
       </div>
@@ -164,7 +165,7 @@ export default function PlayerDownload() {
   return (
     <div className="showcase page-narrow">
       <header className="sc-hero">
-        <div className="sc-wall" aria-hidden>{rows.map((r, i) => <div className="row" key={i}>{[...r, ...r, ...r, ...r].map((u, j) => <img key={`${u}-${j}`} src={u} alt="" loading="lazy" decoding="async" />)}</div>)}</div>
+        <div className="sc-wall" aria-hidden>{rows.map((r, i) => <div className="row" key={i}>{[...r, ...r, ...r, ...r].map((u, j) => <img key={`${u}-${j}`} src={thumb(u, 160)} alt="" loading="lazy" decoding="async" />)}</div>)}</div>
         <div className="sc-hero-in">
           <div className="sc-kicker">Seeduction TV · SDTV · Android, télé et box</div>
           <h1>Ton cinéma privé. <em>Sans ratio.</em> Sur toutes tes télés.</h1>

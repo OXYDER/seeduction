@@ -1,3 +1,4 @@
+import { releaseThumbnails, torrentImages } from '../covers/thumbnails';
 import { AnonymityService } from '../anonymity/anonymity.service';
 import { importingExclusion } from '../common/utils/import-inflight';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -295,7 +296,11 @@ export class AdminService {
       if (cur && !cur.freeleech) paid = await chargeUploaderFreeleech(this.prisma, opts.payerId);
     }
     try {
-      return await this.prisma.torrent.update({ where: { id }, data });
+      const previous = data.coverImage !== undefined ? (await this.prisma.torrent.findUnique({ where: { id }, select: { coverImage: true } }))?.coverImage : null;
+      const updated = await this.prisma.torrent.update({ where: { id }, data });
+      // affiche remplacée ou retirée : les miniatures de l'ancienne s'en vont avec elle
+      if (previous) await releaseThumbnails((url) => this.prisma.torrent.count({ where: { coverImage: url } }), [previous], updated.coverImage ? [updated.coverImage] : []);
+      return updated;
     } catch (e) {
       await refundUploaderFreeleech(this.prisma, opts.payerId ?? '', paid);
       throw e;
@@ -422,7 +427,10 @@ export class AdminService {
 
   async deleteTorrent(id: string) {
     await this.uploadCredit.revoke(id).catch(() => undefined); // le crédit d'envoi de ce torrent est repris
-    return this.prisma.torrent.delete({ where: { id } });
+    const images = torrentImages(await this.prisma.torrent.findUnique({ where: { id }, select: { coverImage: true, metadata: true } }));
+    const deleted = await this.prisma.torrent.delete({ where: { id } });
+    await releaseThumbnails((url) => this.prisma.torrent.count({ where: { coverImage: url } }), images);
+    return deleted;
   }
 
   /** Lien de réinitialisation de mot de passe (1 h, usage unique) à transmettre au membre. */

@@ -243,7 +243,7 @@ export default function HomeStreaming() {
               <span className="hero-frame-bg" aria-hidden="true" style={{ backgroundImage: `url("${String(featured.backdrop ?? featured.coverImage).replace(/"/g, '%22')}")` }} />
               <div className="panel-title"><span className="title-icon"><Emo e="⭐" size={16} /></span>À la une</div>
               {featured.coverImage && (
-                <Link to={`/torrents/${featured.id}`} className="hero-poster" tabIndex={-1} aria-hidden="true"><img src={featured.coverImage} alt="" /></Link>
+                <Link to={`/torrents/${featured.id}`} className="hero-poster" tabIndex={-1} aria-hidden="true"><img src={thumb(featured.coverImage, 420)} alt="" decoding="async" /></Link>
               )}
               <div className="hero-plex">
               <div className="hero-kicker">{greeting} {user?.profile?.name ?? user?.username} · À la une</div>

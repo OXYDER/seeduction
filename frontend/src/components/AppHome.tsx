@@ -12,7 +12,7 @@ export async function sendCommand(id: string, body: Record<string, unknown>): Pr
 /** Mosaïque d'affiches réelles du catalogue (décor des bandeaux promo). */
 export function Wall({ covers }: { covers: string[] }) {
   if (!covers.length) return null;
-  return <div className="apppromo-wall" aria-hidden>{covers.slice(0, 24).map((c) => <img key={c} src={c} alt="" loading="lazy" decoding="async" />)}</div>;
+  return <div className="apppromo-wall" aria-hidden>{covers.slice(0, 24).map((c) => <img key={c} src={thumb(c, 160)} alt="" loading="lazy" decoding="async" />)}</div>;
 }
 
 /** Bandeau pour ceux qui n'ont pas encore l'application : ce qu'ils obtiennent, chiffres réels, et deux boutons (découvrir, soutenir). */

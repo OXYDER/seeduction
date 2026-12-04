@@ -1,5 +1,6 @@
 import { gal, isExtraId, mergeResults, richExtra, searchExtra } from './extra-providers';
 import { pickTrailer, Trailer } from './trailer-pick';
+import { releaseThumbnails, torrentImages } from '../covers/thumbnails';
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -947,7 +948,7 @@ export class MetadataService {
    * rattachée comme à l'envoi. `replaceCover` : l'affiche de la nouvelle fiche devient aussi la pochette du torrent.
    */
   async replaceFiche(torrentId: string, kind: string, id: string, replaceCover: boolean) {
-    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true } });
+    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true, metadata: true } });
     if (!t) throw new NotFoundException('Torrent introuvable');
     if (!id || !/^[\w:.-]{1,120}$/.test(id)) throw new BadRequestException('Identifiant de fiche invalide');
     this.assertSearchable(kind);
@@ -955,16 +956,22 @@ export class MetadataService {
     if (!rich) throw new NotFoundException('Fiche introuvable');
     await this.prisma.torrentEntity.deleteMany({ where: { torrentId } });
     await this.attach(torrentId, kind, id, { replaceCover });
+    await this.releaseImages(torrentImages({ metadata: t.metadata })); // les images de l'ancienne fiche
     return { replaced: true };
   }
 
   /** Retire la fiche d'un torrent (mauvaise fiche) : métadonnées et liens supprimés, la pochette est gardée. */
   async clearFiche(torrentId: string) {
-    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true } });
+    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true, metadata: true } });
     if (!t) throw new NotFoundException('Torrent introuvable');
     await this.prisma.torrentEntity.deleteMany({ where: { torrentId } });
     await this.prisma.torrent.update({ where: { id: torrentId }, data: { metaSource: null, metaExternalId: null, metadata: Prisma.DbNull, searchTitles: null, overviewTranslatedAt: null, releaseDate: null } });
+    await this.releaseImages(torrentImages({ metadata: t.metadata }));
     return { cleared: true };
+  }
+
+  private releaseImages(urls: string[]) {
+    return releaseThumbnails((url) => this.prisma.torrent.count({ where: { coverImage: url } }), urls);
   }
 
   private episodeDates = new Map<string, Map<number, string | null>>();
@@ -1180,6 +1187,7 @@ export class MetadataService {
       const cur = await this.prisma.torrent.findUnique({ where: { id: t.id }, select: { metadata: true } });
       const m = ((cur?.metadata ?? {}) as Record<string, any>);
       await this.prisma.torrent.update({ where: { id: t.id }, data: { metadata: { ...m, ...(trailer && !m.trailer ? { trailer } : {}), trailerCheckedAt: new Date().toISOString(), trailerChecks: (Number(m.trailerChecks) || 0) + 1 } as any } });
+      if (trailer) void this.saveTrailerPoster(t.id).catch(() => undefined); // sans faire attendre qui consulte la fiche
     } catch { /* la fiche a pu être supprimée entre-temps */ }
     return trailer;
   }
@@ -1229,14 +1237,48 @@ export class MetadataService {
       }
     }
     await this.saveGallery(torrentId, gallery, [backdropUrl, coverUrl]);
+    await this.saveTrailerPoster(torrentId);
     // Pochette : seulement si le torrent n'en a pas déjà une (celle du formulaire d'envoi, ou choisie par le membre, reste prioritaire).
     if (coverUrl) {
       const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { coverImage: true } });
       if (t && (forceCover || !t.coverImage)) {
         const local = await this.saveFirstCover([coverUrl, ...coverFallbacks]);
-        if (local) await this.prisma.torrent.update({ where: { id: torrentId }, data: { coverImage: local } });
+        if (local) {
+          await this.prisma.torrent.update({ where: { id: torrentId }, data: { coverImage: local } });
+          if (t.coverImage) await this.releaseImages([t.coverImage]);
+        }
       }
     }
+  }
+
+  /**
+   * Vignette de la bande-annonce (YouTube ou Steam) enregistrée sur Seeduction : la galerie ne dépend plus d'un autre site et ses miniatures
+   * sont prêtes comme celles des autres images. Trois essais au plus.
+   */
+  private async saveTrailerPoster(torrentId: string): Promise<void> {
+    const read = async () => ((await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { metadata: true } }))?.metadata ?? null) as Record<string, any> | null;
+    const trailer = (await read())?.trailer;
+    if (!trailer || String(trailer.poster ?? '').startsWith('/api/covers/') || (Number(trailer.posterTries) || 0) >= 3) return;
+    const remote: string | null = trailer.key ? `https://i.ytimg.com/vi/${encodeURIComponent(trailer.key)}/hqdefault.jpg` : (trailer.poster ?? null);
+    if (!remote) return;
+    const local = await this.saveCover(remote);
+    const now = await read(); // la fiche a pu changer pendant le téléchargement
+    if (!now?.trailer || now.trailer.key !== trailer.key || now.trailer.url !== trailer.url) return;
+    const next = local ? { ...now.trailer, poster: local } : { ...now.trailer, posterTries: (Number(now.trailer.posterTries) || 0) + 1 };
+    await this.prisma.torrent.update({ where: { id: torrentId }, data: { metadata: { ...now, trailer: next } as any } });
+  }
+
+  /** Les bandes-annonces dont la vignette n'est pas encore sur Seeduction (fiches d'avant, bandes-annonces trouvées plus tard) : vingt toutes les 10 minutes. */
+  @Cron('*/10 * * * *')
+  async backfillTrailerPosters() {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Torrent"
+      WHERE jsonb_typeof(metadata->'trailer') = 'object'
+        AND COALESCE(metadata->'trailer'->>'poster', '') NOT LIKE '/api/covers/%'
+        AND (metadata->'trailer'->>'key' IS NOT NULL OR metadata->'trailer'->>'poster' IS NOT NULL)
+        AND COALESCE((metadata->'trailer'->>'posterTries')::int, 0) < 3
+      ORDER BY "createdAt" DESC LIMIT 20`;
+    for (const r of rows) await this.saveTrailerPoster(r.id).catch((e) => this.logger.warn(`Vignette de bande-annonce : ${e?.message ?? e}`));
   }
 
   /**

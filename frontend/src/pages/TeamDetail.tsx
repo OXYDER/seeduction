@@ -1,3 +1,4 @@
+import { thumb } from '../lib/thumb';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -56,7 +57,7 @@ export default function TeamDetail() {
 
       {team.bannerUrl && <img loading="lazy" decoding="async" className="team-banner" src={team.bannerUrl} alt="" />}
       <div className="panel team-hero" style={team.accent ? { borderColor: team.accent } : undefined}>
-        <div className="team-logo big">{team.logoUrl ? <img loading="lazy" decoding="async" src={team.logoUrl} alt="" /> : <span>{(team.tag || team.name).slice(0, 2).toUpperCase()}</span>}</div>
+        <div className="team-logo big">{team.logoUrl ? <img loading="lazy" decoding="async" src={thumb(team.logoUrl, 420)} alt="" /> : <span>{(team.tag || team.name).slice(0, 2).toUpperCase()}</span>}</div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1 style={{ margin: 0 }}>{team.name} {team.tag && <span className="team-tag">[{team.tag}]</span>}</h1>
           {team.slogan && <div style={{ fontStyle: 'italic', color: team.accent || undefined }}>{team.slogan}</div>}

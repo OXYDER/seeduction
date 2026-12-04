@@ -57,7 +57,7 @@ export default function NewsPanel({ limit = 10, heroOnly = false }: { limit?: nu
       {/* Fond : les images des nouvelles et événements précédents, très en retrait, pour donner le ton de la section. */}
       {(items ?? []).some((n) => n.imageUrl) && (
         <div className="news-bg" aria-hidden="true">
-          {(items ?? []).filter((n) => n.imageUrl).slice(0, 4).map((n) => <i key={n.id} style={{ backgroundImage: `url("${String(n.imageUrl).replace(/"/g, '%22')}")` }} />)}
+          {(items ?? []).filter((n) => n.imageUrl).slice(0, 4).map((n) => <i key={n.id} style={{ backgroundImage: `url("${String(thumb(n.imageUrl, 420)).replace(/"/g, '%22')}")` }} />)}
         </div>
       )}
       <div className="panel-title news-head">

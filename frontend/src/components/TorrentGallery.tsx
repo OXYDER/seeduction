@@ -1,3 +1,4 @@
+import { thumb } from '../lib/thumb';
 import Emo from './Emo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -36,7 +37,7 @@ export default function TorrentGallery({ images, title = 'Images', trailer }: { 
       <div className="tg-strip">
         {items.map((it, i) => (
           <button key={it.video ? 'trailer' : it.src} type="button" className={`tg-thumb${it.video ? ' tg-video' : ''}`} onClick={() => setOpen(i)} aria-label={it.video ? 'Voir la bande-annonce' : `Voir l'image ${i + 1 - (video ? 1 : 0)} sur ${images.length}`}>
-            {it.src ? <img src={it.src} alt="" loading="lazy" /> : <span className="tg-novid" aria-hidden="true" />}
+            {it.src ? <img src={thumb(it.src, 420)} alt="" loading="lazy" decoding="async" /> : <span className="tg-novid" aria-hidden="true" />}
             {it.video && <span className="tg-play" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z" /></svg><em>Bande-annonce</em></span>}
           </button>
         ))}
