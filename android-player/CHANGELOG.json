@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.7.12",
+    "date": "2026-12-04",
+    "notes": [
+      "Toujours joignable : même fermée, et dès le démarrage de l'appareil, l'application reçoit les lectures lancées depuis le site.",
+      "La lecture lancée depuis le site part à l'instant au lieu d'attendre jusqu'à 12 secondes.",
+      "Réglage dans Paramètres > Lecture lancée depuis le site, avec l'autorisation d'ouverture automatique et, sur téléphone, celle de la batterie."
+    ]
+  },
+  {
     "version": "1.7.11",
     "date": "2026-12-04",
     "notes": [

@@ -23,6 +23,15 @@ class VodSettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private lateinit var col: LinearLayout
+    /** Un réglage d'Android vient d'être ouvert : on redessine au retour pour montrer ce qui a changé. */
+    private var leftForSystem = false
+
+    override fun onResume() { super.onResume(); if (leftForSystem) { leftForSystem = false; render() } }
+
+    private fun openSystem(vararg intents: Intent) {
+        for (i in intents) try { startActivity(i); leftForSystem = true; return } catch (_: Exception) { /* écran absent : on essaie le suivant */ }
+        Toast.makeText(this, "Réglage indisponible sur cet appareil.", Toast.LENGTH_LONG).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,16 +149,29 @@ class VodSettingsActivity : AppCompatActivity() {
         col.addView(card(wifi, label("Après la lecture, le partage continue en arrière-plan pour aider les autres membres. Sur données mobiles, il se met en pause si ce réglage est actif ; une lecture en cours n'est jamais coupée.", 12.5f, Ui.MUTED).apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
             divider(), action("Mes téléchargements", "Ce qui est téléchargé et partagé : lire, arrêter, supprimer.") { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NO_REDIRECT, true)) }))
 
-        // --- Lecture lancée depuis le site (application en arrière-plan)
-        if (RemotePlay.canAskPermission(this)) {
-            val alone = RemotePlay.canOpenAlone(this)
-            col.addView(section("Lecture lancée depuis le site"))
-            col.addView(card(
-                action(if (alone) "✓ Ouverture automatique autorisée" else "Autoriser l'ouverture automatique",
-                    "Quand tu lances un titre depuis le site alors que l'application est en arrière-plan, la lecture s'ouvre toute seule. Sans cette autorisation, une notification s'affiche : touche-la pour regarder.") {
-                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) { Toast.makeText(this, "Réglage indisponible sur cet appareil.", Toast.LENGTH_LONG).show() }
-                }))
+        // --- Lecture lancée depuis le site (application fermée ou en arrière-plan)
+        col.addView(section("Lecture lancée depuis le site"))
+        val reach = Switch(this).apply {
+            text = "Toujours joignable"; setTextColor(Ui.TEXT); textSize = 15f; typeface = Ui.bold; isChecked = prefs.alwaysReachable; setPadding(dp(16), dp(14), dp(16), dp(4))
+            setOnCheckedChangeListener { _, on -> prefs.alwaysReachable = on; Reachable.sync(this@VodSettingsActivity) }
         }
+        val rows = mutableListOf<View>(reach, label("Seeduction TV écoute le site même fermée, y compris après le redémarrage de l'appareil : « Jouer dans Seeduction TV » y arrive à tout moment. Android impose une petite notification permanente.", 12.5f, Ui.MUTED).apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) })
+        if (RemotePlay.canAskPermission(this)) {
+            rows.add(divider())
+            rows.add(action(if (RemotePlay.canOpenAlone(this)) "✓ Ouverture automatique autorisée" else "Autoriser l'ouverture automatique",
+                "La lecture lancée depuis le site s'ouvre toute seule. Sans cette autorisation, une notification s'affiche : touche-la pour regarder.") {
+                openSystem(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            })
+        }
+        if (!isTv()) {
+            val free = (getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(packageName)
+            rows.add(divider())
+            rows.add(action(if (free) "✓ Économie de batterie sans effet sur Seeduction TV" else "Ne pas laisser la batterie couper l'écoute",
+                "Certains téléphones ferment les applications pour économiser la batterie : autorise Seeduction TV à rester active. Écran éteint sur batterie, une lecture peut arriver avec du retard.") {
+                if (!free) openSystem(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")), Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            })
+        }
+        col.addView(card(*rows.toTypedArray()))
 
         // --- Section XXX (seulement si le contenu pour adultes est activé dans le compte)
         if (prefs.adultEnabled && prefs.vodToken != null) {
@@ -166,7 +188,7 @@ class VodSettingsActivity : AppCompatActivity() {
             divider(),
             action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")
-                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                     .setNegativeButton("Annuler", null).show()
             },
             divider(),

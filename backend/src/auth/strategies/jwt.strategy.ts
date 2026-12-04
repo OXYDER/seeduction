@@ -36,6 +36,9 @@ export interface AuthUser {
 }
 
 const CHECK_TTL_MS = 15_000;
+
+/** La veille de Seeduction TV (application fermée mais joignable) n'est pas une visite du membre : elle ne touche pas « Vu la dernière fois ». */
+export const isStandbyPing = (req: any) => req?.method === 'POST' && String(req?.originalUrl ?? req?.url ?? '').split('?')[0].endsWith('/vod/devices/ping') && req?.body?.standby === true;
 interface Checked { at: number; blocked: boolean; perms: Perms }
 
 @Injectable()
@@ -48,6 +51,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: jwtSecret(),
+      passReqToCallback: true,
     });
   }
 
@@ -60,7 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     void this.prisma.user.update({ where: { id: accountId }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
   }
 
-  async validate(payload: JwtPayload): Promise<AuthUser> {
+  async validate(req: any, payload: JwtPayload): Promise<AuthUser> {
     // Après une alerte générale, toutes les sessions ouvertes avant elle sont coupées : tout le monde doit se reconnecter.
     if (lockState.tokenRevoked(payload.iat)) throw new UnauthorizedException('Session expirée : reconnecte-toi');
     if (payload.scope === 'account') {
@@ -92,7 +96,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (hit.blocked) throw new UnauthorizedException('Ce profil est bloqué');
       perms = hit.perms;
     }
-    this.touch(payload.acct ?? payload.sub);
+    if (!isStandbyPing(req)) this.touch(payload.acct ?? payload.sub);
     return {
       userId: payload.sub,
       accountId: payload.acct ?? payload.sub,

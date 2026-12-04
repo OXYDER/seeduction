@@ -104,6 +104,16 @@ class Prefs(ctx: Context) {
         get() = p.getString("audioPref", "auto") ?: "auto"
         set(v) { p.edit().putString("audioPref", v).apply() }
 
+    /** « Toujours joignable » : l'application écoute les lectures lancées depuis le site même fermée (activé par défaut). */
+    var alwaysReachable: Boolean
+        get() = p.getBoolean("alwaysReachable", true)
+        set(v) { p.edit().putBoolean("alwaysReachable", v).apply() }
+
+    /** La permission d'afficher des notifications n'est demandée qu'une fois à l'ouverture du catalogue. */
+    var askedNotifications: Boolean
+        get() = p.getBoolean("askedNotifications", false)
+        set(v) { p.edit().putBoolean("askedNotifications", v).apply() }
+
     var wifiOnlySeed: Boolean
         get() = p.getBoolean("wifiOnlySeed", true)
         set(v) { p.edit().putBoolean("wifiOnlySeed", v).apply() }

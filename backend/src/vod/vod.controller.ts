@@ -217,13 +217,13 @@ export class VodController {
 
   // ------------------------------------------------------------------ appareils, lecture en direct et statistiques (site et application)
 
-  /** L'application se signale toutes les 3 s en lecture (12 s sinon) et reçoit les commandes envoyées depuis le site. */
+  /** L'application se signale toutes les 3 s en lecture (12 s sinon) et reçoit les commandes envoyées depuis le site. En veille, la réponse attend une commande (25 s au plus). */
   @UseGuards(JwtAuthGuard)
   @Post('devices/ping')
-  async ping(@Body() body: any, @Req() req: any) {
+  async ping(@Body() body: any, @Req() req: any, @Res({ passthrough: true }) res: any) {
     const v = viewerOf(req);
     await this.vod.assertAccess(v.accountId);
-    return this.live.ping(v.accountId, body);
+    return this.live.ping(v.accountId, body, (gone) => { if (res.destroyed) gone(); else res.once('close', gone); });
   }
 
   @UseGuards(JwtAuthGuard)

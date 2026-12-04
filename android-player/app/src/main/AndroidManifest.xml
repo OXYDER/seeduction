@@ -13,6 +13,10 @@
     <!-- Lecture lancée depuis le site quand l'application est en arrière-plan : notification plein écran, et ouverture directe si l'utilisateur l'autorise -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- « Toujours joignable » : service permanent qui écoute les lectures lancées depuis le site, relancé au démarrage de l'appareil -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Mise à jour de l'application par elle-même : Android demande toujours la confirmation de l'utilisateur -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -101,5 +105,16 @@
         </provider>
 
         <service android:name=".TorrentService" android:exported="false" android:foregroundServiceType="dataSync" />
+
+        <service android:name=".ReachableService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Écoute des lectures lancées par le membre depuis le site (télécommande à distance)" />
+        </service>
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

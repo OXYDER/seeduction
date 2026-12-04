@@ -104,6 +104,7 @@ class NextResult(val status: String, val show: String, val cover: String?, val c
 
 /** Une commande envoyée depuis le site (pause, avance, arrêt, lancer un titre). */
 class RemoteCommand(val type: String, val value: Int, val torrentId: String?, val fileIndex: Int, val title: String?)
+class StandbyReply(val commands: List<RemoteCommand>, val waits: Boolean)
 
 /** Un repère dans le fichier lu : début et fin en millisecondes (fin nulle : jusqu'à la fin du fichier). */
 class Seg(val startMs: Long, val endMs: Long?)
@@ -134,18 +135,18 @@ private fun strList(a: JSONArray?): List<String> = if (a == null) emptyList() el
 
 object VodApi {
     /** Une lecture (GET) est retentée une fois si le réseau a un raté : une coupure d'une seconde ne doit pas afficher d'erreur. */
-    private fun call(path: String, token: String?, method: String = "GET", body: String? = null): JSONObject = try {
-        once(path, token, method, body)
+    private fun call(path: String, token: String?, method: String = "GET", body: String? = null, timeoutMs: Int = 20000): JSONObject = try {
+        once(path, token, method, body, timeoutMs)
     } catch (e: java.io.IOException) {
         if (method != "GET") throw e
         Thread.sleep(900)
-        once(path, token, method, body)
+        once(path, token, method, body, timeoutMs)
     }
 
-    private fun once(path: String, token: String?, method: String, body: String?): JSONObject {
+    private fun once(path: String, token: String?, method: String, body: String?, timeoutMs: Int): JSONObject {
         val pass = AdultGate.pass
         val headers = if (token != null && pass != null) mapOf("X-Adult-Pass" to pass) else emptyMap()
-        val c: HttpURLConnection = SiteApi.open(Config.SITE + "/api/vod" + path, method, body, 20000, token, headers)
+        val c: HttpURLConnection = SiteApi.open(Config.SITE + "/api/vod" + path, method, body, timeoutMs, token, headers)
         val text = SiteApi.readAll(c)
         val code = c.responseCode
         if (code !in 200..299) {
@@ -378,8 +379,18 @@ object VodApi {
 
     /** Signale l'appareil (et ce qui joue) et reçoit les commandes envoyées depuis le site. */
     suspend fun devicePing(token: String, body: JSONObject): List<RemoteCommand> = withContext(Dispatchers.IO) {
-        val arr = call("/devices/ping", token, "POST", body.toString()).optJSONArray("commands") ?: JSONArray()
-        (0 until arr.length()).map { val c = arr.getJSONObject(it); RemoteCommand(c.optString("type"), c.optInt("value"), c.str("torrentId"), c.optInt("fileIndex"), c.str("title")) }
+        commandsOf(call("/devices/ping", token, "POST", body.toString()))
+    }
+
+    /** Veille : le site garde la demande ouverte jusqu'à une commande (25 s au plus). `waits` est faux si le site ne sait pas encore le faire. */
+    suspend fun deviceStandby(token: String, body: JSONObject): StandbyReply = withContext(Dispatchers.IO) {
+        val o = call("/devices/ping", token, "POST", body.toString(), 40000)
+        StandbyReply(commandsOf(o), o.optBoolean("standby"))
+    }
+
+    private fun commandsOf(o: JSONObject): List<RemoteCommand> {
+        val arr = o.optJSONArray("commands") ?: JSONArray()
+        return (0 until arr.length()).map { val c = arr.getJSONObject(it); RemoteCommand(c.optString("type"), c.optInt("value"), c.str("torrentId"), c.optInt("fileIndex"), c.str("title")) }
     }
 
     /** Jeton de lecture (à ouvrir comme seeduction://stream/<jeton>) : le .torrent remis porte le marqueur du catalogue, le téléchargement n'est pas compté pour le spectateur. */

@@ -2,6 +2,7 @@ package org.seeduction.player
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.appcompat.app.AppCompatActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,34 +36,44 @@ object DeviceSync {
         return b
     }
 
-    suspend fun ping(ctx: Context, token: String, playing: JSONObject?): List<RemoteCommand> = VodApi.devicePing(token, body(ctx, playing))
+    suspend fun ping(ctx: Context, token: String, playing: JSONObject?): List<RemoteCommand> {
+        if (playing != null) playedAt = SystemClock.elapsedRealtime()
+        return VodApi.devicePing(token, body(ctx, playing))
+    }
+
+    @Volatile private var playedAt = 0L
+    /** Le lecteur s'est signalé il y a un instant (il reçoit lui-même les commandes du site). */
+    fun playedRecently(): Boolean = playedAt > 0 && SystemClock.elapsedRealtime() - playedAt < 10_000
 }
 
 /**
  * Présence au repos : tant qu'un écran du catalogue est ouvert, l'appareil se signale au site ; une commande « lancer ce titre » ouvre la lecture.
- * Quand l'application passe en arrière-plan (Accueil, autre application), l'appareil reste joignable 30 minutes : la lecture lancée depuis le site s'ouvre alors
- * toute seule si Android l'autorise, sinon par une notification (voir RemotePlay).
+ * Quand l'application passe en arrière-plan ou se ferme, le service « Toujours joignable » prend le relais (voir ReachableService). Ce réglage coupé, l'appareil
+ * reste seulement joignable 30 minutes. Dans les deux cas la lecture lancée depuis le site s'ouvre toute seule si Android l'autorise, sinon par une notification.
  */
 object Presence {
     private var count = 0
     private var job: Job? = null
     private var top: WeakReference<AppCompatActivity>? = null
-    private var appCtx: Context? = null
     private var grace: Job? = null
     private const val BACKGROUND_MS = 30 * 60_000L
+
+    /** Un écran du catalogue est devant l'utilisateur. */
+    val visible: Boolean get() = count > 0
 
     fun enter(a: AppCompatActivity) {
         count++
         top = WeakReference(a)
         grace?.cancel(); grace = null
-        if (job != null) return
         val ctx = a.applicationContext
-        appCtx = ctx
+        Reachable.sync(ctx)
+        if (job != null) return
         job = AppScope.scope.launch {
             while (true) {
+                if (count > 0) Reachable.sync(ctx) // couvre la connexion au catalogue faite à l'instant
                 val token = Prefs(ctx).vodToken
                 if (token != null) {
-                    try { handle(DeviceSync.ping(ctx, token, null)) } catch (e: CancellationException) { throw e } catch (_: VodAuthException) { /* session expirée : l'écran d'accueil le dira */ } catch (_: Exception) { /* hors ligne : on réessaie */ }
+                    try { handle(ctx, DeviceSync.ping(ctx, token, null)) } catch (e: CancellationException) { throw e } catch (_: VodAuthException) { /* session expirée : l'écran d'accueil le dira */ } catch (_: Exception) { /* hors ligne : on réessaie */ }
                 }
                 delay(12_000)
             }
@@ -71,18 +82,20 @@ object Presence {
 
     fun leave() {
         count = (count - 1).coerceAtLeast(0)
-        if (count == 0) { // en arrière-plan : on reste joignable un moment, puis on se tait
+        if (count == 0) { // en arrière-plan
             grace?.cancel()
+            if (ReachableService.running) { job?.cancel(); job = null; return } // le service permanent écoute à notre place
+            // sinon on reste joignable un moment, puis on se tait
             grace = AppScope.scope.launch { delay(BACKGROUND_MS); if (count == 0) { job?.cancel(); job = null } }
         }
     }
 
-    private fun handle(cmds: List<RemoteCommand>) {
+    /** Exécute une commande « lancer ce titre » arrivée du site (écran du catalogue ou service permanent). */
+    fun handle(ctx: Context, cmds: List<RemoteCommand>) {
         val start = cmds.lastOrNull { it.type == "start" && it.torrentId != null } ?: return
         val act = top?.get()
         if (count > 0 && act != null) { act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "") }; return }
         // Application en arrière-plan : ouverture directe si Android l'autorise, sinon notification
-        val ctx = appCtx ?: return
         val token = Prefs(ctx).vodToken ?: return
         AppScope.scope.launch { try { RemotePlay.fromBackground(ctx, token, start) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* hors ligne ou session expirée : rien à faire */ } }
     }

@@ -21,15 +21,25 @@ interface Live {
 const DB_EVERY_MS = 5 * 60_000;
 const FLUSH_SECONDS = 30;
 const MAX_STEP_S = 15; // jamais plus de 15 s créditées entre deux messages (l'application coupée au milieu ne crédite pas des heures)
+/** Veille : la demande d'un appareil au repos reste ouverte ce temps-là (sous ONLINE_MS : il reste « en ligne » d'une demande à l'autre). */
+export const STANDBY_WAIT_MS = 25_000;
+const MAX_WAITING = 8; // demandes gardées ouvertes en même temps pour un compte
+/** Une lecture qui s'est signalée il y a moins longtemps que ça n'est pas effacée par la veille du même appareil. */
+const PLAYING_FRESH_MS = 8_000;
 
 /**
  * Appareils de Seeduction TV et état en direct (ce qui joue, sur quel appareil). L'application écrit toutes les 3 s en lecture et toutes les 12 s sinon ;
  * la réponse porte les commandes envoyées depuis le site (pause, avance, arrêt, lancer un titre). Rien de cela n'est gardé en base, hormis la liste des appareils
  * et le temps regardé par jour (statistiques). Serveur unique : l'état est en mémoire.
+ * Application fermée mais « toujours joignable » : elle envoie un message de veille (`standby`) dont la réponse attend jusqu'à 25 s ; une commande venue du site
+ * part alors à l'instant. La veille n'écrit rien en base et ne compte pas comme une visite du membre.
  */
 @Injectable()
 export class VodLiveService {
   private live = new Map<string, Live>(); // clé = `${compte}:${deviceKey}`
+  /** Demandes de veille en attente, par appareil ; l'appel répond (avec ou sans les commandes). */
+  private waiting = new Map<string, (deliver: boolean) => void>();
+  private waitingByAccount = new Map<string, number>();
 
   constructor(private prisma: PrismaService, private adult: AdultService) {
     setInterval(() => this.sweep(), 10 * 60_000).unref();
@@ -60,28 +70,30 @@ export class VodLiveService {
     for (const [k, v] of this.live) if (v.at < cut && v.pending < 1) this.live.delete(k);
   }
 
-  /** L'application se signale (et dit ce qu'elle joue) : met à jour l'appareil et rend les commandes en attente. */
-  async ping(accountId: string, raw: any) {
+  /** L'application se signale (et dit ce qu'elle joue) : met à jour l'appareil et rend les commandes en attente. `onClose` : prévient si l'appareil raccroche. */
+  async ping(accountId: string, raw: any, onClose?: (gone: () => void) => void): Promise<{ commands: RemoteCommand[]; standby?: boolean }> {
     const dev = cleanDevice(raw);
-    if (!dev) return { commands: [] as RemoteCommand[] };
+    if (!dev) return { commands: [] };
+    const standby = raw?.standby === true;
     const key = `${accountId}:${dev.deviceKey}`;
     const now = Date.now();
     let st = this.live.get(key);
     const sig = `${dev.name}|${dev.kind}|${dev.appVersion}`;
-    if (!st || st.sig !== sig || now - st.dbAt > DB_EVERY_MS) {
+    if (!st || st.sig !== sig || (!standby && now - st.dbAt > DB_EVERY_MS)) {
       const row = await this.prisma.vodDevice.upsert({
         where: { userId_deviceKey: { userId: accountId, deviceKey: dev.deviceKey } },
         create: { userId: accountId, deviceKey: dev.deviceKey, name: dev.name, kind: dev.kind, appVersion: dev.appVersion },
         // Le nom choisi sur le site n'est pas écrasé à chaque lancement : seul le premier nom vient de l'appareil.
-        update: { kind: dev.kind, appVersion: dev.appVersion, lastSeenAt: new Date() },
+        update: { kind: dev.kind, appVersion: dev.appVersion, ...(standby ? {} : { lastSeenAt: new Date() }) },
         select: { id: true },
       });
       st = st ?? { deviceId: row.id, accountId, playing: null, at: 0, commands: [], pending: 0, dbAt: 0, sig };
-      st.deviceId = row.id; st.dbAt = now; st.sig = sig;
+      st.deviceId = row.id; st.dbAt = standby ? 0 : now; st.sig = sig;
       this.live.set(key, st);
     }
 
-    const next = cleanPlaying(raw?.playing);
+    if (standby && st.playing && now - st.at < PLAYING_FRESH_MS) return { commands: [], standby: true };
+    const next = standby ? null : cleanPlaying(raw?.playing);
     // Section XXX : le site voit qu'une lecture est en cours (et peut la commander), jamais laquelle ; rien n'en est gardé.
     if (next && (await this.isAdult(next.torrentId))) { next.title = 'Contenu protégé'; next.subtitle = null; next.cover = null; }
     const prev = st.playing;
@@ -91,8 +103,35 @@ export class VodLiveService {
     else if (prev && st.pending >= FLUSH_SECONDS) await this.flush(st, prev);
     st.playing = next; st.at = now;
 
+    this.waiting.get(key)?.(false); // ce message remplace la demande de veille encore ouverte du même appareil
     const commands = st.commands; st.commands = [];
-    return { commands };
+    if (!standby) return { commands };
+    return { commands: commands.length ? commands : await this.hold(key, st, onClose), standby: true };
+  }
+
+  /** Garde la demande de veille ouverte jusqu'à une commande, la fin du délai ou le départ de l'appareil. */
+  private hold(key: string, st: Live, onClose?: (gone: () => void) => void): Promise<RemoteCommand[]> {
+    const open = this.waitingByAccount.get(st.accountId) ?? 0;
+    if (open >= MAX_WAITING) return Promise.resolve([]);
+    this.waitingByAccount.set(st.accountId, open + 1);
+    return new Promise((resolve) => {
+      let done = false;
+      const release = (deliver: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.waiting.delete(key);
+        const left = (this.waitingByAccount.get(st.accountId) ?? 1) - 1;
+        if (left > 0) this.waitingByAccount.set(st.accountId, left); else this.waitingByAccount.delete(st.accountId);
+        if (!deliver) return resolve([]); // rien n'est retiré : la commande attendra le prochain message
+        st.at = Date.now();
+        const commands = st.commands; st.commands = [];
+        resolve(commands);
+      };
+      const timer = setTimeout(() => release(true), STANDBY_WAIT_MS);
+      this.waiting.set(key, release);
+      onClose?.(() => release(false));
+    });
   }
 
   private async flush(st: Live, p: LivePlaying) {
@@ -134,12 +173,13 @@ export class VodLiveService {
     return d;
   }
 
-  /** Commande depuis le site vers un appareil en ligne ; l'application l'exécute à son prochain message (3 à 12 s). */
+  /** Commande depuis le site vers un appareil en ligne : tout de suite s'il est en veille, sinon à son prochain message (3 à 12 s). */
   async command(accountId: string, id: string, body: any) {
     const d = await this.owned(accountId, id);
     const cmd = cleanCommand(body, randomUUID());
     if (!cmd) throw new ConflictException('Commande inconnue.');
-    const l = this.live.get(`${accountId}:${d.deviceKey}`);
+    const key = `${accountId}:${d.deviceKey}`;
+    const l = this.live.get(key);
     if (!l || Date.now() - l.at > ONLINE_MS) throw new ConflictException("Cet appareil est hors ligne : ouvre Seeduction TV dessus.");
     if (cmd.type !== 'start' && !l.playing) throw new ConflictException("Rien n'est en lecture sur cet appareil.");
     if (cmd.type === 'start') {
@@ -147,6 +187,7 @@ export class VodLiveService {
       if (!t) throw new NotFoundException('Titre introuvable');
     }
     l.commands = [...l.commands.filter((c) => c.type !== cmd.type || cmd.type === 'seekBy'), cmd].slice(-8);
+    this.waiting.get(key)?.(true);
     return { ok: true };
   }
 
@@ -168,6 +209,7 @@ export class VodLiveService {
   /** Oublier un appareil : il réapparaîtra à sa prochaine ouverture (l'application ne perd pas sa connexion). */
   async forget(accountId: string, id: string) {
     const d = await this.owned(accountId, id);
+    this.waiting.get(`${accountId}:${d.deviceKey}`)?.(false);
     this.live.delete(`${accountId}:${d.deviceKey}`);
     await this.prisma.vodDevice.delete({ where: { id: d.id } });
     return { ok: true };

@@ -49,6 +49,15 @@ class VodHomeActivity : AppCompatActivity() {
     private var loginButton: View? = null
     private var intro: IntroView? = null
 
+    private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { /* refusé : l'application reste joignable, sans notification visible */ }
+
+    /** « Toujours joignable » : la notification sert à annoncer une lecture lancée depuis le site quand Android ne laisse pas l'ouvrir toute seule. */
+    private fun askNotificationsOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || prefs.askedNotifications || !Reachable.wanted(this)) return
+        prefs.askedNotifications = true
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Journal.init(this)
@@ -117,6 +126,8 @@ class VodHomeActivity : AppCompatActivity() {
         screens.clear()
         holder = null; nav = null; navItems = emptyList()
         if (prefs.vodToken == null) { AdultGate.lock(); current = "home"; renderLogin(); return }
+        Reachable.sync(this)
+        askNotificationsOnce()
         val tv = isTv()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val content = FrameLayout(this).apply { isFocusable = false; descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS }

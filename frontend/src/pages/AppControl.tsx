@@ -60,7 +60,7 @@ function Devices() {
   return (
     <>
       <div className="ctl-devs">{items.map((d) => <DeviceCard key={d.id} d={d} reload={reload} say={say} />)}</div>
-      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Un appareil est « en ligne » tant que l'application est ouverte dessus. Les commandes sont exécutées en moins de 4 secondes pendant une lecture. Le téléchargement des films par l'application n'apparaît nulle part sur le site.</p>
+      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Un appareil est « en ligne » quand l'application y est ouverte, ou fermée avec « Toujours joignable » (activé d'office dans ses Paramètres). Les commandes sont exécutées en moins de 4 secondes pendant une lecture. Le téléchargement des films par l'application n'apparaît nulle part sur le site.</p>
       {toast && <div className="toast-mini" role="status">{toast}</div>}
     </>
   );

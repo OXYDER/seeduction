@@ -97,7 +97,7 @@ export default function PlayOnTvButton({ torrentId, fileList, title, compact, la
               {step === 'offline' && (
                 <>
                   <h3 style={{ margin: 0 }}>📺 Aucun appareil en ligne</h3>
-                  <p className="muted" style={{ margin: 0 }}>Ouvre l'application Seeduction TV sur ton téléphone, ta tablette ou ta télé ({(items ?? []).map((d) => deviceLabel(d)).slice(0, 3).join(', ')}) : un appareil est « en ligne » tant que l'application est ouverte dessus. Reviens ensuite ici : la lecture démarrera en quelques secondes.</p>
+                  <p className="muted" style={{ margin: 0 }}>Ouvre l'application Seeduction TV sur ton téléphone, ta tablette ou ta télé ({(items ?? []).map((d) => deviceLabel(d)).slice(0, 3).join(', ')}) : avec le réglage « Toujours joignable » (activé d'office), il reste ensuite « en ligne » même l'application fermée. Reviens ensuite ici : la lecture démarrera en quelques secondes.</p>
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <Link to="/appareils" className="secondary" onClick={close} style={{ padding: '8px 14px', border: '1px solid var(--border)', borderRadius: 6 }}>🎛️ Mes appareils</Link>
                     <Link to="/application" className="secondary" onClick={close} style={{ padding: '8px 14px', border: '1px solid var(--border)', borderRadius: 6 }}>Installer l'application</Link>
