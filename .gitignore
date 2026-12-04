@@ -10,3 +10,6 @@ package-lock.json
 
 # Clé de publication des lecteurs (tools/publier-lecteurs.mjs) : à ne jamais versionner
 tools/publier-lecteurs.config.json
+
+# Sauvegardes de tools/tunnel-cloudflare.py (propres au serveur)
+tunnel-sauvegarde-*.json
