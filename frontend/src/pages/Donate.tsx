@@ -7,7 +7,7 @@ import Loading from '../components/Loading';
 import { AppPerk } from '../components/AppHome';
 import { bbcodeToHtml } from '../lib/bbcode';
 
-interface Tier { minAmount: number; label: string; days: number; freeleechDays: number; hnrDays: number; bonusPoints: number; invites: number }
+interface Tier { minAmount: number; label: string; days: number; freeleechDays: number; hnrDays: number; bonusPoints: number; uploadGb: number; invites: number }
 interface Info {
   enabled: boolean; currency: string; headline: string; text: string; howTo: string; links: { label: string; url: string }[]; tiers: Tier[];
   goal: { monthly: number; received: number; percent: number | null };
@@ -23,6 +23,7 @@ function perks(t: Tier): string[] {
     t.freeleechDays ? `🆓 Freeleech personnel ${t.freeleechDays} jours (tes téléchargements ne comptent pas dans ton ratio)` : '',
     t.hnrDays ? `🛡️ Hit & run désactivé ${t.hnrDays} jours` : '',
     t.bonusPoints ? `✦ ${t.bonusPoints.toLocaleString('fr-CA')} points bonus` : '',
+    t.uploadGb ? `⬆️ ${t.uploadGb.toLocaleString('fr-CA')} Go d'upload ajoutés à ton compte` : '',
     t.invites ? `✉️ ${t.invites} invitation${t.invites > 1 ? 's' : ''} de plus` : '',
   ].filter(Boolean);
 }

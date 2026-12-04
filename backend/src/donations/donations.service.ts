@@ -11,7 +11,7 @@ interface Actor { userId: string; username: string }
 
 /**
  * Dons : les membres donnent sur une plateforme externe (aucun paiement ne passe par le site) ; l'administration inscrit le don, et le membre reçoit
- * aussitôt ses avantages : statut donateur (❤️), freeleech personnel, hit & run désactivé, points bonus et invitations en plus. Rien n'est jamais bloqué
+ * aussitôt ses avantages : statut donateur (❤️), freeleech personnel, hit & run désactivé, points bonus, upload et invitations en plus. Rien n'est jamais bloqué
  * pour ceux qui ne donnent pas.
  */
 @Injectable()
@@ -115,6 +115,7 @@ export class DonationsService {
           donorSince: member.donorSince ?? now, donorTotal: { increment: amount }, donorUntil, freeleechUntil, hnrExemptUntil,
           donorInvites: tier ? Math.max(member.donorInvites, tier.invites) : member.donorInvites,
           ...(tier && tier.bonusPoints > 0 ? { bonusPoints: { increment: tier.bonusPoints }, donatedPoints: { increment: tier.bonusPoints } } : {}),
+          ...(tier && tier.uploadGb > 0 ? { uploaded: { increment: BigInt(Math.round(tier.uploadGb * 1_000_000_000)) } } : {}),
         },
       });
       return d;
@@ -122,12 +123,12 @@ export class DonationsService {
 
     const perks = tier
       ? [`statut donateur ❤️ jusqu'au ${donorUntil?.toLocaleDateString('fr-CA')}`, tier.freeleechDays ? `freeleech pendant ${tier.freeleechDays} jours` : '', tier.hnrDays ? `hit & run désactivé ${tier.hnrDays} jours` : '',
-          tier.bonusPoints ? `+${tier.bonusPoints} points bonus` : '', tier.invites ? `${tier.invites} invitation${tier.invites > 1 ? 's' : ''} de plus` : ''].filter(Boolean)
+          tier.bonusPoints ? `+${tier.bonusPoints} points bonus` : '', tier.uploadGb ? `+${tier.uploadGb.toLocaleString('fr-CA')} Go d'upload` : '', tier.invites ? `${tier.invites} invitation${tier.invites > 1 ? 's' : ''} de plus` : ''].filter(Boolean)
       : ['statut donateur ❤️'];
     await this.notifications.notify({
       userId: member.id, type: 'SYSTEM', category: 'system', title: `Merci pour ton don de ${amount} ${cfg.currency} ❤️`, body: `Tes avantages : ${perks.join(', ')}.`, link: '/soutenir',
     }).catch(() => undefined);
-    await this.audit.log(actor.userId, 'DONATION_RECORD', { userId: member.id, username: member.username, amount, tier: tier?.label ?? null, note: donation.note }, ip);
+    await this.audit.log(actor.userId, 'DONATION_RECORD', { userId: member.id, username: member.username, amount, tier: tier?.label ?? null, uploadGbGranted: tier?.uploadGb ?? 0, note: donation.note }, ip);
     await this.badges.checkAndAward(member.id).catch(() => undefined);
     return donation;
   }
