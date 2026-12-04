@@ -683,6 +683,7 @@ function LayoutInner() {
               canUpload={!user?.profile || user.profile.perms?.upload !== false}
               mail={hasMail ? { unread: mailUnread } : null}
               econ={econ}
+              family={{ manage: !user?.profile || !!user.profile.isMaster, onSwitch: user?.profile ? switchProfile : null }}
               onLogout={() => { logout(); window.location.assign('/login'); }}
             />
           </div>
@@ -960,6 +961,8 @@ function LayoutInner() {
           <Link to="/messages" className={`top-link${starts('/messages')(location.pathname) ? ' active' : ''}`}>Messages</Link>
           <Link to="/friends" className={`top-link${starts('/friends')(location.pathname) ? ' active' : ''}`}>Amis{pendingFriendRequests > 0 ? ` (${pendingFriendRequests})` : ''}{friendsOnline > 0 && <span className="online-count" title="Amis en ligne"> ● {friendsOnline}</span>}</Link>
           <Link to="/profile" className={`top-link${starts('/profile')(location.pathname) || starts('/users')(location.pathname) ? ' active' : ''}`}><Nick id={user?.id} name={user?.username ?? ''} /></Link>
+          {(!user?.profile || user.profile.isMaster) && <Link to="/family" className={`top-link${starts('/family')(location.pathname) ? ' active' : ''}`}>Famille</Link>}
+          {user?.profile && <button type="button" className="secondary" onClick={switchProfile}>Changer de profil</button>}
           <button className="secondary" onClick={() => { logout(); window.location.assign('/login'); }}>
             Déconnexion
           </button>

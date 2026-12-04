@@ -619,7 +619,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
         content:
           `Plusieurs personnes d'une même famille peuvent utiliser Seeduction avec [b]un seul compte[/b], chacune avec son propre profil.\n\n` +
           `[b]Comment ça marche[/b]\n` +
-          `• Dans le menu, [b]👨‍👩‍👧 Famille[/b] (visible du profil principal) permet d'activer le compte famille : tu confirmes avec ton mot de passe, puis tu crées jusqu'à [b]4 profils[/b] au total (le tien compris).\n` +
+          `• [b]👨‍👩‍👧 Famille[/b] (visible du profil principal ; sous ton nom dans le menu de gauche, ou dans le menu du compte avec la barre du haut) permet d'activer le compte famille : tu confirmes avec ton mot de passe, puis tu crées jusqu'à [b]4 profils[/b] au total (le tien compris).\n` +
           `• Chaque profil a son [b]nom[/b], son [b]avatar[/b] et, si tu le veux, un [b]NIP à 4 chiffres[/b] (facultatif, pour chaque profil, le tien compris). À chaque connexion, après le mot de passe, l'écran [b]« Qui est-ce ? »[/b] demande le profil ; son NIP est demandé s'il en a un. Pour changer de profil en cours de route : [b]↔ Changer de profil[/b].\n` +
           `• Après 5 NIP erronés, le profil est verrouillé 10 minutes. Le profil principal peut ajouter, changer ou retirer le NIP d'un profil à tout moment. Sans NIP sur le profil principal, n'importe qui peut le choisir et contourner les restrictions des autres.\n\n` +
           `[b]Ce qui est propre à chaque profil[/b] : messagerie et amis, favoris, collections, commentaires, notes, abonnements, notifications, affichage par défaut et recommandations. Dans le chat, les commentaires et le forum, un profil s'affiche sous la forme [b]« Nom·pseudo »[/b] : le compte auquel il appartient reste toujours visible.\n\n` +

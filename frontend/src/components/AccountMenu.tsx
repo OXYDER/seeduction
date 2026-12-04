@@ -17,11 +17,13 @@ interface Props {
   /** Boîte courriel configurée pour ce membre de l'équipe (null : aucune, le lien n'est pas affiché). */
   mail?: { unread: number } | null;
   econ?: EconInfo | null;
+  /** Compte famille : le lien de gestion est pour le profil principal (ou un compte pas encore en famille) ; « changer de profil » quand la famille est active. */
+  family?: { manage: boolean; onSwitch: (() => void) | null };
   onLogout: () => void;
 }
 
 /** Menu du compte : ouvert en cliquant sur son nom en haut du menu. Chiffres du compte et liens vers tout ce qui est à soi. */
-export default function AccountMenu({ userId, profile, open, onClose, onStatus, canUpload = true, mail = null, econ = null, onLogout }: Props) {
+export default function AccountMenu({ userId, profile, open, onClose, onStatus, canUpload = true, mail = null, econ = null, family, onLogout }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   // Le menu du côté s'ouvre en dehors de la colonne (qui peut défiler) : on le place sous le nom, en position fixe.
   // Selon la résolution : la hauteur disponible sous le nom décide si le menu tient sur une colonne ; sinon il passe sur deux colonnes (et défile au besoin), sans jamais sortir de l'écran.
@@ -58,6 +60,7 @@ export default function AccountMenu({ userId, profile, open, onClose, onStatus, 
   if (!open) return null;
   const links: [string, ReactNode, string][] = [
     ['/profile', '👤', 'Mon profil'],
+    ...(family?.manage ? [['/family', '👨‍👩‍👧', 'Famille (profils)'] as [string, ReactNode, string]] : []),
     ['/referrals', '🎟️', 'Inviter un ami (invitations)'],
     ...(canUpload && userId ? [[`/browse?uploaderId=${userId}`, '⬆️', 'Mes uploads'] as [string, ReactNode, string]] : []),
     ['/activity', '📈', 'Mes torrents'],
@@ -114,6 +117,7 @@ export default function AccountMenu({ userId, profile, open, onClose, onStatus, 
         {links.map(([to, icon, label]) => (
           <Link key={to} to={to} role="menuitem" onClick={onClose}><span aria-hidden>{icon}</span>{label}</Link>
         ))}
+        {family?.onSwitch && <button type="button" role="menuitem" onClick={() => { onClose(); family.onSwitch?.(); }}><span aria-hidden>↔</span>Changer de profil</button>}
         <button type="button" role="menuitem" onClick={onStatus}><span aria-hidden>🟢</span>Changer mon statut</button>
         <button type="button" role="menuitem" onClick={onLogout}><span aria-hidden>⎋</span>Se déconnecter</button>
       </div>

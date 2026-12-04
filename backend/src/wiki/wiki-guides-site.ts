@@ -1345,7 +1345,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
       content:
         `Le compte famille permet à plusieurs personnes d'utiliser Seeduction avec un seul compte, chacune avec son profil. Pratique pour des enfants, un conjoint ou des colocs, avec un contrôle parental.\n\n` +
         `[b]Activer et créer des profils[/b]\n` +
-        `1. Dans le menu, clique sur [b]👨‍👩‍👧 Famille[/b] (visible depuis le profil principal).\n` +
+        `1. Clique sur [b]👨‍👩‍👧 Famille[/b] (visible depuis le profil principal). Avec le menu de gauche, il est sous ton nom ; avec la barre du haut, clique sur ton nom (menu du compte).\n` +
         `2. Si tu veux, choisis un [b]NIP à 4 chiffres[/b] pour toi (facultatif, mais conseillé si des enfants utilisent le compte).\n` +
         `3. Crée jusqu'à 4 profils en tout (le tien compris) : nom, avatar et, au choix, un NIP.\n\n` +
         `[b]Utiliser les profils[/b]\n` +
