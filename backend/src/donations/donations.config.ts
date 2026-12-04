@@ -12,6 +12,8 @@ export interface DonationTier {
   /** Hit & run désactivé : aucun torrent n'est compté comme abandonné pendant cette période. */
   hnrDays: number;
   bonusPoints: number;
+  /** Crédit d'upload immédiat, en Go décimaux (1 Go = 1 000 000 000 octets). */
+  uploadGb: number;
   /** Invitations ouvertes en plus de celles de son rang, tant que le statut est actif. */
   invites: number;
 }
@@ -35,10 +37,10 @@ export const DEFAULT_DONATION_CONFIG: DonationConfig = {
   links: [],
   goalMonthly: 60,
   tiers: [
-    { minAmount: 5, label: 'Supporter', days: 30, freeleechDays: 7, hnrDays: 30, bonusPoints: 250, invites: 1 },
-    { minAmount: 10, label: 'Soutien', days: 60, freeleechDays: 21, hnrDays: 60, bonusPoints: 600, invites: 2 },
-    { minAmount: 25, label: 'Mécène', days: 180, freeleechDays: 60, hnrDays: 180, bonusPoints: 2000, invites: 3 },
-    { minAmount: 50, label: 'Grand mécène', days: 365, freeleechDays: 120, hnrDays: 365, bonusPoints: 5000, invites: 5 },
+    { minAmount: 5, label: 'Supporter', days: 30, freeleechDays: 7, hnrDays: 30, bonusPoints: 250, uploadGb: 0, invites: 1 },
+    { minAmount: 10, label: 'Soutien', days: 60, freeleechDays: 21, hnrDays: 60, bonusPoints: 600, uploadGb: 0, invites: 2 },
+    { minAmount: 25, label: 'Mécène', days: 180, freeleechDays: 60, hnrDays: 180, bonusPoints: 2000, uploadGb: 0, invites: 3 },
+    { minAmount: 50, label: 'Grand mécène', days: 365, freeleechDays: 120, hnrDays: 365, bonusPoints: 5000, uploadGb: 0, invites: 5 },
   ],
 };
 
@@ -63,6 +65,7 @@ export function sanitizeDonationConfig(raw: any): DonationConfig {
       freeleechDays: Math.round(num(t?.freeleechDays, 0, 3650, 0)),
       hnrDays: Math.round(num(t?.hnrDays, 0, 3650, 0)),
       bonusPoints: Math.round(num(t?.bonusPoints, 0, 1_000_000, 0)),
+      uploadGb: Math.round(num(t?.uploadGb, 0, 1_000_000, 0) * 100) / 100,
       invites: Math.round(num(t?.invites, 0, 50, 0)),
     }))
     .sort((a: DonationTier, b: DonationTier) => a.minAmount - b.minAmount)
