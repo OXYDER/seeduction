@@ -1,5 +1,6 @@
 package org.seeduction.player
 
+import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.Priority
 import org.libtorrent4j.AlertListener
 import org.libtorrent4j.SessionManager
@@ -10,6 +11,8 @@ import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.TorrentStatus
+import org.libtorrent4j.alerts.SaveResumeDataAlert
 import org.libtorrent4j.swig.settings_pack
 import java.io.File
 import java.io.IOException
@@ -51,8 +54,11 @@ class SessionStats(
 }
 
 /** Le client BitTorrent (libtorrent) : ajoute un torrent, télécharge dans l'ordre et en priorité la zone qu'on lit, dit quels morceaux sont arrivés. */
-class TorrentEngine(private val saveDir: File) {
+class TorrentEngine(private val saveDir: File, private val resumeDir: File? = null) {
     val sm = SessionManager()
+    /** Torrents mis en pause par l'application (partage arrêté ou en retrait pendant une lecture) : on ne les annonce pas comme disponibles. */
+    private val muted: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    fun isMuted(hash: String): Boolean = hash in muted
     private val tracker = TrackerClient(this)
     private val announces = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val events = java.util.ArrayDeque<String>()
@@ -70,13 +76,14 @@ class TorrentEngine(private val saveDir: File) {
         sp.setString(settings_pack.string_types.user_agent.swigValue(), "Seeduction-Android/" + Config.APP_VERSION)
         sp.connectionsLimit(150)
         // Alertes utiles : erreurs, tracker, connexions, état (pour expliquer à l'écran pourquoi aucun pair n'arrive).
-        sp.setInteger(settings_pack.int_types.alert_mask.swigValue(), 1 or 16 or 32 or 64)
+        sp.setInteger(settings_pack.int_types.alert_mask.swigValue(), 1 or 8 or 16 or 32 or 64)
         sm.addListener(object : AlertListener {
             override fun types(): IntArray? = null
             override fun alert(alert: Alert<*>) {
                 when (alert.type()) {
                     AlertType.TRACKER_REPLY, AlertType.TRACKER_ERROR, AlertType.TRACKER_WARNING, AlertType.TORRENT_ERROR,
-                    AlertType.LISTEN_SUCCEEDED, AlertType.LISTEN_FAILED, AlertType.PEER_ERROR -> note(alert.message())
+                    AlertType.LISTEN_SUCCEEDED, AlertType.LISTEN_FAILED, AlertType.PEER_ERROR, AlertType.FASTRESUME_REJECTED -> note(alert.message())
+                    AlertType.SAVE_RESUME_DATA -> writeResume(alert as SaveResumeDataAlert)
                     else -> {}
                 }
             }
@@ -84,6 +91,43 @@ class TorrentEngine(private val saveDir: File) {
         sm.start(SessionParams(sp))
         saveDir.mkdirs()
         Journal.log("libtorrent démarré, dossier : " + saveDir.absolutePath)
+    }
+
+    // ------------------------------------------------------------------ données de reprise (évitent de revérifier tout le fichier à la réouverture)
+
+    private fun resumeFile(hash: String): File? = resumeDir?.let { File(it, "$hash.resume") }
+
+    private fun writeResume(a: SaveResumeDataAlert) {
+        try {
+            val target = resumeFile(a.handle().infoHash().toHex()) ?: return
+            target.parentFile?.mkdirs()
+            val tmp = File(target.path + ".tmp")
+            tmp.writeBytes(AddTorrentParams.writeResumeDataBuf(a.params()))
+            if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+        } catch (e: Throwable) { Journal.log("reprise non enregistrée : " + e.message) }
+    }
+
+    /** Demande à libtorrent l'état du torrent à enregistrer (la réponse arrive par une alerte). */
+    fun saveResume(handle: TorrentHandle) {
+        if (resumeDir == null) return
+        try { if (handle.isValid && handle.needSaveResumeData()) handle.saveResumeData(TorrentHandle.FLUSH_DISK_CACHE) } catch (_: Throwable) { /* pas bloquant */ }
+    }
+
+    fun forgetResume(hash: String) { resumeFile(hash)?.delete() }
+
+    /** Le fichier est-il en cours de vérification sur le disque ? */
+    fun isChecking(handle: TorrentHandle): Boolean = try {
+        val s = handle.status().state()
+        s == TorrentStatus.State.CHECKING_FILES || s == TorrentStatus.State.CHECKING_RESUME_DATA
+    } catch (_: Throwable) { false }
+
+    /** Met le torrent en marche ou en pause, avec une limite d'envoi (octets par seconde, 0 = aucune). */
+    fun setRunning(handle: TorrentHandle, run: Boolean, uploadLimit: Int) {
+        try {
+            val hash = handle.infoHash().toHex()
+            handle.uploadLimit = uploadLimit
+            if (run) { muted.remove(hash); handle.resume() } else { muted.add(hash); handle.pause() }
+        } catch (e: Throwable) { Journal.log("partage : " + e.message) }
     }
 
     /** État de chaque tracker du torrent (adresse sans la passkey) : fonctionne, en cours, ou échec avec le message du serveur. Sert au diagnostic quand aucun pair n'arrive. */
@@ -140,16 +184,26 @@ class TorrentEngine(private val saveDir: File) {
             } catch (_: Throwable) { /* pas bloquant */ }
             existing.filePriority(fileIndex, Priority.TOP_PRIORITY)
             existing.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            muted.remove(existing.infoHash().toHex())
             existing.resume()
             return existing
         }
         val priorities = Priority.array(Priority.IGNORE, ti.numFiles())
         priorities[fileIndex] = Priority.TOP_PRIORITY
-        sm.download(ti, saveDir, null, priorities, peers, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+        val resume = resumeFile(hash.toHex())?.takeIf { it.exists() }
+        sm.download(ti, saveDir, resume, priorities, peers, TorrentFlags.SEQUENTIAL_DOWNLOAD)
         // L'ajout est asynchrone : on attend que libtorrent connaisse le torrent.
         for (i in 0 until 100) {
             val h = sm.find(hash)
-            if (h != null && h.isValid) return h
+            if (h != null && h.isValid) {
+                // L'application décide seule des pauses (le gestionnaire automatique de libtorrent annulerait les siennes).
+                try { h.unsetFlags(TorrentFlags.AUTO_MANAGED) } catch (_: Throwable) { /* pas bloquant */ }
+                // Les priorités par morceau d'une ancienne session (données de reprise) sont remplacées par le fichier choisi maintenant.
+                if (resume != null) try { h.prioritizeFiles(priorities) } catch (_: Throwable) { /* pas bloquant */ }
+                muted.remove(hash.toHex())
+                h.resume()
+                return h
+            }
             Thread.sleep(100)
         }
         throw IOException("Impossible de démarrer le téléchargement")
@@ -170,11 +224,13 @@ class TorrentEngine(private val saveDir: File) {
         sm.find(org.libtorrent4j.Sha1Hash.parseHex(infoHashHex))?.takeIf { it.isValid }
     } catch (_: Exception) { null }
 
-    fun remove(handle: TorrentHandle, deleteFiles: Boolean) {
-        try { tracker.stop(handle, announces.remove(handle.infoHash().toHex())) } catch (_: Throwable) { /* déjà parti */ }
-        try {
-            if (deleteFiles) sm.remove(handle, org.libtorrent4j.SessionHandle.DELETE_FILES) else sm.remove(handle)
-        } catch (e: Exception) { Journal.log("retrait : " + e.message) }
+    /** Retire le torrent du moteur (les fichiers restent : c'est le service qui supprime ceux qu'il faut) et attend que ce soit fait. */
+    fun remove(handle: TorrentHandle) {
+        val hash = try { handle.infoHash() } catch (_: Throwable) { return }
+        try { tracker.stop(handle, announces.remove(hash.toHex())) } catch (_: Throwable) { /* déjà parti */ }
+        muted.remove(hash.toHex())
+        try { sm.remove(handle) } catch (e: Exception) { Journal.log("retrait : " + e.message) }
+        for (i in 0 until 30) { if (sm.find(hash)?.isValid != true) break; Thread.sleep(100) }
     }
 
     /** Demande en priorité les morceaux qui suivent la position de lecture (les plus urgents en premier). */
@@ -242,7 +298,7 @@ class TorrentEngine(private val saveDir: File) {
 /** Flux de lecture d'une zone du fichier en cours de téléchargement : chaque lecture attend les morceaux nécessaires. Sert VLC par HTTP. */
 class PieceInputStream(
     private val engine: TorrentEngine, private val handle: TorrentHandle, private val map: FileMap, private val file: File,
-    start: Long, private val endInclusive: Long, private val cancelled: () -> Boolean,
+    start: Long, private val endInclusive: Long, private val onRead: () -> Unit = {}, private val cancelled: () -> Boolean,
 ) : InputStream() {
     private var pos = start
     private var raf: RandomAccessFile? = null
@@ -264,6 +320,7 @@ class PieceInputStream(
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         if (pos > endInclusive) return -1
+        onRead()
         val chunk = minOf(len.toLong(), endInclusive - pos + 1, 256L * 1024).toInt()
         engine.ensure(handle, map, pos, chunk, 150_000, cancelled)
         val f = open()

@@ -31,6 +31,8 @@ class StreamingTest {
     private lateinit var torrent: ByteArray
     private lateinit var seeder: SessionManager
     private lateinit var engine: TorrentEngine
+    private lateinit var downloads: File
+    private lateinit var resumes: File
     private val seederPort = 46000 + Random().nextInt(2000)
 
     @Before fun setUp() {
@@ -56,7 +58,9 @@ class StreamingTest {
         }
         assertTrue("le seeder n'est pas prêt", seeder.find(hash)?.status()?.isSeeding == true)
 
-        engine = TorrentEngine(tmp.newFolder("dl"))
+        downloads = tmp.newFolder("dl")
+        resumes = tmp.newFolder("resume")
+        engine = TorrentEngine(downloads, resumes)
         engine.start()
     }
 
@@ -96,6 +100,50 @@ class StreamingTest {
         val until = System.currentTimeMillis() + 30_000
         while (engine.prebuffer(handle, map) < 0.999f && System.currentTimeMillis() < until) Thread.sleep(200)
         assertTrue("tampon de départ non prêt", engine.prebuffer(handle, map) >= 0.999f)
+    }
+
+    private fun waitFor(what: String, seconds: Int = 30, done: () -> Boolean) {
+        val until = System.currentTimeMillis() + seconds * 1000
+        while (!done() && System.currentTimeMillis() < until) Thread.sleep(100)
+        assertTrue(what, done())
+    }
+
+    /** Réouverture de l'application : le partage reprend avec les données enregistrées, sans seeder et sans rien retélécharger. */
+    @Test fun sharingResumesAfterRestartWithoutDownloadingAgain() {
+        val handle = add()
+        waitFor("fichier non téléchargé") { engine.stats(handle, FileMap(handle.torrentFile(), 0), false).finished }
+        val hash = handle.infoHash().toHex()
+        engine.saveResume(handle)
+        val saved = File(resumes, "$hash.resume")
+        waitFor("données de reprise non écrites") { saved.exists() && saved.length() > 0 }
+        engine.stop()
+        seeder.stop()
+
+        engine = TorrentEngine(downloads, resumes)
+        engine.start()
+        val again = engine.add(torrent, 0)
+        val map = FileMap(again.torrentFile(), 0)
+        waitFor("le fichier n'est pas reconnu comme complet") { !engine.isChecking(again) && engine.stats(again, map, false).finished }
+        assertEquals(0L, again.status().totalPayloadDownload())
+        assertArrayEquals(data, engine.fileOf(map).readBytes())
+    }
+
+    /** Une pause de l'application tient (libtorrent ne relance pas tout seul) et le retrait garde le fichier. */
+    @Test fun pauseStaysAndRemoveKeepsTheFile() {
+        val handle = add()
+        val map = FileMap(handle.torrentFile(), 0)
+        waitFor("fichier non téléchargé") { engine.stats(handle, map, false).finished }
+        val hash = handle.infoHash().toHex()
+        engine.setRunning(handle, false, 0)
+        Thread.sleep(1500)
+        assertTrue(engine.isMuted(hash))
+        assertTrue("la pause n'a pas tenu", handle.status().flags().and_(org.libtorrent4j.TorrentFlags.PAUSED).non_zero())
+        engine.setRunning(handle, true, 384 * 1024)
+        waitFor("pas reparti") { !handle.status().flags().and_(org.libtorrent4j.TorrentFlags.PAUSED).non_zero() }
+        assertEquals(384 * 1024, handle.uploadLimit)
+        engine.remove(handle)
+        assertTrue(engine.find(hash) == null)
+        assertTrue(engine.fileOf(map).exists())
     }
 
     @Test fun servesRangesOverHttpLikeVlc() {

@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.7.15",
+    "date": "2026-12-04",
+    "notes": [
+      "L'application se souvient des fichiers en partage quand on la rouvre, et le partage reprend tout seul.",
+      "Le partage ne ralentit plus la lecture : pendant qu'on regarde, les autres partages sont en pause et l'envoi est limité.",
+      "S'il manque de place, les plus anciens fichiers sont supprimés automatiquement pour la vidéo choisie.",
+      "Les titres retirés du site et les fichiers disparus de l'appareil sont retirés tout seuls de Mes téléchargements.",
+      "La reprise d'un fichier déjà téléchargé ne revérifie plus tout le disque.",
+      "Paramètres : « None » n'est plus listé comme lecteur externe."
+    ]
+  },
+  {
     "version": "1.7.14",
     "date": "2026-12-04",
     "notes": [

@@ -10,9 +10,14 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
+import android.system.Os
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +27,7 @@ import kotlinx.coroutines.launch
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -30,23 +36,36 @@ import java.util.concurrent.ConcurrentHashMap
 class Entry(val info: SessionInfo, val handle: TorrentHandle, val map: FileMap) {
     @Volatile var paused = false
     @Volatile var closed = false
+    /** En pause seulement parce qu'on regarde autre chose. */
+    @Volatile var held = false
 }
 
 /**
  * Le moteur qui vit tant qu'il y a des torrents à lire ou à partager : service au premier plan (une notification discrète indique le partage en cours), pour que le téléchargement
  * et le seed continuent écran éteint. Comme le lecteur Windows, c'est un vrai client BitTorrent : le fichier reste sur le téléphone et continue d'être partagé après la lecture.
+ *
+ * `known` retient tout ce qui est enregistré (même arrêté) ; `entries` seulement ce qui est chargé dans le moteur.
  */
 class TorrentService : Service(), StreamSource {
     inner class LocalBinder : Binder() { val service: TorrentService get() = this@TorrentService }
 
     private val binder = LocalBinder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val known = ConcurrentHashMap<String, SessionInfo>()
     private val entries = ConcurrentHashMap<String, Entry>()
+    /** Tout ajout, retrait ou réactivation passe un à la fois. */
+    private val lock = Any()
     private lateinit var prefs: Prefs
     lateinit var engine: TorrentEngine
+    private lateinit var saveDir: File
     private lateinit var server: StreamServer
     private var wake: PowerManager.WakeLock? = null
-    private var started = false
+
+    /** La lecture en cours : l'écran du lecteur est visible, ou un lecteur lit encore le flux (application externe). */
+    @Volatile private var playingId: String? = null
+    @Volatile private var playerVisible = false
+    @Volatile private var lastRead = 0L
+    @Volatile private var restoring = true
 
     val port: Int get() = server.listeningPort
 
@@ -58,28 +77,29 @@ class TorrentService : Service(), StreamSource {
         prefs = Prefs(this)
         createChannel()
         showForeground("Préparation du partage…")
-        val dir = getExternalFilesDir("Seeduction") ?: File(filesDir, "Seeduction")
-        engine = TorrentEngine(dir)
+        saveDir = getExternalFilesDir("Seeduction") ?: File(filesDir, "Seeduction")
+        engine = TorrentEngine(saveDir, File(filesDir, "resume"))
         engine.start()
         server = StreamServer(this)
         server.start(60_000, false)
         Journal.log("serveur local sur le port " + server.listeningPort)
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "seeduction:partage").apply { setReferenceCounted(false); acquire() }
-        restore()
-        started = true
+        for (s in prefs.sessions()) known[s.id] = s
+        scope.launch(Dispatchers.IO) { housekeeping() }
         scope.launch { loop() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP_ALL) {
-            entries.values.forEach { pause(it.info.id, true) }
+            known.keys.toList().forEach { pause(it, true) }
             stopSelfIfIdle(force = true)
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        entries.values.forEach { engine.saveResume(it.handle) }
         scope.cancel()
         try { server.stop() } catch (_: Exception) { /* déjà arrêté */ }
         engine.stop()
@@ -87,59 +107,161 @@ class TorrentService : Service(), StreamSource {
         super.onDestroy()
     }
 
-    // ------------------------------------------------------------------ sessions
+    // ------------------------------------------------------------------ réouverture : ce qui était partagé
 
-    private fun saveAll() = prefs.saveSessions(entries.values.map { it.info })
+    private fun saveAll() = prefs.saveSessions(known.values.sortedBy { it.addedAt })
 
     private fun torrentCopy(id: String) = File(File(filesDir, "torrents").apply { mkdirs() }, "$id.torrent")
 
-    /** Reprend les partages enregistrés (le téléphone ou le logiciel a redémarré). */
-    private fun restore() {
-        for (s in prefs.sessions()) {
-            if (s.stopped) { entries.remove(s.id); continue }
-            // Une lecture interrompue (appareil redémarré avant la fin du fichier) ne reprend pas toute seule : seul ce qui est terminé continue d'être partagé.
-            if (s.completedAt == 0L) { Journal.log("lecture non terminée, téléchargement non repris : " + s.name); continue }
-            try {
-                val f = torrentCopy(s.id)
-                if (!f.exists()) continue
-                val bytes = f.readBytes()
-                val h = engine.add(bytes, s.fileIndex)
-                engine.ensureTracker(h, announceOf(bytes))
-                entries[s.id] = Entry(s, h, FileMap(h.torrentFile(), s.fileIndex))
-                Journal.log("partage repris : " + s.name)
-            } catch (e: Exception) { Journal.log("reprise impossible : " + e.message) }
+    /** Où est le fichier d'une session, d'après la copie de son .torrent (null : copie perdue ou illisible). */
+    private fun mapOf(s: SessionInfo): FileMap? = try {
+        torrentCopy(s.id).takeIf { it.exists() }?.let { FileMap(TorrentInfo(it.readBytes()), s.fileIndex) }
+    } catch (_: Throwable) { null }
+
+    /** Au démarrage : oublie ce qui n'est plus disponible, puis reprend les partages un à la fois (jamais pendant une lecture). */
+    private suspend fun housekeeping() {
+        try {
+            dropMissingFiles()
+            dropGoneFromSite()
+            // Une lecture interrompue (appareil redémarré avant la fin du fichier) ne reprend pas toute seule : elle reste dans la liste, arrêtée.
+            synchronized(lock) { known.values.filter { it.completedAt == 0L && !entries.containsKey(it.id) }.forEach { it.stopped = true }; saveAll() }
+            for (s in known.values.filter { !it.stopped && it.completedAt > 0 }.sortedByDescending { it.usedAt }) {
+                while (playbackActive()) delay(3000)
+                if (entries.containsKey(s.id) || !known.containsKey(s.id)) continue
+                try { activate(s); Journal.log("partage repris : " + shown(s)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("reprise impossible : " + e.message) }
+                applyPolicy()
+                // Une vérification du disque à la fois, pour ne pas écraser l'appareil.
+                while (entries[s.id]?.let { engine.isChecking(it.handle) } == true && !playbackActive()) delay(1000)
+                // Le résultat de la vérification est gardé tout de suite : la prochaine réouverture sera immédiate.
+                entries[s.id]?.let { delay(1000); engine.saveResume(it.handle) }
+            }
+        } finally {
+            restoring = false
+            delay(2000)
+            stopSelfIfIdle()
         }
     }
 
-    /** Ajoute (ou retrouve) le torrent d'une lecture et commence à télécharger le fichier choisi. À appeler hors du fil principal. */
-    fun addSession(play: PlaySession): SessionInfo {
-        // Un seul film ou épisode se télécharge à la fois : ce qui n'est pas fini et qu'on ne lit plus s'arrête (sauf ce qui est regardé en entier, qui reste partagé).
-        val newHash = try { TorrentInfo(play.torrent).infoHash().toHex() } catch (_: Throwable) { null }
-        for (o in entries.values.toList()) {
-            val sameFile = o.info.infoHash == newHash && o.info.fileIndex == play.fileIndex
-            if (!sameFile && !o.info.stopped && !o.paused) endPlayback(o.info.id, watchedToEnd = false)
+    /** Le fichier n'est plus sur l'appareil (supprimé ailleurs, mémoire retirée de l'application) : la ligne disparaît toute seule. */
+    private fun dropMissingFiles() {
+        // Mémoire partagée momentanément indisponible : on ne conclut rien.
+        if (getExternalFilesDir("Seeduction") == null || Environment.getExternalStorageState(saveDir) != Environment.MEDIA_MOUNTED) return
+        for (s in known.values.toList()) {
+            if (entries.containsKey(s.id)) continue
+            val map = mapOf(s)
+            if (map == null || !engine.fileOf(map).exists()) { Journal.log("fichier disparu, retiré de la liste : " + shown(s)); remove(s.id, true) }
         }
+    }
+
+    /** Le torrent a été retiré du site : le fichier et le partage sont supprimés (au besoin on réessaie à la prochaine ouverture). */
+    private fun dropGoneFromSite() {
+        val token = prefs.vodToken ?: return
+        val ids = known.values.mapNotNull { it.torrentId }.distinct()
+        if (ids.isEmpty()) return
+        val gone = try { VodApi.gone(token, ids) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("vérification des partages impossible : " + e.message); return }
+        for (s in known.values.toList()) if (s.torrentId in gone && s.id != playingId) { Journal.log("plus offert sur le site, supprimé : " + shown(s)); remove(s.id, true) }
+    }
+
+    private fun shown(s: SessionInfo) = if (s.adult) "vidéo privée" else s.name
+
+    /** Charge dans le moteur une session enregistrée. */
+    private fun activate(s: SessionInfo): Entry = synchronized(lock) {
+        entries[s.id]?.let { return@synchronized it }
+        val bytes = torrentCopy(s.id).takeIf { it.exists() }?.readBytes() ?: throw IOException("Cette lecture n'existe plus : relance-la depuis Seeduction.")
+        val h = engine.add(bytes, s.fileIndex)
+        engine.ensureTracker(h, announceOf(bytes))
+        val e = Entry(s, h, FileMap(h.torrentFile(), s.fileIndex))
+        entries[s.id] = e
+        e
+    }
+
+    // ------------------------------------------------------------------ lecture
+
+    /** Ajoute (ou retrouve) le torrent d'une lecture et commence à télécharger le fichier choisi. À appeler hors du fil principal. */
+    fun addSession(play: PlaySession): SessionInfo = synchronized(lock) {
+        keepAlive()
+        val ti = TorrentInfo(play.torrent)
+        val newHash = ti.infoHash().toHex()
+        val existing = known.values.firstOrNull { it.infoHash == newHash && it.fileIndex == play.fileIndex }
+        val id = existing?.id ?: UUID.randomUUID().toString()
+        playingId = id; playerVisible = true
+        // Un seul film ou épisode se télécharge à la fois : ce qui n'est pas fini et qu'on ne lit plus s'arrête (sauf ce qui est regardé en entier, qui reste partagé).
+        for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false)
+        applyPolicy()
+        makeRoom(FileMap(ti, play.fileIndex), id)
         val handle = engine.add(play.torrent, play.fileIndex)
         val hash = handle.infoHash().toHex()
-        val ti = handle.torrentFile()
-        val existing = entries.values.firstOrNull { it.info.infoHash == hash }
         val announce = announceOf(play.torrent)
         val passkey = extractPasskey(announce) ?: try { handle.trackers().firstNotNullOfOrNull { extractPasskey(it.url()) } } catch (_: Throwable) { null }
         engine.ensureTracker(handle, announce)
         Journal.log("annonce du torrent : " + (announce?.replace(Regex("/[^/?]+/announce"), "/…/announce") ?: "introuvable"))
-        val id = existing?.info?.id ?: UUID.randomUUID().toString()
+        val map = FileMap(handle.torrentFile(), play.fileIndex)
+        val now = System.currentTimeMillis()
         val info = SessionInfo(
-            id = id, infoHash = hash, name = play.torrentName ?: ti.name(), torrentId = play.torrentId ?: existing?.info?.torrentId, fileIndex = play.fileIndex,
-            coverImage = play.coverImage ?: existing?.info?.coverImage, passkey = passkey ?: existing?.info?.passkey, addedAt = existing?.info?.addedAt ?: System.currentTimeMillis(),
-            completedAt = existing?.info?.completedAt ?: 0, adult = play.adult || existing?.info?.adult == true,
+            id = id, infoHash = hash, name = play.torrentName ?: map.ti.name(), torrentId = play.torrentId ?: existing?.torrentId, fileIndex = play.fileIndex,
+            coverImage = play.coverImage ?: existing?.coverImage, passkey = passkey ?: existing?.passkey, addedAt = existing?.addedAt ?: now,
+            completedAt = existing?.completedAt ?: 0, adult = play.adult || existing?.adult == true,
+            vod = announce?.contains("vod=1") == true, usedAt = now, progress = existing?.progress ?: 0f, size = map.size,
+            uploaded = existing?.uploaded ?: 0, seededSeconds = existing?.seededSeconds ?: 0, torrentSize = existing?.torrentSize ?: 0,
         )
-        val entry = Entry(info, handle, FileMap(ti, play.fileIndex))
+        val entry = Entry(info, handle, map)
+        known[id] = info
         entries[id] = entry
         torrentCopy(id).writeBytes(play.torrent)
         engine.primePrebuffer(handle, entry.map)
         saveAll()
-        Journal.log("lecture ajoutée : " + (if (info.adult) "vidéo privée" else info.name) + " (fichier " + play.fileIndex + ")")
-        return info
+        applyPolicy()
+        Journal.log("lecture ajoutée : " + shown(info) + " (fichier " + play.fileIndex + ")")
+        info
+    }
+
+    /** Relit un élément de « Mes téléchargements » (chargé au besoin). À appeler hors du fil principal. */
+    fun open(id: String): SessionInfo? {
+        val s = known[id] ?: return null
+        keepAlive()
+        playingId = id; playerVisible = true
+        for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false)
+        applyPolicy()
+        if (!entries.containsKey(id)) {
+            val map = mapOf(s) ?: return null
+            if (s.completedAt == 0L || !engine.fileOf(map).exists()) makeRoom(map, id)
+        }
+        activate(s)
+        s.usedAt = System.currentTimeMillis()
+        resume(id)
+        return s
+    }
+
+    /** Le lecteur est à l'écran (ou le quitte) : le partage se met en retrait tant qu'on regarde. */
+    fun setPlayback(id: String, visible: Boolean) {
+        if (playingId != null && playingId != id && !visible) return
+        playingId = id; playerVisible = visible
+        scope.launch { applyPolicy() }
+    }
+
+    /** Le lecteur est fermé : les partages reprennent. */
+    fun playerClosed(id: String) {
+        if (playingId != id) return
+        playingId = null; playerVisible = false
+        scope.launch { applyPolicy() }
+    }
+
+    private fun playbackActive(): Boolean = playingId != null && (playerVisible || System.currentTimeMillis() - lastRead < 60_000)
+
+    /** Applique la règle : qui tourne, à quelle vitesse d'envoi. */
+    private fun applyPolicy() = synchronized(lock) {
+        val playing = if (playbackActive()) playingId else null
+        val playedHash = playing?.let { known[it]?.infoHash }
+        val seeding = isUnmetered(this) || !prefs.wifiOnlySeed
+        for ((hash, group) in entries.values.groupBy { it.info.infoHash }) {
+            val isPlayed = hash == playedHash
+            val run = shouldRun(group.map { ShareItem(it.info.stopped, it.info.completedAt > 0) }, isPlayed, playing != null, seeding)
+            for (e in group) {
+                e.paused = !run || e.info.stopped
+                e.held = !run && !e.info.stopped && playing != null
+            }
+            engine.setRunning(group.first().handle, run, if (isPlayed) Config.PLAY_UPLOAD_LIMIT else 0)
+        }
     }
 
     /**
@@ -150,14 +272,15 @@ class TorrentService : Service(), StreamSource {
         val e = entries[id] ?: return
         if (e.closed || e.info.stopped) return
         val st = engine.stats(e.handle, e.map, e.paused)
-        if (st.finished || watchedToEnd) return
+        remember(e.info, st)
+        if (st.finished || e.info.completedAt > 0 || watchedToEnd) { saveAll(); engine.saveResume(e.handle); return }
         engine.stopFile(e.handle, e.map)
         e.paused = true
         e.info.stopped = true
-        // Le torrent entier n'est mis en pause que si aucun autre fichier du même torrent n'est encore actif (un épisode terminé continue d'être partagé).
-        if (entries.values.none { it !== e && it.info.infoHash == e.info.infoHash && !it.info.stopped }) { try { e.handle.pause() } catch (_: Exception) { /* déjà en pause */ } }
         saveAll()
-        Journal.log("lecture arrêtée avant la fin : téléchargement arrêté pour " + e.info.name + " (" + (st.progress * 100).toInt() + " % reçu)")
+        applyPolicy()
+        engine.saveResume(e.handle)
+        Journal.log("lecture arrêtée avant la fin : téléchargement arrêté pour " + shown(e.info) + " (" + (st.progress * 100).toInt() + " % reçu)")
     }
 
     fun entry(id: String): Entry? = entries[id]
@@ -165,44 +288,148 @@ class TorrentService : Service(), StreamSource {
     override fun streamEntry(id: String): Entry? = entries[id]?.takeIf { !it.closed }
 
     override fun openStream(entry: Entry, start: Long, end: Long): InputStream {
+        lastRead = System.currentTimeMillis()
         engine.prioritize(entry.handle, entry.map, start)
-        return PieceInputStream(engine, entry.handle, entry.map, engine.fileOf(entry.map), start, end) { entry.closed }
+        return PieceInputStream(engine, entry.handle, entry.map, engine.fileOf(entry.map), start, end, { lastRead = System.currentTimeMillis() }) { entry.closed }
     }
 
     fun prebuffer(id: String): Float = entries[id]?.let { engine.prebuffer(it.handle, it.map) } ?: 0f
 
     fun stats(id: String): SessionStats? = entries[id]?.let { engine.stats(it.handle, it.map, it.paused) }
 
-    fun all(): List<Pair<SessionInfo, SessionStats>> = entries.values.sortedByDescending { it.info.addedAt }.map { it.info to engine.stats(it.handle, it.map, it.paused) }
+    // ------------------------------------------------------------------ « Mes téléchargements »
+
+    private fun remember(s: SessionInfo, st: SessionStats) {
+        // Pendant la vérification du disque les compteurs sont faux : on garde ceux d'avant.
+        if (st.state.startsWith("CHECKING")) return
+        s.progress = st.progress; s.size = st.fileSize; s.uploaded = st.uploaded; s.seededSeconds = st.seedingSeconds; s.torrentSize = st.torrentSize
+    }
+
+    fun all(): List<Pair<SessionInfo, SessionStats>> = known.values.sortedByDescending { it.addedAt }.map { s ->
+        val e = entries[s.id]
+        s to (if (e != null) engine.stats(e.handle, e.map, e.paused) else SessionStats(
+            progress = if (s.completedAt > 0) 1f else s.progress, fileSize = s.size, downRate = 0, upRate = 0, peers = 0, seeds = 0, state = "STOPPED",
+            uploaded = s.uploaded, torrentSize = s.torrentSize, seedingSeconds = s.seededSeconds, finished = s.completedAt > 0, paused = true,
+        ))
+    }
+
+    fun held(id: String): Boolean = entries[id]?.held == true
 
     fun pause(id: String, stopped: Boolean) {
-        val e = entries[id] ?: return
-        e.paused = true
-        e.info.stopped = stopped
-        try { e.handle.pause() } catch (_: Exception) { /* déjà en pause */ }
+        val s = known[id] ?: return
+        s.stopped = stopped
+        entries[id]?.let { e ->
+            remember(s, engine.stats(e.handle, e.map, e.paused))
+            e.paused = true
+            if (s.completedAt == 0L) engine.stopFile(e.handle, e.map)
+        }
         saveAll()
+        applyPolicy()
+        entries[id]?.let { engine.saveResume(it.handle) }
     }
 
+    /** Reprend un téléchargement ou un partage (chargé au besoin). À appeler hors du fil principal. */
     fun resume(id: String) {
-        val e = entries[id] ?: return
-        e.paused = false
-        e.info.stopped = false
+        val s = known[id] ?: return
+        keepAlive()
+        s.stopped = false
+        val e = try { activate(s) } catch (ex: Exception) { Journal.log("reprise impossible : " + ex.message); return }
         engine.startFile(e.handle, e.map)
-        try { e.handle.resume() } catch (_: Exception) { /* déjà actif */ }
         saveAll()
+        applyPolicy()
     }
 
-    fun remove(id: String, deleteFiles: Boolean) {
-        val e = entries.remove(id) ?: return
-        e.closed = true
-        engine.remove(e.handle, deleteFiles)
+    /**
+     * Retire un élément de la liste, avec ou sans son fichier. Les autres fichiers du même torrent (épisodes d'un pack) restent et sont rechargés.
+     * À appeler hors du fil principal.
+     */
+    fun remove(id: String, deleteFiles: Boolean): Unit = synchronized(lock) {
+        val s = known.remove(id) ?: return@synchronized
+        val e = entries.remove(id)
+        e?.closed = true
+        val map = e?.map ?: mapOf(s)
+        val siblings = known.values.filter { it.infoHash == s.infoHash }
+        val loaded = siblings.filter { entries.containsKey(it.id) }
+        val handle = e?.handle ?: loaded.firstOrNull()?.let { entries[it.id]?.handle }
+        if (handle != null) {
+            // libtorrent doit lâcher le fichier avant qu'on le supprime.
+            for (o in loaded) entries.remove(o.id)?.closed = true
+            engine.remove(handle)
+        }
+        engine.forgetResume(s.infoHash)
+        if (deleteFiles && map != null && siblings.none { it.fileIndex == s.fileIndex }) {
+            deleteUnderSaveDir(engine.fileOf(map))
+            if (siblings.isEmpty()) File(saveDir, ".${s.infoHash}.parts").delete()
+        }
         torrentCopy(id).delete()
         saveAll()
+        for (o in loaded) try { activate(o) } catch (ex: Exception) { Journal.log("reprise impossible : " + ex.message) }
+        applyPolicy()
         stopSelfIfIdle()
     }
 
+    private fun deleteUnderSaveDir(f: File) {
+        val root = saveDir.canonicalPath + File.separator
+        if (!f.canonicalPath.startsWith(root)) return
+        f.delete()
+        var dir = f.parentFile
+        while (dir != null && dir.canonicalPath.startsWith(root) && dir.list()?.isEmpty() == true) { dir.delete(); dir = dir.parentFile }
+    }
+
+    // ------------------------------------------------------------------ ménage de l'espace
+
+    /** Espace réellement occupé (un fichier incomplet est « troué » : sa taille affichée est trompeuse). */
+    private fun diskBytes(f: File): Long = try { Os.stat(f.path).st_blocks * 512 } catch (_: Exception) { if (f.exists()) f.length() else 0 }
+
+    /** Avant une lecture : s'il manque de place pour le fichier choisi, supprime les fichiers les plus anciens. */
+    private fun makeRoom(wanted: FileMap, wantedId: String) {
+        val target = engine.fileOf(wanted)
+        val missing = (wanted.size - diskBytes(target)).coerceAtLeast(0)
+        if (missing == 0L) return
+        val free = saveDir.usableSpace
+        if (free >= missing + Config.KEEP_FREE_BYTES) return
+        val used = HashSet<String>()
+        used.add(target.absolutePath)
+        val sessions = HashMap<String, SessionInfo>()
+        val candidates = mutableListOf<CleanupCandidate>()
+        for (s in known.values) {
+            val f = mapOf(s)?.let { engine.fileOf(it) } ?: continue
+            if (!used.add(f.absolutePath) || s.id == wantedId) continue
+            sessions[s.id] = s
+            val owed = !s.vod && s.completedAt > 0 && s.seededSeconds < Config.HNR_SEED_HOURS * 3600L && !(s.torrentSize > 0 && s.uploaded >= s.torrentSize)
+            candidates.add(CleanupCandidate(s.id, diskBytes(f), maxOf(s.usedAt, s.addedAt), owed))
+        }
+        // Fichiers qui ne sont plus dans la liste (« Garder le fichier », anciennes versions) : ils comptent aussi.
+        for (f in saveDir.walkTopDown().filter { it.isFile && !it.name.endsWith(".parts") && it.absolutePath !in used }) {
+            candidates.add(CleanupCandidate("file:" + f.absolutePath, diskBytes(f), f.lastModified(), false))
+        }
+        val picked = pickForCleanup(free, missing + Config.KEEP_FREE_BYTES, candidates)
+            ?: pickForCleanup(free, missing + 100L * 1024 * 1024, candidates)
+            ?: throw IOException("Pas assez d'espace sur l'appareil pour cette vidéo (" + formatSize(wanted.size) + "). Libère de la place ou choisis une version plus légère.")
+        if (picked.isEmpty()) return
+        var freed = 0L
+        for (c in picked) {
+            val s = sessions[c.key]
+            if (s != null) remove(s.id, true) else deleteUnderSaveDir(File(c.key.removePrefix("file:")))
+            freed += c.bytes
+        }
+        Journal.log("espace libéré : " + picked.size + " fichier(s), " + formatSize(freed))
+        // Jamais les titres : certains peuvent être privés.
+        android.os.Handler(mainLooper).post { Toast.makeText(applicationContext, "Espace libéré : " + formatSize(freed) + " d'anciens fichiers supprimés.", Toast.LENGTH_LONG).show() }
+    }
+
+    // ------------------------------------------------------------------ vie du service
+
+    /** Le service doit survivre à l'écran qui s'en sert : (re)démarré au premier plan. */
+    private fun keepAlive() {
+        try {
+            ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
+            showForeground("Préparation du partage…")
+        } catch (e: Exception) { Journal.log("service : " + e.message) }
+    }
+
     private fun stopSelfIfIdle(force: Boolean = false) {
-        if (force || entries.isEmpty()) {
+        if (force || (!restoring && playingId == null && entries.values.all { it.info.stopped })) {
             Journal.log("plus rien à partager : arrêt du service")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -212,26 +439,33 @@ class TorrentService : Service(), StreamSource {
     // ------------------------------------------------------------------ boucle de surveillance et notification
 
     private suspend fun loop() {
+        var tick = 0
         while (true) {
             delay(3000)
+            tick++
             try {
-                val unmetered = isUnmetered(this)
-                var down = 0; var up = 0; var active = 0
+                var down = 0; var up = 0; var active = 0; var changed = false
                 for (e in entries.values) {
                     val st = engine.stats(e.handle, e.map, e.paused)
-                    if (st.finished && e.info.completedAt == 0L) { e.info.completedAt = System.currentTimeMillis(); saveAll(); Journal.log("téléchargement terminé : " + e.info.name) }
-                    // Partage seulement en Wi-Fi (réglage) : le fichier terminé est mis en pause sur données mobiles. Une lecture en cours, elle, n'est jamais coupée.
-                    if (st.finished && !e.info.stopped) {
-                        val wantSeed = unmetered || !prefs.wifiOnlySeed
-                        if (!wantSeed && !e.paused) { e.paused = true; e.handle.pause() }
-                        else if (wantSeed && e.paused) { e.paused = false; e.handle.resume() }
+                    if (st.finished && e.info.completedAt == 0L) {
+                        e.info.completedAt = System.currentTimeMillis(); remember(e.info, st); changed = true
+                        engine.saveResume(e.handle)
+                        Journal.log("téléchargement terminé : " + shown(e.info))
                     }
                     if (!e.paused) { down += st.downRate; up += st.upRate; active++ }
+                    // Toutes les 2 minutes : compteurs et données de reprise, au cas où l'appareil s'éteindrait sans prévenir.
+                    if (tick % 40 == 0) { remember(e.info, st); changed = true; engine.saveResume(e.handle) }
                 }
+                if (changed) saveAll()
+                applyPolicy()
+                // Aussi toutes les 6 heures, pour un appareil allumé en permanence.
+                if (tick % 7200 == 0) scope.launch(Dispatchers.IO) { dropGoneFromSite() }
+                val unmetered = isUnmetered(this)
                 val text = if (entries.isEmpty()) "Aucun partage" else
-                    "$active en cours · ↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}" + (if (prefs.wifiOnlySeed && !unmetered) " · partage en pause (données mobiles)" else "")
-                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, notification(text))
-            } catch (e: Exception) { Journal.log("surveillance : " + e.message) }
+                    "$active en cours · ↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}" +
+                        (if (entries.values.any { it.held }) " · partage en retrait pendant la lecture" else if (prefs.wifiOnlySeed && !unmetered) " · partage en pause (données mobiles)" else "")
+                if (entries.values.any { !it.info.stopped } || playingId != null) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, notification(text))
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("surveillance : " + e.message) }
         }
     }
 
@@ -266,5 +500,14 @@ class TorrentService : Service(), StreamSource {
         const val CHANNEL = "partage"
         const val NOTIF_ID = 42
         const val ACTION_STOP_ALL = "org.seeduction.player.STOP_ALL"
+
+        /** Le moteur de téléchargement existe-t-il pour ce processeur ? Sinon l'application doit quand même s'ouvrir. */
+        val engineAvailable: Boolean by lazy { try { Class.forName("org.libtorrent4j.swig.libtorrent_jni"); true } catch (_: Throwable) { false } }
+
+        /** À l'ouverture de l'application : reprend les partages enregistrés (et fait le ménage de ce qui n'existe plus). */
+        fun resumeSharing(ctx: Context) {
+            if (Prefs(ctx).sessions().isEmpty() || !engineAvailable) return
+            try { ContextCompat.startForegroundService(ctx, Intent(ctx, TorrentService::class.java)) } catch (e: Exception) { Journal.log("reprise du partage impossible : " + e.message) }
+        }
     }
 }

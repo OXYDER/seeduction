@@ -81,7 +81,7 @@ class VodSettingsActivity : AppCompatActivity() {
 
     private fun externalPlayers(): List<String> {
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("http://127.0.0.1/stream/x"), "video/*")
-        return packageManager.queryIntentActivities(view, 0).filter { it.activityInfo.packageName != packageName }.map { it.loadLabel(packageManager).toString() }.distinct()
+        return packageManager.queryIntentActivities(view, 0).filter { isRealPlayer(it.activityInfo.packageName, packageName) }.map { it.loadLabel(packageManager).toString() }.distinct()
     }
 
     private fun render() {

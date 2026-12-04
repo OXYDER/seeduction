@@ -120,6 +120,15 @@ class TrackerClient(private val engine: TorrentEngine) {
             var failures = 0
             while (isActive) {
                 var wait = 1800
+                // Partage en pause : on se retire de la liste des pairs (sinon le site nous compterait comme un seeder qui ne répond pas) et on attend la reprise.
+                if (engine.isMuted(hash)) {
+                    if (event == null) {
+                        try { val st = h.status(); fetch(TrackerWire.announceUrl(base, hash, peerId, engine.listenPort(), st.allTimeUpload(), st.allTimeDownload(), (st.totalWanted() - st.totalWantedDone()).coerceAtLeast(0), "stopped")) } catch (_: Exception) { /* le tracker oubliera de lui-même */ }
+                        event = "started"
+                    }
+                    delay(5000)
+                    continue
+                }
                 try {
                     val st = h.status()
                     val left = (st.totalWanted() - st.totalWantedDone()).coerceAtLeast(0)
@@ -141,7 +150,8 @@ class TrackerClient(private val engine: TorrentEngine) {
                     Journal.log("tracker : " + status[hash])
                     wait = minOf(300, 30 * failures)
                 }
-                delay(wait * 1000L)
+                var waited = 0
+                while (waited < wait && !engine.isMuted(hash)) { delay(5000); waited += 5 }
             }
         }
     }

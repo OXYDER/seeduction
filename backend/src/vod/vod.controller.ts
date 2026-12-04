@@ -61,6 +61,13 @@ export class VodController {
     return this.vod.me(v.userId, v.accountId);
   }
 
+  /** L'application demande, parmi les torrents qu'elle garde sur l'appareil, lesquels n'existent plus (elle les supprime). */
+  @UseGuards(JwtAuthGuard)
+  @Post('shared/gone')
+  sharedGone(@Body() body: { ids?: unknown }) {
+    return this.vod.goneTorrents(body?.ids);
+  }
+
   /** « Ma liste » (les favoris du site). */
   @UseGuards(JwtAuthGuard)
   @Post('mylist')

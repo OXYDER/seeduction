@@ -742,7 +742,12 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Paramètres[/b]\n` +
         `• [b]Lecteur intégré[/b] (par défaut) ou [b]lecteur externe[/b] (VLC, MX Player… : l'application ne suit alors ni la reprise ni le statut sur le site), [b]Affichage[/b] automatique, TV ou téléphone, [b]partage en Wi-Fi seulement[/b], [b]Mes téléchargements[/b], déconnexion, recherche de mise à jour et journal de diagnostic.\n` +
         `\n` +
-        `Après la lecture, le partage continue en arrière-plan (Wi-Fi seulement par défaut) : arrête-le dans Mes téléchargements si besoin.\n` +
+        `[b]Partage et espace de l'appareil[/b]\n` +
+        `• Après la lecture, le partage continue en arrière-plan (Wi-Fi seulement par défaut) : arrête-le dans Mes téléchargements si besoin.\n` +
+        `• L'application [b]se souvient[/b] de tes fichiers : à sa réouverture, ils sont toujours là et le partage reprend. Une lecture interrompue reste dans la liste, arrêtée.\n` +
+        `• Le partage [b]ne ralentit pas la lecture[/b] : pendant que tu regardes, les autres partages sont en pause et l'envoi de la vidéo en cours est limité. Ils reprennent ensuite.\n` +
+        `• [b]S'il manque de place[/b] pour la vidéo choisie, les fichiers les plus anciens sont supprimés automatiquement (un message l'indique).\n` +
+        `• Un titre [b]retiré du site[/b] est supprimé de l'appareil à la prochaine ouverture ; un fichier disparu de l'appareil sort de la liste.\n` +
         `\n` +
         `Références : [url=/wiki/guide-ratio-seed]Le ratio[/url] · [url=/wiki/guide-demandes]Demandes[/url].`,
     },

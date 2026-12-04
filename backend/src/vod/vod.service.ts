@@ -829,6 +829,18 @@ export class VodService {
     return { id: ent.id, name: ent.name, photo: ent.imageUrl ?? null, roles: [...new Set(links.map((l) => l.role))], items };
   }
 
+  /**
+   * Parmi ces torrents, ceux qui ne sont plus offerts : supprimés du site ou rejetés. Un torrent sans seeder ou remis en attente reste en place
+   * (l'appareil qui le garde peut justement le faire revivre).
+   */
+  async goneTorrents(raw: unknown): Promise<{ gone: string[] }> {
+    const ids = Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64))].slice(0, 500) : [];
+    if (!ids.length) return { gone: [] };
+    const rows = await this.prisma.torrent.findMany({ where: { id: { in: ids }, status: { not: 'REJECTED' } }, select: { id: true } });
+    const there = new Set(rows.map((r) => r.id));
+    return { gone: ids.filter((id) => !there.has(id)) };
+  }
+
   /** Jeton de lecture pour l'application : elle l'ouvre comme un lien seeduction://stream/<jeton> ; le .torrent remis porte `vod=1` (téléchargement non compté pour le spectateur). */
   async play(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown) {
     await this.assertAccess(viewer.accountId);

@@ -230,6 +230,13 @@ object VodApi {
     }
 
     /** L'avatar réglé dans le compte (ou null), et le statut qui donne accès avec sa fin. */
+    /** Parmi ces torrents, ceux qui n'existent plus sur le site (retirés ou rejetés). Appel bloquant. */
+    fun gone(token: String, ids: List<String>): Set<String> {
+        val o = call("/shared/gone", token, "POST", JSONObject().put("ids", org.json.JSONArray(ids)).toString())
+        val a = o.optJSONArray("gone") ?: return emptySet()
+        return (0 until a.length()).map { a.getString(it) }.filter { it in ids }.toSet()
+    }
+
     suspend fun me(token: String): VodMe = withContext(Dispatchers.IO) {
         val o = call("/me", token)
         val status = o.optJSONObject("status")

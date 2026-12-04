@@ -111,6 +111,8 @@ class VodHomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Les partages enregistrés reprennent dès que l'application est rouverte.
+        TorrentService.resumeSharing(this)
         if (prefs.vodToken == null && screens.isNotEmpty()) render()
         if (prefs.vodToken != null && screens.isNotEmpty()) {
             // L'application a été quittée : la section XXX s'est refermée.

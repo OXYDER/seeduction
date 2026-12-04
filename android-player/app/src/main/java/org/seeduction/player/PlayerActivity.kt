@@ -89,7 +89,7 @@ class PlayerActivity : AppCompatActivity() {
     /** Fin de la lecture en cours (sortie, épisode suivant) : arrête le téléchargement de ce qui n'a pas été regardé en entier. */
     private fun closeCurrent() {
         val id = lastEntryId ?: return
-        if (!external) service?.endPlayback(id, watchedToEnd)
+        if (!external) { service?.endPlayback(id, watchedToEnd); service?.playerClosed(id) }
         watchedToEnd = false
         lastEntryId = null
     }
@@ -243,14 +243,14 @@ class PlayerActivity : AppCompatActivity() {
                     val play = SiteApi.session(token)
                     setLoading("Préparation du téléchargement…", showTitle)
                     withContext(Dispatchers.IO) { svc.addSession(play) }
-                } else svc.entry(existing!!)?.info ?: throw IllegalStateException("Cette lecture n'existe plus : relance-la depuis Seeduction.")
+                } else withContext(Dispatchers.IO) { svc.open(existing!!) } ?: throw IllegalStateException("Cette lecture n'existe plus : relance-la depuis Seeduction.")
                 info = entryInfo
                 lastEntryId = entryInfo.id
                 // Jamais le nom de la release : le titre du catalogue (et « Saison 1 · Épisode 5 »), sinon un nom nettoyé.
                 val pretty = if (showTitle.isNotEmpty()) (if (showSub.isNotEmpty()) "$showTitle · $showSub" else showTitle) else prettyTitle(entryInfo.name)
                 titleText.text = pretty; loadTitle.text = pretty
                 Images.load(bgCover, entryInfo.coverImage, 900)
-                svc.resume(entryInfo.id)
+                withContext(Dispatchers.IO) { svc.resume(entryInfo.id) }
                 waitForBuffer(svc, entryInfo)
                 // Réglage « Lecteur externe » : on confie la lecture à une autre application vidéo installée (le flux est prêt) ; sans application, on lit ici.
                 if (Prefs(this@PlayerActivity).playerMode == PlayerMode.EXTERNAL && launchExternal(svc, entryInfo)) return@launch
@@ -326,7 +326,7 @@ class PlayerActivity : AppCompatActivity() {
     /** Ouvre le flux local dans une autre application vidéo (VLC, MX Player...). Renvoie faux s'il n'y en a aucune : on lit alors dans l'application. */
     private fun launchExternal(svc: TorrentService, info: SessionInfo): Boolean {
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(svc.streamUrl(info.id)), "video/*").putExtra("title", prettyTitle(info.name))
-        val others = packageManager.queryIntentActivities(view, 0).filter { it.activityInfo.packageName != packageName }
+        val others = packageManager.queryIntentActivities(view, 0).filter { isRealPlayer(it.activityInfo.packageName, packageName) }
         if (others.isEmpty()) {
             Toast.makeText(this, "Aucune application vidéo externe trouvée : lecture dans l'application.", Toast.LENGTH_LONG).show()
             return false
@@ -797,12 +797,15 @@ class PlayerActivity : AppCompatActivity() {
     /** Une vidéo de la section XXX reprise après avoir quitté l'application : le NIP d'abord. */
     override fun onStart() {
         super.onStart()
+        info?.let { service?.setPlayback(it.id, true) }
         if (info?.adult == true && !AdultGate.isOpen) { player?.pause(); askAdultPin(onCancel = { finish() }) {} }
     }
 
     override fun onStop() {
         super.onStop()
         if (player?.isPlaying == true) player?.pause()
+        // Lecteur quitté des yeux : le partage peut reprendre (une application externe qui lit le flux le garde en retrait).
+        info?.let { service?.setPlayback(it.id, false) }
         sendPing(finalPosition = false)
     }
 

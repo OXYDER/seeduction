@@ -25,6 +25,10 @@ object Config {
     const val READ_AHEAD_BYTES = 24L * 1024 * 1024
     /** Tampon de départ : début du fichier (pour démarrer) avant de lancer la lecture. */
     const val PREBUFFER_BYTES = 6L * 1024 * 1024
+    /** Envoi maximal du torrent qu'on regarde : le partage ne doit pas ralentir le chargement (les autres partages sont en pause pendant la lecture). */
+    const val PLAY_UPLOAD_LIMIT = 384 * 1024
+    /** Espace qu'on garde libre en plus du fichier à lire (le ménage supprime les plus anciens fichiers au besoin). */
+    const val KEEP_FREE_BYTES = 700L * 1024 * 1024
 }
 
 /** Portée de coroutines qui survit à l'écran (envoi final de la position au site quand le lecteur se ferme). */
@@ -58,16 +62,29 @@ data class SessionInfo(
     var stopped: Boolean = false,
     /** Section XXX : le nom reste caché dans « Mes téléchargements » tant que le NIP n'est pas saisi. */
     val adult: Boolean = false,
+    /** Lecture du catalogue vidéo : aucune obligation de partage pour le membre. */
+    val vod: Boolean = false,
+    /** Dernière lecture : le ménage de l'espace supprime d'abord ce qui n'a pas servi depuis le plus longtemps. */
+    var usedAt: Long = 0,
+    /** Dernier état connu, pour afficher un partage arrêté sans le recharger. */
+    var progress: Float = 0f,
+    var size: Long = 0,
+    var uploaded: Long = 0,
+    var seededSeconds: Long = 0,
+    var torrentSize: Long = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("infoHash", infoHash).put("name", name).put("torrentId", torrentId).put("fileIndex", fileIndex)
         .put("coverImage", coverImage).put("passkey", passkey).put("addedAt", addedAt).put("completedAt", completedAt).put("stopped", stopped).put("adult", adult)
+        .put("vod", vod).put("usedAt", usedAt).put("progress", progress.toDouble()).put("size", size).put("uploaded", uploaded).put("seededSeconds", seededSeconds).put("torrentSize", torrentSize)
 
     companion object {
         fun fromJson(o: JSONObject) = SessionInfo(
             id = o.getString("id"), infoHash = o.getString("infoHash"), name = o.optString("name"), torrentId = o.optString("torrentId").ifEmpty { null },
             fileIndex = o.optInt("fileIndex", 0), coverImage = o.optString("coverImage").ifEmpty { null }, passkey = o.optString("passkey").ifEmpty { null },
             addedAt = o.optLong("addedAt"), completedAt = o.optLong("completedAt"), stopped = o.optBoolean("stopped"), adult = o.optBoolean("adult"),
+            vod = o.optBoolean("vod"), usedAt = o.optLong("usedAt"), progress = o.optDouble("progress", 0.0).toFloat(), size = o.optLong("size"),
+            uploaded = o.optLong("uploaded"), seededSeconds = o.optLong("seededSeconds"), torrentSize = o.optLong("torrentSize"),
         )
     }
 }

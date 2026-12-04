@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity() {
         bar.addView(icon(R.drawable.ic_back, 24, Ui.TEXT).apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; tvFocus(24f) })
         bar.addView(label("Mes téléchargements", 22f, Ui.TEXT, Ui.black))
         col.addView(bar)
-        col.addView(label("Ce qui se télécharge pendant la lecture reste partagé en arrière-plan pour aider les autres membres (72 h ou ratio 1, la règle du site). Les fichiers sont dans le dossier de l'application ; les supprimer libère de la place.", 12.5f, Ui.MUTED).apply { setPadding(dp(18), dp(6), dp(18), dp(10)); setLineSpacing(0f, 1.2f) })
+        col.addView(label("Ce que tu as regardé reste partagé en arrière-plan pour aider les autres membres (rien d'obligatoire pour les lectures du catalogue) et se met en retrait pendant que tu regardes. S'il manque de place, les plus anciens fichiers sont supprimés tout seuls, comme ceux qui ne sont plus offerts.", 12.5f, Ui.MUTED).apply { setPadding(dp(18), dp(6), dp(18), dp(10)); setLineSpacing(0f, 1.2f) })
         empty = label("Rien pour l'instant.", 14f, Ui.MUTED).apply { setPadding(dp(18), dp(14), dp(18), 0) }
         col.addView(empty)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -47,7 +47,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        bindIfRunning()
+        connect()
         refreshJob?.cancel()
         refreshJob = lifecycleScope.launch { while (true) { refresh(); delay(2000) } }
     }
@@ -59,14 +59,15 @@ class MainActivity : AppCompatActivity() {
         connection = null; service = null
     }
 
-    /** Se relie au service seulement s'il tourne déjà (inutile de le démarrer pour afficher une liste vide). */
-    private fun bindIfRunning() {
-        if (service != null) return
+    /** Se relie au service (démarré au besoin) quand il y a quelque chose à montrer. */
+    private fun connect() {
+        if (service != null || Prefs(this).sessions().isEmpty() || !TorrentService.engineAvailable) return
+        TorrentService.resumeSharing(this)
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { service = (binder as TorrentService.LocalBinder).service }
             override fun onServiceDisconnected(name: ComponentName?) { service = null }
         }
-        val ok = try { bindService(Intent(this, TorrentService::class.java), conn, 0) } catch (_: Exception) { false }
+        val ok = try { bindService(Intent(this, TorrentService::class.java), conn, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
         if (ok) connection = conn
     }
 
@@ -74,8 +75,14 @@ class MainActivity : AppCompatActivity() {
         val svc = service
         val rows = if (svc == null) emptyList() else withContext(Dispatchers.Default) { try { svc.all() } catch (_: Exception) { emptyList() } }
         list.removeAllViews()
-        empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        // Pas de « Rien pour l'instant » le temps que le service réponde.
+        empty.visibility = if (rows.isEmpty() && (svc != null || Prefs(this).sessions().isEmpty())) View.VISIBLE else View.GONE
         for ((info, st) in rows) list.addView(row(svc!!, info, st))
+    }
+
+    /** Une action sur le service (elle touche au disque), puis la liste à jour. */
+    private fun act(block: () -> Unit) {
+        lifecycleScope.launch { withContext(Dispatchers.IO) { block() }; refresh() }
     }
 
     private fun row(svc: TorrentService, info: SessionInfo, st: SessionStats): View {
@@ -86,11 +93,18 @@ class MainActivity : AppCompatActivity() {
         val hidden = info.adult && !AdultGate.isOpen
         val shownName = if (hidden) "Vidéo privée" else prettyTitle(info.name)
         box.addView(label(shownName, 15f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
-        val state = when { st.paused -> "En pause"; st.finished -> "Partage en cours"; else -> "Téléchargement " + (st.progress * 100).toInt() + " %" }
+        val state = when {
+            st.state.startsWith("CHECKING") -> "Vérification du fichier"
+            svc.held(info.id) -> "En retrait pendant la lecture"
+            st.paused && info.stopped -> if (st.finished) "Partage arrêté" else "Arrêté à " + (st.progress * 100).toInt() + " %"
+            st.paused -> "En pause"
+            st.finished -> "Partage en cours"
+            else -> "Téléchargement " + (st.progress * 100).toInt() + " %"
+        }
         box.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progress = (st.progress * 1000).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(8) })
         box.addView(label(state + " · ↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs", 12f, Ui.MUTED).apply { setPadding(0, dp(6), 0, 0) })
-        if (st.finished) {
+        if (st.finished && !info.vod) {
             val hours = st.seedingSeconds / 3600
             box.addView(label(if (st.obligationDone) "✅ Obligation de partage remplie" else "Partage : " + hours + " h / " + Config.HNR_SEED_HOURS + " h · ratio " + String.format(java.util.Locale.US, "%.2f", st.ratio) + " / " + Config.HNR_RATIO.toInt(), 12f, if (st.obligationDone) Ui.OKGREEN else Ui.GOLD).apply { setPadding(0, dp(2), 0, 0) })
         }
@@ -98,13 +112,14 @@ class MainActivity : AppCompatActivity() {
         fun open() = startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_SESSION, info.id))
         buttons.addView(chip("Lire", true) { if (info.adult && !AdultGate.isOpen) askAdultPin { open() } else open() })
         buttons.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
-        buttons.addView(chip(if (st.paused) "Reprendre" else "Arrêter", false) { if (st.paused) svc.resume(info.id) else svc.pause(info.id, true); lifecycleScope.launch { refresh() } })
+        val off = info.stopped
+        buttons.addView(chip(if (off) "Reprendre" else "Arrêter", false) { act { if (off) svc.resume(info.id) else svc.pause(info.id, true) } })
         buttons.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
         buttons.addView(chip("Supprimer", false) {
-            val warn = if (st.finished && !st.obligationDone) "\n\nAttention : l'obligation de partage (72 h ou ratio 1) n'est pas remplie : supprimer maintenant peut compter comme un « hit & run »." else ""
+            val warn = if (st.finished && !info.vod && !st.obligationDone) "\n\nAttention : l'obligation de partage (72 h ou ratio 1) n'est pas remplie : supprimer maintenant peut compter comme un « hit & run »." else ""
             AlertDialog.Builder(this).setTitle("Supprimer ?").setMessage("Arrêter le partage de « " + shownName + " » ?$warn")
-                .setPositiveButton("Supprimer le fichier") { _, _ -> svc.remove(info.id, true); lifecycleScope.launch { refresh() } }
-                .setNeutralButton("Garder le fichier") { _, _ -> svc.remove(info.id, false); lifecycleScope.launch { refresh() } }
+                .setPositiveButton("Supprimer le fichier") { _, _ -> act { svc.remove(info.id, true) } }
+                .setNeutralButton("Garder le fichier") { _, _ -> act { svc.remove(info.id, false) } }
                 .setNegativeButton("Annuler", null).show()
         })
         box.addView(buttons)
