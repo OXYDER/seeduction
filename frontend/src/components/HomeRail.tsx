@@ -140,11 +140,34 @@ function ChallengeCard() {
   );
 }
 
-/** Colonne de droite de l'accueil : match des Canadiens, amis en ligne, chat, défi de la semaine. Chaque carte disparaît s'il n'y a rien à montrer. */
+interface DonationGoal { currency: string; goal: { monthly: number; received: number; percent: number | null } }
+
+/** L'objectif de dons du mois : la même barre que sur la page « Soutenir ». Rien si la page est fermée ou sans objectif. */
+function DonationCard() {
+  const [d, setD] = useState<DonationGoal | null>(null);
+  useEffect(() => {
+    api.get('/donations/info').then((r) => { if (r.data?.enabled && r.data.goal?.monthly > 0) setD(r.data); }).catch(() => undefined);
+  }, []);
+  if (!d) return null;
+  const money = (n: number) => `${n.toLocaleString('fr-CA', { maximumFractionDigits: 2 })} ${d.currency}`;
+  const pct = d.goal.percent ?? 0;
+  return (
+    <section className="hr-card">
+      <SectionArt kind="heart" />
+      <h4><span className="hc-ic"><Ic n="heart" size={16} /></span>Dons<Link to="/soutenir">Soutenir →</Link></h4>
+      <b>{money(d.goal.received)} / {money(d.goal.monthly)}</b>
+      <div className="don-bar" role="progressbar" aria-label="Objectif de dons du mois" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${pct}%` }} /></div>
+      <span className="hr-sub" style={{ marginTop: 6 }}>Objectif du mois · {pct} %</span>
+    </section>
+  );
+}
+
+/** Colonne de droite de l'accueil : à faire, dons, match des Canadiens, amis en ligne, chat, défi de la semaine. Chaque carte disparaît s'il n'y a rien à montrer. */
 export default function HomeRail() {
   return (
     <aside className="home-rail" aria-label="Autour de toi">
       <TodoCard />
+      <DonationCard />
       <CanadiensCard />
       <FriendsCard />
       <ChatCard />
