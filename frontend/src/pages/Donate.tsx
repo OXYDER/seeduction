@@ -5,6 +5,7 @@ import UserLink from '../components/UserLink';
 import { useDonors } from '../store/donors';
 import Loading from '../components/Loading';
 import { AppPerk } from '../components/AppHome';
+import { bbcodeToHtml } from '../lib/bbcode';
 
 interface Tier { minAmount: number; label: string; days: number; freeleechDays: number; hnrDays: number; bonusPoints: number; invites: number }
 interface Info {
@@ -47,7 +48,7 @@ export default function Donate() {
     <div className="grid" style={{ gap: 14 }}>
       <div>
         <h1 style={{ margin: 0 }}>❤️ {info.headline}</h1>
-        <p className="muted" style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{info.text}</p>
+        <div className="bbcode-content muted" style={{ margin: '6px 0 0' }} dangerouslySetInnerHTML={{ __html: bbcodeToHtml(info.text, { mentions: false }) }} />
       </div>
 
       {info.goal.monthly > 0 && (
@@ -83,8 +84,8 @@ export default function Donate() {
 
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Comment donner</h3>
-        <p className="muted" style={{ marginTop: 0, whiteSpace: 'pre-wrap' }}>{info.howTo}</p>
-        {info.links.length === 0 ? <p className="muted">Les liens de don seront bientôt disponibles.</p> : (
+        <div className="bbcode-content muted" style={{ marginBottom: 10 }} dangerouslySetInnerHTML={{ __html: bbcodeToHtml(info.howTo, { mentions: false }) }} />
+        {info.links.length > 0 && (
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
             {info.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="don-link">{l.label} ↗</a>)}
           </div>

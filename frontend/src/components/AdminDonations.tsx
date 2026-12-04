@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import Avatar from './Avatar';
 import Loading from './Loading';
+import WysiwygEditor from './WysiwygEditor';
 
 interface Tier { minAmount: number; label: string; days: number; freeleechDays: number; hnrDays: number; bonusPoints: number; invites: number }
 interface Config { enabled: boolean; currency: string; headline: string; text: string; howTo: string; links: { label: string; url: string }[]; goalMonthly: number; tiers: Tier[] }
@@ -103,8 +104,8 @@ export default function AdminDonations() {
             <label className="grid" style={{ gap: 3 }}><span className="muted">Devise</span><input value={cfg.currency} maxLength={6} style={{ width: 80 }} onChange={(e) => setCfg({ ...cfg, currency: e.target.value })} /></label>
             <label className="grid" style={{ gap: 3 }}><span className="muted">Objectif mensuel</span>{numInput(cfg.goalMonthly, (n) => setCfg({ ...cfg, goalMonthly: n }), 120)}</label>
           </div>
-          <label className="grid" style={{ gap: 3 }}><span className="muted">Texte d'introduction</span><textarea rows={4} value={cfg.text} onChange={(e) => setCfg({ ...cfg, text: e.target.value })} /></label>
-          <label className="grid" style={{ gap: 3 }}><span className="muted">Comment donner (étapes)</span><textarea rows={3} value={cfg.howTo} onChange={(e) => setCfg({ ...cfg, howTo: e.target.value })} /></label>
+          <div className="grid" style={{ gap: 3 }}><span className="muted">Texte d'introduction</span><WysiwygEditor value={cfg.text} onChange={(text) => setCfg((c) => (c ? { ...c, text } : c))} mentions={false} minHeight={180} /></div>
+          <div className="grid" style={{ gap: 3 }}><span className="muted">Comment donner (étapes)</span><WysiwygEditor value={cfg.howTo} onChange={(howTo) => setCfg((c) => (c ? { ...c, howTo } : c))} mentions={false} minHeight={160} /></div>
 
           <div>
             <strong>Liens de don</strong> <span className="muted">(Ko-fi, Liberapay, PayPal.me… adresses https)</span>
