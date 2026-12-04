@@ -11,12 +11,19 @@ import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
 import { vodEvent } from '../common/utils/vod-event';
-import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodAccess, vodHealth, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason } from '../common/utils/vod';
+import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodAccess, vodHealth, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason } from '../common/utils/vod';
 import { audioLanguageNames, subtitleNames } from '../common/utils/language-names';
 import { EpisodeInfoService } from './episode-info.service';
+import { VodAdultService } from './vod-adult.service';
+import { adultTitle, NOT_WATCHABLE_SLUG } from '../common/utils/adult-vod';
+import { cleanGenres, countGenres, genreKey, canonicalGenres, type GenreCount } from '../common/utils/genres';
+import { createMemo } from '../common/utils/memo';
 
 /** Qui regarde : le profil actif (famille) et le compte (ratio, positions de lecture, droits). */
-export interface VodViewer { userId: string; accountId: string; username: string; role: string; fam: boolean }
+export interface VodViewer { userId: string; accountId: string; username: string; role: string; fam: boolean; adultPass?: string | null }
+
+/** Ce qu'une liste montre : tout le catalogue SANS les catégories adultes (jamais mélangées), ou la section XXX (elles seules, après le NIP). */
+type Scope = { xxx: false; hidden: string[] } | { xxx: true; only: string[] };
 
 type Kind = 'FILM' | 'SERIE';
 const PAIR_TTL_MS = 5 * 60_000;
@@ -26,6 +33,9 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans les caractères
 
 /** Une catégorie de film ou de série (une sous-catégorie sans type propre hérite de celui de sa catégorie parente). */
 const kindsWhere = (kinds: Kind[]) => ({ OR: [{ contentKind: { in: kinds } }, { contentKind: null, parent: { contentKind: { in: kinds } } }] });
+
+/** Nom de fichier vidéo, côté base de données (même liste que VIDEO_FILE). */
+const VIDEO_NAME_SQL = '\\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|wmv|flv|mpg|mpeg)$';
 
 const CARD_SELECT = {
   id: true, name: true, coverImage: true, year: true, resolution: true, language: true, seeders: true, season: true, episode: true, size: true, createdAt: true,
@@ -51,7 +61,7 @@ const ORDERS: Record<string, Prisma.Sql> = {
 
 interface CardRow {
   id: string; name: string; cover: string | null; year: number | null; resolution: string | null; seeders: number; createdAt: Date; genres: string[] | null; st: string | null;
-  kind: string; mtitle: string | null; overview: string | null; rating: number | null; cid: string | null; cname: string | null; grp: string; versions: number; newest: Date; sname: string;
+  kind: string; mtitle: string | null; overview: string | null; backdrop: string | null; rating: number | null; cid: string | null; cname: string | null; grp: string; versions: number; newest: Date; sname: string;
 }
 interface CardOpts { kinds?: Kind[]; sort?: string; genre?: string; q?: string; letter?: string; saga?: string; ids?: string[]; limit?: number; offset?: number }
 
@@ -64,6 +74,8 @@ export interface VodRail {
   /** « top10 » : rangée numérotée de 1 à 10, façon palmarès. */
   style?: 'top10';
 }
+
+const shortText = (s: string | null | undefined, max = 220) => { const t = (s ?? '').replace(/\s+/g, ' ').trim(); return t.length > max ? t.slice(0, max).replace(/\s+\S*$/, '') + '…' : t || undefined; };
 
 export interface VodItem {
   id: string;
@@ -81,6 +93,8 @@ export interface VodItem {
   quality?: string | null;
   versions?: number;
   percent?: number | null;
+  /** Section XXX. */
+  adult?: boolean;
   /** Lecture directe (« Reprendre », « Épisode suivant ») : sinon, on ouvre la fiche. */
   play?: { torrentId: string; fileIndex: number };
   /** « Reprendre la lecture » : image large, repère d'épisode (S1:E3) et minutes restantes. */
@@ -118,7 +132,10 @@ export class VodService {
     private live: VodLiveService,
     private episodeInfo: EpisodeInfoService,
     private metadata: MetadataService,
+    private gate: VodAdultService,
   ) {}
+
+  private genreMemo = createMemo(60_000, 12);
 
   /** Le compte a-t-il (encore) droit au catalogue ? Vérifié à chaque appel : un don qui expire coupe l'accès. */
   async access(accountId: string): Promise<VodReason | null> {
@@ -229,8 +246,15 @@ export class VodService {
     return { status: 'approved', ...(await this.issueToken(d.viewer)) };
   }
 
-  private async hiddenFor(viewer: VodViewer): Promise<string[]> {
-    return this.adult.hiddenFor(viewer.userId);
+  /** Le catalogue ordinaire : les catégories adultes n'y apparaissent JAMAIS, même pour qui a activé le contenu adulte (elles ont leur section). */
+  private async publicScope(): Promise<Scope> {
+    return { xxx: false, hidden: await this.adult.adultCategoryIds() };
+  }
+
+  /** La section XXX : seulement si le membre l'a activée sur le site et que l'appareil a passé le NIP. */
+  private async xxxScope(viewer: VodViewer): Promise<Scope> {
+    await this.gate.assertOpen(viewer.userId, viewer.adultPass);
+    return { xxx: true, only: await this.adult.adultCategoryIds() };
   }
 
   // ------------------------------------------------------------------ catalogue (requêtes groupées par contenu)
@@ -239,24 +263,33 @@ export class VodService {
    * Une ligne par contenu (même fiche de métadonnées, sinon même titre) : la release la mieux seedée le représente, `versions` compte les releases disponibles.
    * Écrit en SQL pour ne pas charger les métadonnées complètes (distribution, galerie...) de centaines de torrents à chaque écran.
    */
-  private groupedSql(hidden: string[], kinds: Kind[], extra: Prisma.Sql[] = [], baseExtra: Prisma.Sql[] = []) {
-    const conds: Prisma.Sql[] = [
-      Prisma.sql`t.status = 'APPROVED'`,
-      Prisma.sql`t.seeders >= 1`,
-      Prisma.sql`COALESCE(c."contentKind", pc."contentKind")::text IN (${Prisma.join(kinds)})`,
-      ...baseExtra,
-    ];
-    if (hidden.length) conds.push(Prisma.sql`NOT (t."categoryId" = ANY(${hidden}::text[]))`);
-    const base = Prisma.sql`
+  private baseSql(scope: Scope, kinds: Kind[], baseExtra: Prisma.Sql[] = []) {
+    const conds: Prisma.Sql[] = [Prisma.sql`t.status = 'APPROVED'`, Prisma.sql`t.seeders >= 1`, ...baseExtra];
+    if (scope.xxx) {
+      // Seulement ce qui se regarde : les images, jeux et livres adultes restent sur le site.
+      conds.push(Prisma.sql`t."categoryId" = ANY(${scope.only}::text[])`);
+      conds.push(Prisma.sql`NOT (lower(c.slug) ~ ${NOT_WATCHABLE_SLUG})`);
+      conds.push(Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t."fileList") = 'array' THEN t."fileList" ELSE '[]'::jsonb END) f
+        WHERE COALESCE(f->>'path', f->>'name') ~* ${VIDEO_NAME_SQL} AND (CASE WHEN f->>'size' ~ '^[0-9]+$' THEN (f->>'size')::numeric ELSE ${MIN_VIDEO_BYTES} END) >= ${MIN_VIDEO_BYTES})`);
+    } else {
+      conds.push(Prisma.sql`COALESCE(c."contentKind", pc."contentKind")::text IN (${Prisma.join(kinds)})`);
+      if (scope.hidden.length) conds.push(Prisma.sql`NOT (t."categoryId" = ANY(${scope.hidden}::text[]))`);
+    }
+    // Une vidéo adulte sans fiche reste seule : regrouper sur le nom fondrait des scènes différentes d'un même studio.
+    const sameContent = scope.xxx ? Prisma.sql`t.id` : Prisma.sql`regexp_replace(lower(t.name), '([._ ](19|20)[0-9]{2}|[._ ]s[0-9]{1,2}(e[0-9]{1,3})?)([._ ].*)?$', '')`;
+    return Prisma.sql`
       SELECT t.id, t.name, t."coverImage" AS cover, t.year, t.resolution, t.seeders, t."createdAt", t.genres, t."searchTitles" AS st,
-        COALESCE(c."contentKind", pc."contentKind")::text AS kind,
-        t.metadata->'titles'->0->>'title' AS mtitle, t.metadata->>'overview' AS overview,
+        ${scope.xxx ? Prisma.sql`'FILM'::text` : Prisma.sql`COALESCE(c."contentKind", pc."contentKind")::text`} AS kind,
+        t.metadata->'titles'->0->>'title' AS mtitle, t.metadata->>'overview' AS overview, t.metadata->>'backdrop' AS backdrop,
         CASE WHEN t.metadata->>'rating' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (t.metadata->>'rating')::numeric END AS rating,
         t.metadata->'collection'->>'id' AS cid, t.metadata->'collection'->>'name' AS cname,
-        COALESCE(NULLIF(t."metaSource", '') || ':' || NULLIF(t."metaExternalId", ''),
-          regexp_replace(lower(t.name), '([._ ](19|20)[0-9]{2}|[._ ]s[0-9]{1,2}(e[0-9]{1,3})?)([._ ].*)?$', '')) AS grp
+        COALESCE(NULLIF(t."metaSource", '') || ':' || NULLIF(t."metaExternalId", ''), ${sameContent}) AS grp
       FROM "Torrent" t JOIN "Category" c ON c.id = t."categoryId" LEFT JOIN "Category" pc ON pc.id = c."parentId"
       WHERE ${Prisma.join(conds, ' AND ')}`;
+  }
+
+  private groupedSql(scope: Scope, kinds: Kind[], extra: Prisma.Sql[] = [], baseExtra: Prisma.Sql[] = []) {
+    const base = this.baseSql(scope, kinds, baseExtra);
     const grouped = Prisma.sql`
       SELECT g.*, ${SORT_NAME} AS sname FROM (
         SELECT DISTINCT ON (b.grp) b.*, COUNT(*) OVER (PARTITION BY b.grp)::int AS versions, MAX(b."createdAt") OVER (PARTITION BY b.grp) AS newest
@@ -269,43 +302,53 @@ export class VodService {
     return this.prisma.$queryRaw<CardRow[]>(Prisma.sql`SELECT * FROM (${sql}) x ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`);
   }
 
-  private card(r: CardRow): VodItem {
+  private card(r: CardRow, xxx = false): VodItem {
     const kind = r.kind === 'SERIE' ? 'serie' : 'film';
-    const title = r.mtitle?.trim() || (kind === 'serie' ? seriesTitleOf(r.name) || releaseTitle(r.name) : releaseTitle(r.name));
+    const title = r.mtitle?.trim() || (xxx ? adultTitle(r.name) : kind === 'serie' ? seriesTitleOf(r.name) || releaseTitle(r.name) : releaseTitle(r.name));
     return {
       id: r.id, title, year: r.year ?? null, kind, cover: r.cover ?? null, seeders: r.seeders, health: vodHealth(r.seeders), quality: r.resolution ?? null,
-      versions: r.versions, genres: (r.genres ?? []).slice(0, 3),
+      versions: r.versions, genres: cleanGenres(r.genres, 3), backdrop: r.backdrop ?? null, synopsis: shortText(r.overview), ...(xxx ? { adult: true } : {}),
     };
   }
 
-  private async cardsOf(hidden: string[], opts: CardOpts): Promise<{ rows: CardRow[]; items: VodItem[] }> {
+  private async cardsOf(scope: Scope, opts: CardOpts): Promise<{ rows: CardRow[]; items: VodItem[] }> {
     const kinds = opts.kinds ?? ['FILM', 'SERIE'];
     const base: Prisma.Sql[] = [];
     if (opts.ids) base.push(Prisma.sql`t.id = ANY(${opts.ids}::text[])`);
     if (opts.saga) base.push(Prisma.sql`t.metadata->'collection'->>'id' = ${opts.saga}`);
     const post: Prisma.Sql[] = [];
-    if (opts.genre) post.push(Prisma.sql`${opts.genre} = ANY(h.genres)`);
+    if (opts.genre) {
+      // Un contenu appartient à un genre dès qu'une de ses releases le porte, quelle qu'en soit l'écriture : la liste contient exactement ce que le menu compte.
+      const wanted = canonicalGenres(opts.genre).map(genreKey);
+      const variants = (await this.genreIndex(scope, kinds)).filter((g) => wanted.includes(genreKey(g.name))).flatMap((g) => g.variants);
+      post.push(Prisma.sql`h.grp IN (SELECT z.grp FROM (${this.baseSql(scope, kinds)}) z WHERE z.genres && ${variants.length ? variants : [opts.genre]}::text[])`);
+    }
     if (opts.letter) post.push(opts.letter === '#' ? Prisma.sql`NOT (${letterSql(Prisma.sql`h.sname`)} ~ '^[A-Z]$')` : Prisma.sql`${letterSql(Prisma.sql`h.sname`)} = ${opts.letter.toUpperCase().slice(0, 1)}`);
     if (opts.q) {
       const like = '%' + opts.q.replace(/[\\%_]/g, (c) => '\\' + c) + '%', dotted = '%' + opts.q.replace(/[\\%_]/g, (c) => '\\' + c).replace(/\s+/g, '.') + '%';
       post.push(Prisma.sql`(h.name ILIKE ${like} OR h.name ILIKE ${dotted} OR h.mtitle ILIKE ${like} OR h.st ILIKE ${like})`);
     }
     const order = ORDERS[opts.sort ?? 'new'] ?? ORDERS.new;
-    const rows = await this.rows(this.groupedSql(hidden, kinds, post, base), order, opts.limit ?? 20, opts.offset ?? 0);
-    return { rows, items: rows.map((r) => this.card(r)) };
+    const rows = await this.rows(this.groupedSql(scope, kinds, post, base), order, opts.limit ?? 20, opts.offset ?? 0);
+    return { rows, items: rows.map((r) => this.card(r, scope.xxx)) };
+  }
+
+  /** Les genres unifiés et leur nombre de contenus (calcul gardé une minute : le menu et la liste d'un genre s'en servent). */
+  private genreIndex(scope: Scope, kinds: Kind[]): Promise<GenreCount[]> {
+    return this.genreMemo.get(`${scope.xxx}:${kinds.join(',')}`, async () => countGenres(await this.prisma.$queryRaw<{ grp: string; genres: string[] | null }[]>(Prisma.sql`
+      SELECT z.grp, z.genres FROM (${this.baseSql(scope, kinds)}) z WHERE cardinality(z.genres) > 0`)));
   }
 
   /** Les genres disponibles (au moins un seeder), avec le nombre de contenus. */
   async genres(viewer: VodViewer, kind?: string) {
     await this.assertAccess(viewer.accountId);
-    const hidden = await this.hiddenFor(viewer);
+    const scope = kind === 'xxx' ? await this.xxxScope(viewer) : await this.publicScope();
     const kinds: Kind[] = kind === 'film' ? ['FILM'] : kind === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
-    const out = await this.prisma.$queryRaw<{ name: string; n: number }[]>(Prisma.sql`SELECT g AS name, COUNT(*)::int AS n FROM (SELECT unnest(genres) AS g FROM (${this.groupedSql(hidden, kinds)}) x) y WHERE g <> '' GROUP BY g ORDER BY n DESC, g ASC LIMIT 60`);
-    return { genres: out };
+    return { genres: (await this.genreIndex(scope, kinds)).slice(0, 60).map(({ name, n }) => ({ name, n })) };
   }
 
-  private async sagaItems(hidden: string[], limit = 40): Promise<VodItem[]> {
-    const grouped = this.groupedSql(hidden, ['FILM'], [Prisma.sql`h.cid IS NOT NULL`]);
+  private async sagaItems(scope: Scope, limit = 40): Promise<VodItem[]> {
+    const grouped = this.groupedSql(scope, ['FILM'], [Prisma.sql`h.cid IS NOT NULL`]);
     const rows = await this.prisma.$queryRaw<{ cid: string; cname: string; n: number; cover: string | null; seeders: number }[]>(Prisma.sql`
       SELECT cid, MIN(cname) AS cname, COUNT(*)::int AS n, (array_agg(cover ORDER BY year ASC NULLS LAST))[1] AS cover, MAX(seeders)::int AS seeders
       FROM (${grouped}) s GROUP BY cid HAVING COUNT(*) >= 2 ORDER BY MAX(seeders) DESC, COUNT(*) DESC LIMIT ${limit}`);
@@ -314,14 +357,13 @@ export class VodService {
 
   async sagas(viewer: VodViewer) {
     await this.assertAccess(viewer.accountId);
-    return { items: await this.sagaItems(await this.hiddenFor(viewer), 80) };
+    return { items: await this.sagaItems(await this.publicScope(), 80) };
   }
 
   /** Les films d'une saga disponibles sur le site, dans l'ordre de sortie. */
   async saga(viewer: VodViewer, id: string) {
     await this.assertAccess(viewer.accountId);
-    const hidden = await this.hiddenFor(viewer);
-    const { rows, items } = await this.cardsOf(hidden, { kinds: ['FILM'], saga: String(id), sort: 'year_asc', limit: 40 });
+    const { rows, items } = await this.cardsOf(await this.publicScope(), { kinds: ['FILM'], saga: String(id), sort: 'year_asc', limit: 40 });
     if (rows.length === 0) throw new NotFoundException('Saga introuvable');
     return { id: String(id), name: String(rows[0].cname ?? '').replace(/\s*[-–:]?\s*(saga|collection)\s*$/i, '') || rows[0].cname, items };
   }
@@ -329,13 +371,13 @@ export class VodService {
   /** Liste paginée pour « Tout voir », les onglets Films / Séries, les genres, A–Z et la recherche. */
   async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; page?: string | number; size?: string | number }) {
     await this.assertAccess(viewer.accountId);
-    const hidden = await this.hiddenFor(viewer);
+    const scope = q.kind === 'xxx' ? await this.xxxScope(viewer) : await this.publicScope();
     const kinds: Kind[] = q.kind === 'film' ? ['FILM'] : q.kind === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
     const size = Math.max(6, Math.min(60, Math.floor(Number(q.size) || 30)));
     const page = Math.max(1, Math.floor(Number(q.page) || 1));
     const term = String(q.q ?? '').trim().slice(0, 80);
     if (q.q !== undefined && term.length < 2) return { items: [] as VodItem[], page, hasMore: false };
-    const { items } = await this.cardsOf(hidden, {
+    const { items } = await this.cardsOf(scope, {
       kinds, sort: q.sort, genre: q.genre ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
       limit: size + 1, offset: (page - 1) * size,
     });
@@ -347,52 +389,88 @@ export class VodService {
     return { items: r.items };
   }
 
+  /** « Reprendre la lecture » : seulement ce qui relève de la section affichée (jamais un titre adulte à l'accueil). */
+  private async resumeRail(viewer: VodViewer, xxx: boolean): Promise<VodItem[]> {
+    const cont: any = await this.streams.continueWatching(viewer.accountId, viewer.userId).catch(() => ({ resume: [], next: [] }));
+    const all = [...(cont.resume ?? []), ...(cont.next ?? [])];
+    if (all.length === 0) return [];
+    const [adultIds, rows] = await Promise.all([
+      this.adult.adultCategoryIds(),
+      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true } }),
+    ]);
+    const rowOf = new Map(rows.map((r) => [r.id, r]));
+    const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && adultIds.includes(row.categoryId as string) === xxx; };
+    // Image large du titre (la fiche) pour des cartes en largeur, avec ce qu'il reste à voir.
+    const backdropOf = (id: string) => { const m: any = rowOf.get(id)?.metadata; return typeof m?.backdrop === 'string' ? (m.backdrop as string) : null; };
+    const titleFor = (r: any) => (xxx ? adultTitle(rowOf.get(r.torrentId)?.name ?? r.title) : r.title);
+    return [
+      ...(cont.resume ?? []).filter(keep).map((r: any) => ({
+        id: r.torrentId, title: titleFor(r), subtitle: [r.season != null && r.episode != null ? episodeLabel(r.season, r.episode) : '', r.percent != null ? `${r.percent} %` : ''].filter(Boolean).join(' · ') || undefined,
+        cover: r.cover ?? null, percent: r.percent ?? null, play: { torrentId: r.torrentId, fileIndex: r.fileIndex ?? 0 }, ...(r.season != null && r.episode != null ? { kind: 'serie' as const } : {}),
+        backdrop: backdropOf(r.torrentId),
+        epLabel: r.season != null && r.episode != null ? `S${r.season}:E${r.episode}` : null,
+        remainingMin: r.durationSeconds && r.positionSeconds != null ? Math.max(1, Math.round((r.durationSeconds - r.positionSeconds) / 60)) : null,
+        ...(xxx ? { adult: true } : {}),
+      })),
+      ...(cont.next ?? []).filter(keep).map((n: any) => ({
+        id: n.torrentId, title: titleFor(n), subtitle: `Suite · ${episodeLabel(n.season, n.episode)}`, cover: n.cover ?? null, percent: null, play: { torrentId: n.torrentId, fileIndex: 0 }, kind: 'serie' as const,
+        backdrop: backdropOf(n.torrentId), ...(xxx ? { adult: true } : {}),
+      })),
+    ];
+  }
+
+  /** « Ma liste » : les favoris du membre (les mêmes que sur le site), les derniers ajoutés d'abord. */
+  private async myList(viewer: VodViewer, scope: Scope): Promise<VodItem[]> {
+    const favs = await this.prisma.favorite.findMany({ where: { userId: viewer.userId }, orderBy: { createdAt: 'desc' }, take: 200, select: { torrentId: true } });
+    return this.idsRail(scope, favs.map((f) => f.torrentId), 40);
+  }
+
+  /** Des titres précis, dans l'ordre demandé. */
+  private async idsRail(scope: Scope, ids: string[], limit = 24): Promise<VodItem[]> {
+    if (!ids.length) return [];
+    const at = (id: string) => ids.indexOf(id);
+    return (await this.cardsOf(scope, { ids, sort: 'seeders', limit })).items.sort((a, b) => at(a.id) - at(b.id));
+  }
+
+  /** Les affiches qui défilent en haut d'un accueil : des titres récents avec image et, de préférence, un synopsis ; la première change chaque jour. */
+  private heroesOf(rows: CardRow[], xxx: boolean) {
+    const withText = rows.filter((r) => (r.cover || r.backdrop) && r.overview);
+    const pool = withText.length ? withText : rows.filter((r) => r.cover || r.backdrop);
+    if (!pool.length) return [];
+    const day = Math.floor(Date.now() / 86_400_000);
+    return Array.from({ length: Math.min(6, pool.length) }, (_, i) => pool[(day + i) % Math.min(10, pool.length)])
+      .filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i)
+      .map((r) => ({ ...this.card(r, xxx), synopsis: shortText(r.overview, 240) ?? '' }));
+  }
+
   async home(viewer: VodViewer) {
     await this.assertAccess(viewer.accountId);
-    const hidden = await this.hiddenFor(viewer);
-    const get = (o: CardOpts) => this.cardsOf(hidden, o);
-    const idsRail = async (ids: string[]) => (ids.length ? (await get({ ids, sort: 'seeders', limit: 24 })).items.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : []);
+    const scope = await this.publicScope();
+    const get = (o: CardOpts) => this.cardsOf(scope, o);
+    const idsRail = (ids: string[]) => this.idsRail(scope, ids);
 
-    const [cont, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked] = await Promise.all([
-      this.streams.continueWatching(viewer.accountId, viewer.userId).catch(() => ({ resume: [], next: [] } as any)),
+    const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn] = await Promise.all([
+      this.resumeRail(viewer, false),
       get({ sort: 'new', limit: 24 }),
       get({ sort: 'seeders', limit: 24 }),
       get({ kinds: ['SERIE'], sort: 'new', limit: 20 }),
       get({ kinds: ['FILM'], sort: 'new', limit: 20 }),
       this.genres(viewer),
-      this.sagaItems(hidden, 14),
+      this.sagaItems(scope, 14),
       this.recommendations.forUser(viewer.userId, { limit: 40 }).catch(() => [] as any[]),
       this.recommendations.because(viewer.userId).catch(() => ({ based: null, items: [] as any[] })),
       this.live.topRated(14).catch(() => []),
+      this.myList(viewer, scope),
+      this.gate.enabled(viewer.userId).catch(() => false),
     ]);
 
-    // « Reprendre la lecture » : image large du titre (la fiche) pour des cartes en largeur, avec ce qu'il reste à voir.
-    const resumeIds = (cont.resume ?? []).map((r: any) => r.torrentId);
-    const resumeMeta = resumeIds.length ? await this.prisma.torrent.findMany({ where: { id: { in: resumeIds } }, select: { id: true, metadata: true } }) : [];
-    const backdropOf = new Map(resumeMeta.map((r) => [r.id, typeof (r.metadata as any)?.backdrop === 'string' ? ((r.metadata as any).backdrop as string) : null]));
-    const resumeItems: VodItem[] = [
-      ...(cont.resume ?? []).map((r: any) => ({
-        id: r.torrentId, title: r.title, subtitle: [r.season != null && r.episode != null ? episodeLabel(r.season, r.episode) : '', r.percent != null ? `${r.percent} %` : ''].filter(Boolean).join(' · ') || undefined,
-        cover: r.cover ?? null, percent: r.percent ?? null, play: { torrentId: r.torrentId, fileIndex: r.fileIndex ?? 0 }, ...(r.season != null && r.episode != null ? { kind: 'serie' as const } : {}),
-        backdrop: backdropOf.get(r.torrentId) ?? null,
-        epLabel: r.season != null && r.episode != null ? `S${r.season}:E${r.episode}` : null,
-        remainingMin: r.durationSeconds && r.positionSeconds != null ? Math.max(1, Math.round((r.durationSeconds - r.positionSeconds) / 60)) : null,
-      })),
-      ...(cont.next ?? []).map((n: any) => ({
-        id: n.torrentId, title: n.title, subtitle: `Suite · ${episodeLabel(n.season, n.episode)}`, cover: n.cover ?? null, percent: null, play: { torrentId: n.torrentId, fileIndex: 0 }, kind: 'serie' as const,
-      })),
-    ];
+    // « Parce que tu as aimé… » : jamais à partir d'un titre adulte (son nom serait affiché à l'accueil).
+    const basedId = (because as any).based?.id as string | undefined;
+    const basedRow = basedId ? await this.prisma.torrent.findUnique({ where: { id: basedId }, select: { categoryId: true } }) : null;
+    const showBecause = !!basedRow && !scope.xxx && !scope.hidden.includes(basedRow.categoryId as string);
 
-    // L'affiche d'ouverture : un titre récent avec affiche et synopsis, qui change chaque jour parmi les cinq premiers.
-    const heroRows = fresh.rows.filter((r) => r.cover && r.overview);
-    const hr = heroRows.length ? heroRows[Math.floor(Date.now() / 86_400_000) % Math.min(5, heroRows.length)] : null;
-    const hero = hr ? { ...this.card(hr), synopsis: hr.overview!.replace(/\s+/g, ' ').slice(0, 240) } : null;
-    // Jusqu'à cinq affiches qui défilent sur l'accueil (la première est « l'affiche du jour »).
-    const heroes = heroRows.length
-      ? Array.from({ length: Math.min(5, heroRows.length) }, (_, i) => heroRows[(Math.floor(Date.now() / 86_400_000) + i) % Math.min(8, heroRows.length)])
-          .filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i)
-          .map((r) => ({ ...this.card(r), synopsis: r.overview!.replace(/\s+/g, ' ').slice(0, 240) }))
-      : [];
+    const heroes = this.heroesOf(fresh.rows, false);
+    const hero = heroes[0] ?? null;
 
     const topGenres = genreList.genres.slice(0, 8);
     const day = Math.floor(Date.now() / 86_400_000);
@@ -401,8 +479,9 @@ export class VodService {
 
     const rails: VodRail[] = [
       { id: 'continue', title: 'Reprendre la lecture', items: resumeItems },
+      { id: 'mylist', title: 'Ma liste', items: mine },
       { id: 'foryou', title: 'Recommandé pour toi', items: await idsRail((foryou as any[]).map((x) => x.id).filter(Boolean)) },
-      ...(because.based ? [{ id: 'because', title: `Parce que tu as aimé ${because.based.title}`, items: await idsRail((because.items as any[]).map((x) => x.id).filter(Boolean)) }] : []),
+      ...(showBecause && because.based ? [{ id: 'because', title: `Parce que tu as aimé ${because.based.title}`, items: await idsRail((because.items as any[]).map((x) => x.id).filter(Boolean)) }] : []),
       { id: 'new', title: 'Nouveautés', items: fresh.items, more: { sort: 'new' } },
       { id: 'trending', title: "Top 10 en ce moment", items: trending.items.slice(0, 10), more: { sort: 'seeders' }, style: 'top10' as const },
       { id: 'liked', title: 'Aimés par les membres', items: await idsRail(liked.map((x) => x.tid)) },
@@ -411,35 +490,77 @@ export class VodService {
       { id: 'series-new', title: 'Séries à découvrir', items: seriesNew.items, more: { kind: 'serie', sort: 'new' } },
       ...genreRails,
     ].filter((r) => r.items.length > 0);
-    return { hero, heroes, rails };
+    return { hero, heroes, rails, adult: { enabled: adultOn } };
+  }
+
+  /** L'accueil de la section XXX : même forme que l'accueil du catalogue, mais seulement le contenu adulte (après le NIP). */
+  async adultHome(viewer: VodViewer) {
+    await this.assertAccess(viewer.accountId);
+    const scope = await this.xxxScope(viewer);
+    const get = (o: CardOpts) => this.cardsOf(scope, o);
+    const [resume, mine, fresh, top, genres] = await Promise.all([
+      this.resumeRail(viewer, true),
+      this.myList(viewer, scope),
+      get({ sort: 'new', limit: 30 }),
+      get({ sort: 'seeders', limit: 24 }),
+      this.genreIndex(scope, ['FILM', 'SERIE']),
+    ]);
+    const genreRails = await Promise.all(genres.filter((g) => g.n >= 4).slice(0, 4).map(async (g) => ({ id: `genre-${g.name}`, title: g.name, items: (await get({ genre: g.name, sort: 'seeders', limit: 20 })).items, more: { kind: 'xxx', genre: g.name, sort: 'seeders' } })));
+    const heroes = this.heroesOf(fresh.rows, true);
+    const rails: VodRail[] = [
+      { id: 'continue', title: 'Reprendre la lecture', items: resume },
+      { id: 'mylist', title: 'Ma liste', items: mine },
+      { id: 'new', title: 'Nouveautés', items: fresh.items, more: { kind: 'xxx', sort: 'new' } },
+      { id: 'trending', title: 'Top 10 en ce moment', items: top.items.slice(0, 10), more: { kind: 'xxx', sort: 'seeders' }, style: 'top10' as const },
+      ...genreRails,
+    ].filter((r) => r.items.length > 0);
+    return { hero: heroes[0] ?? null, heroes, rails, adult: { enabled: true } };
+  }
+
+  /** Ajouter ou retirer un titre de « Ma liste » (les favoris du site) : toutes les versions du même contenu comptent pour une. */
+  async setList(viewer: VodViewer, torrentId: string, on: boolean) {
+    await this.assertAccess(viewer.accountId);
+    const { t, rows } = await this.loadGroup(viewer, String(torrentId ?? ''));
+    const ids = [...new Set<string>([t.id, ...rows.map((r) => r.id as string)])];
+    if (on) await this.prisma.favorite.upsert({ where: { userId_torrentId: { userId: viewer.userId, torrentId: t.id } }, update: {}, create: { userId: viewer.userId, torrentId: t.id } });
+    else await this.prisma.favorite.deleteMany({ where: { userId: viewer.userId, torrentId: { in: ids } } });
+    return { inList: on };
   }
 
   /** Un contenu et toutes ses versions disponibles (même fiche, ou même titre) : la version demandée, la clé du contenu, les versions avec au moins un seeder. */
   private async loadGroup(viewer: VodViewer, id: string) {
-    const hidden = await this.hiddenFor(viewer);
-    const t: any = await this.prisma.torrent.findFirst({ where: { id, status: 'APPROVED', category: kindsWhere(['FILM', 'SERIE']) }, select: DETAIL_SELECT });
-    if (!t || hidden.includes(t.categoryId)) throw new NotFoundException('Titre introuvable');
+    const adultIds = await this.adult.adultCategoryIds();
+    const t: any = await this.prisma.torrent.findFirst({ where: { id, status: 'APPROVED' }, select: DETAIL_SELECT });
+    if (!t) throw new NotFoundException('Titre introuvable');
+    const xxx = adultIds.includes(t.categoryId);
+    if (xxx) await this.gate.assertOpen(viewer.userId, viewer.adultPass);
+    else if (!['FILM', 'SERIE'].includes(t.category?.contentKind ?? t.category?.parent?.contentKind ?? '')) throw new NotFoundException('Titre introuvable');
+    const scope: Scope = xxx ? { xxx: true, only: adultIds } : { xxx: false, hidden: adultIds };
+    // Les autres versions viennent du même côté : le catalogue et la section XXX ne se mélangent jamais.
+    const sameSide = xxx ? { categoryId: { in: adultIds } } : adultIds.length ? { categoryId: { notIn: adultIds } } : {};
 
     const key = groupKeyOf({ name: t.name, metaSource: t.metaSource, metaExternalId: t.metaExternalId, category: { slug: t.category?.slug } });
     let rows: any[];
     if (t.metaSource && t.metaExternalId) {
-      rows = await this.prisma.torrent.findMany({ where: { status: 'APPROVED', metaSource: t.metaSource, metaExternalId: t.metaExternalId, ...(hidden.length ? { categoryId: { notIn: hidden } } : {}) }, take: 400, select: DETAIL_ROWS });
+      rows = await this.prisma.torrent.findMany({ where: { status: 'APPROVED', metaSource: t.metaSource, metaExternalId: t.metaExternalId, ...sameSide }, take: 400, select: DETAIL_ROWS });
+    } else if (xxx) {
+      rows = [t];
     } else {
       const dotted = releaseTitle(t.name).split(/\s+/).join('.');
       rows = (await this.prisma.torrent.findMany({
-        where: { status: 'APPROVED', name: { contains: dotted, mode: 'insensitive' }, category: kindsWhere(['FILM', 'SERIE']), ...(hidden.length ? { categoryId: { notIn: hidden } } : {}) }, take: 200, select: DETAIL_ROWS,
+        where: { status: 'APPROVED', name: { contains: dotted, mode: 'insensitive' }, category: kindsWhere(['FILM', 'SERIE']), ...sameSide }, take: 200, select: DETAIL_ROWS,
       })).filter((r: any) => groupKeyOf({ name: r.name, metaSource: r.metaSource, metaExternalId: r.metaExternalId, category: { slug: r.category?.slug } }) === key);
       if (!rows.some((r) => r.id === t.id)) rows.push(t);
     }
     rows = rows.filter((r) => r.seeders >= 1).sort((a, b) => b.seeders - a.seeders || b.createdAt.getTime() - a.createdAt.getTime());
     if (rows.length === 0) rows = [t];
-    return { hidden, t, key, rows };
+    return { scope, xxx, t, key, rows };
   }
 
   /** Fiche d'un contenu : synopsis, versions (qualité, langue, seeders) ou, pour une série, un épisode par ligne avec la release la mieux seedée. */
   async title(viewer: VodViewer, id: string, prefs: { mbps?: number | null; lang?: string | null } = {}) {
     await this.assertAccess(viewer.accountId);
-    const { hidden, t, key, rows } = await this.loadGroup(viewer, id);
+    const { scope, xxx, t, key, rows } = await this.loadGroup(viewer, id);
 
     const positions = await this.prisma.playbackPosition.findMany({
       where: { userId: viewer.accountId, torrentId: { in: rows.map((r) => r.id) } },
@@ -451,8 +572,9 @@ export class VodService {
       return p ? { percent: percentOf(p.positionSeconds, p.durationSeconds), positionSeconds: p.positionSeconds } : { percent: null, positionSeconds: 0 };
     };
 
-    const kind = kindOf(t);
+    const kind: 'film' | 'serie' = xxx ? 'film' : kindOf(t);
     const m = metaOf(t);
+    const myTitle: string = xxx && !m?.titles?.[0]?.title ? adultTitle(t.name) : titleOf(t);
     // Ce qui arrive vraiment sur l'écran : langues en toutes lettres (le MediaInfo donne les autres pistes), détails qui distinguent deux releases, estimation pour CET appareil.
     const nfoRows = await this.prisma.torrent.findMany({ where: { id: { in: rows.slice(0, 60).map((r) => r.id) } }, select: { id: true, nfo: true } });
     const nfoOf = new Map(nfoRows.map((r) => [r.id, r.nfo]));
@@ -545,14 +667,18 @@ export class VodService {
     }
 
     // Dans la même saga, et des titres du même genre (même catégorie de contenu).
-    const cid = m.collection?.id != null ? String(m.collection.id) : null;
+    const cid = !xxx && m.collection?.id != null ? String(m.collection.id) : null;
+    const genres = cleanGenres(t.genres, 6);
     const [sagaCards, similarCards] = await Promise.all([
-      cid ? this.cardsOf(hidden, { kinds: ['FILM'], saga: cid, sort: 'year_asc', limit: 20 }) : Promise.resolve(null),
-      Array.isArray(t.genres) && t.genres.length ? this.cardsOf(hidden, { kinds: [kind === 'serie' ? 'SERIE' : 'FILM'], genre: t.genres[0], sort: 'seeders', limit: 18 }) : Promise.resolve(null),
+      cid ? this.cardsOf(scope, { kinds: ['FILM'], saga: cid, sort: 'year_asc', limit: 20 }) : Promise.resolve(null),
+      genres.length || xxx ? this.cardsOf(scope, { kinds: [kind === 'serie' ? 'SERIE' : 'FILM'], genre: genres[0], sort: 'seeders', limit: 18 }) : Promise.resolve(null),
     ]);
-    const myTitle = titleOf(t);
     const saga = sagaCards && sagaCards.items.length >= 2 ? { id: cid, name: String(m.collection?.name ?? '').replace(/\s*[-–:]?\s*(saga|collection)\s*$/i, '') || m.collection?.name, items: sagaCards.items } : null;
-    const similar = (similarCards?.items ?? []).filter((i) => i.title !== myTitle).slice(0, 14);
+    const similar = (similarCards?.items ?? []).filter((i) => i.title !== myTitle && !rows.some((r) => r.id === i.id)).slice(0, 14);
+    const inList = (await this.prisma.favorite.count({ where: { userId: viewer.userId, torrentId: { in: [t.id, ...rows.map((r) => r.id)] } } })) > 0;
+    // Un pack de plusieurs vidéos (section XXX) : chacune se choisit, sinon seule la plus grosse serait jouable.
+    const mainFiles = xxx ? videoFiles(t.fileList) : [];
+    const clips = mainFiles.length > 1 ? mainFiles.slice(0, 200).map((f) => ({ torrentId: t.id as string, fileIndex: f.index, name: adultTitle(baseName(f.path)), size: f.size, ...progressOf(t.id, f.index) })) : undefined;
 
     const rating = Number(m.rating);
 
@@ -569,15 +695,15 @@ export class VodService {
     const strs = (v: unknown, n: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x).slice(0, n) : []);
     // Bande-annonce : celle de cette version, sinon celle d'une autre version du même titre, sinon une recherche tout de suite (TMDB, toutes langues) : l'application en propose toujours une quand elle existe
     const okTrailer = (x: any): { key: string; name: string | null } | null => (typeof x?.key === 'string' && /^[\w-]{6,20}$/.test(x.key) ? { key: x.key, name: typeof x.name === 'string' ? x.name.slice(0, 120) : null } : null);
-    let found = okTrailer(m.trailer);
-    if (!found) {
+    let found = xxx ? null : okTrailer(m.trailer);
+    if (!found && !xxx) {
       const sibs = await this.prisma.torrent.findMany({ where: { id: { in: rows.slice(0, 12).map((r: any) => r.id) } }, select: { metadata: true } }).catch(() => []);
       for (const s of sibs) { found = okTrailer((s.metadata as any)?.trailer); if (found) break; }
     }
-    if (!found) found = okTrailer(await Promise.race([this.metadata.ensureTrailer(t.id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]));
+    if (!found && !xxx) found = okTrailer(await Promise.race([this.metadata.ensureTrailer(t.id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]));
     const trailerKey = found?.key ?? null;
     return {
-      id: t.id, title: titleOf(t), year: t.year ?? null, kind, cover: t.coverImage ?? null,
+      id: t.id, title: myTitle, year: t.year ?? null, kind, cover: t.coverImage ?? null, inList, ...(xxx ? { adult: true } : {}), ...(clips ? { clips } : {}),
       tagline: typeof m.tagline === 'string' && m.tagline.trim() ? m.tagline.trim() : null,
       trailer: trailerKey ? { key: trailerKey, name: found?.name ?? null } : null,
       released: typeof m.releaseDate === 'string' ? m.releaseDate : null,
@@ -591,7 +717,7 @@ export class VodService {
       synopsis: typeof m.overview === 'string' && m.overview.trim() ? m.overview.trim() : null,
       rating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 10) / 10 : null,
       runtime: Number(m.runtime) || null,
-      genres: Array.isArray(t.genres) ? t.genres.slice(0, 6) : [],
+      genres,
       versions: versionsOut, ...(episodes ? { episodes } : {}), saga, similar,
       connection: { mbps: prefs.mbps ?? null, minutes },
     };
@@ -599,8 +725,8 @@ export class VodService {
 
   /** Les épisodes disponibles de la série à laquelle appartient ce torrent, avec la taille des saisons d'après la fiche. */
   private async seriesState(viewer: VodViewer, torrentId: string) {
-    const { t, rows } = await this.loadGroup(viewer, torrentId);
-    if (kindOf(t) !== 'serie') throw new NotFoundException("Ce titre n'est pas une série");
+    const { t, rows, xxx } = await this.loadGroup(viewer, torrentId);
+    if (xxx || kindOf(t) !== 'serie') throw new NotFoundException("Ce titre n'est pas une série");
     const sources: EpisodeSource[] = [];
     for (const r of rows) {
       const files = videoFiles(r.fileList);
@@ -678,9 +804,7 @@ export class VodService {
   async rate(viewer: VodViewer, torrentId: string, scoreRaw: unknown) {
     await this.assertAccess(viewer.accountId);
     const score = Math.max(0, Math.min(5, Math.round(Number(scoreRaw) || 0)));
-    const t: any = await this.prisma.torrent.findFirst({ where: { id: String(torrentId ?? ''), status: 'APPROVED', category: kindsWhere(['FILM', 'SERIE']) }, select: DETAIL_SELECT });
-    if (!t) throw new NotFoundException('Titre introuvable');
-    const key = groupKeyOf({ name: t.name, metaSource: t.metaSource, metaExternalId: t.metaExternalId, category: { slug: t.category?.slug } });
+    const { t, key } = await this.loadGroup(viewer, String(torrentId ?? ''));
     await this.live.setRating(viewer.userId, { key, torrentId: t.id, title: titleOf(t), cover: t.coverImage ?? null, kind: kindOf(t) }, score);
     return this.live.ratingOf(viewer.userId, key);
   }
@@ -691,8 +815,7 @@ export class VodService {
     const ent = await this.prisma.entity.findFirst({ where: { id: String(id ?? ''), type: 'PERSON' }, select: { id: true, name: true, imageUrl: true } });
     if (!ent) throw new NotFoundException('Personne introuvable');
     const links = await this.prisma.torrentEntity.findMany({ where: { entityId: ent.id, role: { in: ['ACTOR', 'DIRECTOR', 'WRITER', 'CREATOR', 'PRODUCER'] } }, select: { torrentId: true, role: true }, take: 600 });
-    const hidden = await this.hiddenFor(viewer);
-    const { items } = links.length ? await this.cardsOf(hidden, { ids: links.map((l) => l.torrentId), sort: 'year', limit: 60 }) : { items: [] as VodItem[] };
+    const { items } = links.length ? await this.cardsOf(await this.publicScope(), { ids: links.map((l) => l.torrentId), sort: 'year', limit: 60 }) : { items: [] as VodItem[] };
     return { id: ent.id, name: ent.name, photo: ent.imageUrl ?? null, roles: [...new Set(links.map((l) => l.role))], items };
   }
 
@@ -701,7 +824,8 @@ export class VodService {
     await this.assertAccess(viewer.accountId);
     const t = await this.prisma.torrent.findUnique({ where: { id: String(torrentId ?? '') }, select: { status: true, seeders: true, categoryId: true, fileList: true } });
     if (!t || t.status !== 'APPROVED') throw new NotFoundException('Titre introuvable');
-    if ((await this.hiddenFor(viewer)).includes(t.categoryId)) throw new ForbiddenException('Ce contenu est réservé aux adultes : active-le dans ton profil.');
+    // Contenu adulte : activé dans le compte ET NIP saisi sur l'appareil (423, jamais 403 : l'application ne doit pas se déconnecter).
+    if ((await this.adult.adultCategoryIds()).includes(t.categoryId as string)) await this.gate.assertOpen(viewer.userId, viewer.adultPass);
     if (t.seeders < 1) throw new ConflictException('Plus aucun seeder pour cette version : réessaie plus tard ou choisis-en une autre.');
     const n = Array.isArray(t.fileList) ? t.fileList.length : 1;
     const fileIndex = Math.max(0, Math.min(Math.floor(Number(fileIndexRaw) || 0), Math.max(0, n - 1)));

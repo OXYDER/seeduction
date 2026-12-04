@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Cet appareil vu depuis le site (« Mes appareils ») : l'application se signale toutes les 12 secondes quand elle est ouverte, toutes les 3 secondes pendant une lecture
@@ -61,7 +62,7 @@ object Presence {
             while (true) {
                 val token = Prefs(ctx).vodToken
                 if (token != null) {
-                    try { handle(DeviceSync.ping(ctx, token, null)) } catch (_: VodAuthException) { /* session expirée : l'écran d'accueil le dira */ } catch (_: Exception) { /* hors ligne : on réessaie */ }
+                    try { handle(DeviceSync.ping(ctx, token, null)) } catch (e: CancellationException) { throw e } catch (_: VodAuthException) { /* session expirée : l'écran d'accueil le dira */ } catch (_: Exception) { /* hors ligne : on réessaie */ }
                 }
                 delay(12_000)
             }
@@ -83,6 +84,6 @@ object Presence {
         // Application en arrière-plan : ouverture directe si Android l'autorise, sinon notification
         val ctx = appCtx ?: return
         val token = Prefs(ctx).vodToken ?: return
-        AppScope.scope.launch { try { RemotePlay.fromBackground(ctx, token, start) } catch (_: Exception) { /* hors ligne ou session expirée : rien à faire */ } }
+        AppScope.scope.launch { try { RemotePlay.fromBackground(ctx, token, start) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* hors ligne ou session expirée : rien à faire */ } }
     }
 }

@@ -1,15 +1,28 @@
 package org.seeduction.player
 
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Une liste complète d'affiches : « Tout voir » d'une rangée, un genre, une lettre de A à Z, les sagas, ou les films d'une saga. */
+/** Une liste complète d'affiches : « Tout voir » d'une rangée, un genre, une lettre de A à Z, les sagas, les films d'une saga, ou la section XXX et sa recherche. */
 class VodListActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); Presence.enter(this) }
     override fun onStop() { super.onStop(); Presence.leave() }
+
+    private var grid: PagedGrid? = null
+    private var xxx = false
+    private var asking = false
+    private var query = ""
+    private var debounce: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,23 +35,55 @@ class VodListActivity : AppCompatActivity() {
         val sagaId = intent.getStringExtra(EXTRA_SAGA)
         val sagas = intent.getBooleanExtra(EXTRA_SAGAS, false)
         val personId = intent.getStringExtra(EXTRA_PERSON)
+        val search = intent.getBooleanExtra(EXTRA_SEARCH, false)
+        xxx = kind == "xxx"
 
-        val grid = PagedGrid(this) { page ->
+        val list = PagedGrid(this, onLocked = { unlockThenReload() }) { page ->
             when {
                 personId != null -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.person(token, personId).items, false)
                 sagaId != null -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.saga(token, sagaId).items, false)
                 sagas -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.sagas(token), false)
-                else -> VodApi.browse(token, mapOf("kind" to kind, "genre" to genre, "sort" to sort, "letter" to letter), page)
+                else -> VodApi.browse(token, mapOf("kind" to kind, "genre" to genre, "sort" to sort, "letter" to letter, "q" to query.ifEmpty { null }), page)
             }
         }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.BG) }
+        grid = list
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = AmbientDrawable() }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(10), dp(16), dp(6)) }
-        bar.addView(icon(R.drawable.ic_back, 24, Ui.TEXT).apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; tvFocus(24f) })
-        bar.addView(label(title, 20f, Ui.TEXT, Ui.black).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        bar.addView(icon(R.drawable.ic_back, 24, Ui.TEXT).apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; contentDescription = "Retour"; tvFocus(24f) })
+        bar.addView(ShimmerText(this).apply { text = title; textSize = 21f; typeface = Ui.black; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         col.addView(bar)
-        col.addView(grid.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        if (search) {
+            val field = EditText(this).apply {
+                hint = "Rechercher…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 16f; setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING; background = roundRect(Ui.SURFACE, dpf(12f), Ui.GOLD, dp(1)); setPadding(dp(16), dp(13), dp(16), dp(13))
+            }
+            field.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                    val typed = s?.toString()?.trim() ?: ""
+                    debounce?.cancel()
+                    debounce = lifecycleScope.launch { delay(350); val q = if (typed.length >= 2) typed else ""; if (q != query) { query = q; list.reset() } }
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            col.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(16), 0, dp(16), dp(4)) })
+            field.requestFocus()
+        }
+        col.addView(list.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(col)
-        grid.reset()
+        if (xxx && !AdultGate.isOpen) unlockThenReload() else list.reset()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // L'application a été quittée : la liste protégée se vide jusqu'au NIP.
+        if (xxx && !AdultGate.isOpen) { grid?.clear(); unlockThenReload() }
+    }
+
+    private fun unlockThenReload() {
+        if (asking) return
+        asking = true
+        askAdultPin(onCancel = { asking = false; finish() }) { asking = false; grid?.reset() }
     }
 
     companion object {
@@ -50,5 +95,6 @@ class VodListActivity : AppCompatActivity() {
         const val EXTRA_SAGA = "saga"
         const val EXTRA_SAGAS = "sagas"
         const val EXTRA_PERSON = "person"
+        const val EXTRA_SEARCH = "search"
     }
 }

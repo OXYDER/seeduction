@@ -11,12 +11,12 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** Réponse du site à un lien de lecture : le .torrent personnalisé du membre (avec sa passkey) et le fichier à lire. */
-class PlaySession(val torrent: ByteArray, val fileIndex: Int, val torrentId: String?, val torrentName: String?, val coverImage: String?)
+class PlaySession(val torrent: ByteArray, val fileIndex: Int, val torrentId: String?, val torrentName: String?, val coverImage: String?, val adult: Boolean = false)
 
 class SubtitleFile(val file: File, val iso3: String?)
 
 /** La dernière version de l'application publiée par le site (Admin > Lecteurs) et son adresse de téléchargement. */
-class AppRelease(val version: String, val size: Long, val notes: String?, val url: String)
+class AppRelease(val version: String, val size: Long, val notes: String?, val url: String, val sha256: String? = null)
 
 /** Un direct en cours : l'adresse du flux sur le relais (jamais celle de la source) et le titre de l'émission. */
 class LiveInfo(val playbackUrl: String, val title: String)
@@ -25,12 +25,13 @@ class LiveInfo(val playbackUrl: String, val title: String)
 object SiteApi {
     internal fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    internal fun open(url: String, method: String = "GET", body: String? = null, timeoutMs: Int = 15000, token: String? = null): HttpURLConnection {
+    internal fun open(url: String, method: String = "GET", body: String? = null, timeoutMs: Int = 15000, token: String? = null, headers: Map<String, String> = emptyMap()): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
         c.setRequestProperty("User-Agent", "Seeduction-Android/" + Config.APP_VERSION)
         if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         if (body != null) {
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
@@ -50,7 +51,7 @@ object SiteApi {
         val text = readAll(c)
         if (c.responseCode !in 200..299) {
             val msg = try { JSONObject(text).optString("message") } catch (_: Exception) { "" }
-            throw IllegalStateException(msg.ifEmpty { "Le lien de lecture a expiré ou est invalide (" + c.responseCode + "). Relance-le depuis Seeduction." })
+            throw SiteException(msg.ifEmpty { "Le lien de lecture a expiré ou est invalide (" + c.responseCode + "). Relance-le depuis Seeduction." })
         }
         val o = JSONObject(text)
         PlaySession(
@@ -59,6 +60,7 @@ object SiteApi {
             torrentId = o.optString("torrentId").ifEmpty { null },
             torrentName = o.optString("torrentName").ifEmpty { null },
             coverImage = o.optString("coverImage").ifEmpty { null },
+            adult = o.optBoolean("adult"),
         )
     }
 
@@ -68,11 +70,11 @@ object SiteApi {
         val text = readAll(c)
         if (c.responseCode !in 200..299) {
             val msg = try { JSONObject(text).optString("message") } catch (_: Exception) { "" }
-            throw IllegalStateException(msg.ifEmpty { "Le lien du direct a expiré ou est invalide (" + c.responseCode + "). Relance-le depuis la page « Canadiens en direct »." })
+            throw SiteException(msg.ifEmpty { "Le lien du direct a expiré ou est invalide (" + c.responseCode + "). Relance-le depuis la page « Canadiens en direct »." })
         }
         val o = JSONObject(text)
         val url = o.optString("playbackUrl")
-        if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url)) throw IllegalStateException("Adresse du direct invalide.")
+        if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url)) throw SiteException("Adresse du direct invalide.")
         LiveInfo(url, o.optString("title").ifEmpty { "Direct" })
     }
 
@@ -82,7 +84,7 @@ object SiteApi {
         val text = readAll(c)
         if (c.responseCode !in 200..299) throw IllegalStateException("Le site a répondu " + c.responseCode)
         val a = JSONObject(text).optJSONObject("android") ?: return@withContext null
-        AppRelease(a.getString("version"), a.optLong("size"), a.optString("notes").ifEmpty { null }, a.getString("url"))
+        AppRelease(a.getString("version"), a.optLong("size"), if (a.isNull("notes")) null else a.optString("notes").ifEmpty { null }, a.getString("url"), a.optString("sha256").ifEmpty { null })
     }
 
     /** « 🎬 Regarde X » sur le site + position de lecture (pour « Reprendre à xx:xx » et « Continuer à regarder »). Jamais bloquant. */

@@ -15,6 +15,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import kotlin.coroutines.cancellation.CancellationException
 
 /** « Seeduction TV » : le catalogue vidéo (réservé aux donateurs, fondateurs et uploaders). Les modèles ci-dessous reflètent les réponses de /api/vod. */
 
@@ -28,6 +29,8 @@ class VodItem(
     val type: String? = null, val genres: List<String> = emptyList(), val synopsis: String? = null, val versions: Int = 0,
     /** « Reprendre la lecture » : image large, repère d'épisode (S1:E3) et minutes restantes. */
     val backdrop: String? = null, val epLabel: String? = null, val remainingMin: Int? = null,
+    /** Section XXX. */
+    val adult: Boolean = false,
 )
 
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
@@ -35,7 +38,10 @@ class VodMore(val kind: String?, val genre: String?, val sort: String?, val saga
 
 class VodRail(val id: String, val title: String, val items: List<VodItem>, val more: VodMore?, val style: String? = null)
 
-class VodHome(val heroes: List<VodItem>, val rails: List<VodRail>)
+class VodHome(val heroes: List<VodItem>, val rails: List<VodRail>, val adultEnabled: Boolean = false)
+
+/** Une vidéo d'un pack (section XXX). */
+class VodClip(val torrentId: String, val fileIndex: Int, val name: String, val size: Long, val percent: Int?)
 
 /** Erreur du site avec son code HTTP et son message en français. */
 class ApiError(val code: Int, message: String) : Exception(message)
@@ -84,6 +90,8 @@ class VodTitle(
     val tagline: String? = null, val trailerKey: String? = null, val countries: List<String> = emptyList(), val languages: List<String> = emptyList(),
     val studios: List<String> = emptyList(), val cast: List<VodPerson> = emptyList(), val directors: List<VodPerson> = emptyList(), val writers: List<VodPerson> = emptyList(),
     val community: VodCommunity = VodCommunity(null, 0, null), val released: String? = null,
+    /** « Ma liste » (les favoris du site), section XXX, et les vidéos d'un pack. */
+    val inList: Boolean = false, val adult: Boolean = false, val clips: List<VodClip> = emptyList(),
 )
 
 /** Un épisode qui manque, avec l'état de la demande déjà faite sur le site (« mine », « others » ou aucune). */
@@ -116,7 +124,7 @@ private fun itemOf(o: JSONObject): VodItem {
         seeders = o.optInt("seeders"), health = o.str("health"), quality = o.str("quality"), percent = o.intOrNull("percent"),
         playTorrentId = play?.optString("torrentId")?.ifEmpty { null }, playFileIndex = play?.optInt("fileIndex", 0) ?: 0,
         type = o.str("type"), genres = (0 until gs.length()).map { gs.getString(it) }, synopsis = o.str("synopsis"), versions = o.optInt("versions"),
-        backdrop = o.str("backdrop"), epLabel = o.str("epLabel"), remainingMin = o.intOrNull("remainingMin"),
+        backdrop = o.str("backdrop"), epLabel = o.str("epLabel"), remainingMin = o.intOrNull("remainingMin"), adult = o.optBoolean("adult"),
     )
 }
 
@@ -125,15 +133,28 @@ private fun itemsOf(arr: JSONArray?): List<VodItem> = if (arr == null) emptyList
 private fun strList(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
 
 object VodApi {
-    private fun call(path: String, token: String?, method: String = "GET", body: String? = null): JSONObject {
-        val c: HttpURLConnection = SiteApi.open(Config.SITE + "/api/vod" + path, method, body, 20000, token)
+    /** Une lecture (GET) est retentée une fois si le réseau a un raté : une coupure d'une seconde ne doit pas afficher d'erreur. */
+    private fun call(path: String, token: String?, method: String = "GET", body: String? = null): JSONObject = try {
+        once(path, token, method, body)
+    } catch (e: java.io.IOException) {
+        if (method != "GET") throw e
+        Thread.sleep(900)
+        once(path, token, method, body)
+    }
+
+    private fun once(path: String, token: String?, method: String, body: String?): JSONObject {
+        val pass = AdultGate.pass
+        val headers = if (token != null && pass != null) mapOf("X-Adult-Pass" to pass) else emptyMap()
+        val c: HttpURLConnection = SiteApi.open(Config.SITE + "/api/vod" + path, method, body, 20000, token, headers)
         val text = SiteApi.readAll(c)
         val code = c.responseCode
         if (code !in 200..299) {
             val msg = try { JSONObject(text).optString("message") } catch (_: Exception) { "" }
             if (code == 401) throw VodAuthException(msg.ifEmpty { "Session expirée : reconnecte le catalogue avec un nouveau code." })
             if (code == 403) throw VodAuthException(msg.ifEmpty { "Réservé aux donateurs, aux membres fondateurs et aux uploaders." })
-            throw IllegalStateException(msg.ifEmpty { "Le site a répondu $code." })
+            // 423 : la section XXX attend le NIP (jamais 401 ni 403, la session reste bonne)
+            if (code == 423) { AdultGate.lock(); throw AdultLockedException(msg.ifEmpty { "Entre ton NIP pour ouvrir la section XXX." }) }
+            throw SiteException(msg.ifEmpty { if (code >= 500) "Le site a un problème pour le moment. Réessaie dans un instant." else "Le site a répondu $code." })
         }
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
@@ -204,17 +225,41 @@ object VodApi {
         prefs.vodUser ?: ""
     }
 
-    suspend fun home(token: String): VodHome = withContext(Dispatchers.IO) {
-        val o = call("/home", token)
+    suspend fun home(token: String): VodHome = withContext(Dispatchers.IO) { homeOf(call("/home", token)) }
+
+    /** L'accueil de la section XXX (après le NIP). */
+    suspend fun adultHome(token: String): VodHome = withContext(Dispatchers.IO) { homeOf(call("/adult/home", token)) }
+
+    /** La section XXX est-elle activée dans le compte (sur le site) ? */
+    suspend fun adultEnabled(token: String): Boolean = withContext(Dispatchers.IO) { call("/adult", token).optBoolean("enabled") }
+
+    /** Le NIP contre un laissez-passer ; le second élément dit si le NIP est encore « 0000 ». */
+    suspend fun adultUnlock(token: String, pin: String): Pair<String, Boolean> = withContext(Dispatchers.IO) {
+        val o = call("/adult/unlock", token, "POST", JSONObject().put("pin", pin).toString())
+        Pair(o.getString("pass"), o.optBoolean("defaultPin"))
+    }
+
+    suspend fun adultChangePin(token: String, newPin: String, currentPin: String) = withContext(Dispatchers.IO) {
+        call("/adult/pin", token, "POST", JSONObject().put("newPin", newPin).put("currentPin", currentPin).toString())
+        Unit
+    }
+
+    /** « Ma liste » : ajoute ou retire un titre (ce sont les favoris du site). */
+    suspend fun setList(token: String, torrentId: String, on: Boolean): Boolean = withContext(Dispatchers.IO) {
+        call("/mylist", token, "POST", JSONObject().put("torrentId", torrentId).put("on", on).toString()).optBoolean("inList")
+    }
+
+    private fun homeOf(o: JSONObject): VodHome {
         val arr = o.optJSONArray("rails") ?: JSONArray()
         val hs = itemsOf(o.optJSONArray("heroes"))
-        VodHome(
+        return VodHome(
             heroes = if (hs.isNotEmpty()) hs else listOfNotNull(o.optJSONObject("hero")?.let { itemOf(it) }),
             rails = (0 until arr.length()).map { i ->
                 val r = arr.getJSONObject(i)
                 val m = r.optJSONObject("more")
                 VodRail(r.getString("id"), r.optString("title"), itemsOf(r.optJSONArray("items")), m?.let { VodMore(it.str("kind"), it.str("genre"), it.str("sort"), it.optBoolean("sagas")) }, r.str("style"))
             },
+            adultEnabled = o.optJSONObject("adult")?.optBoolean("enabled") == true,
         )
     }
 
@@ -248,7 +293,7 @@ object VodApi {
             c.inputStream.use { ins -> while (true) { val n = ins.read(buf); if (n < 0) break; total += n } }
             val secs = (System.nanoTime() - t0) / 1e9
             if (secs <= 0.05 || total < 500_000) 0f else (total * 8 / secs / 1e6).toFloat()
-        } catch (_: Exception) { 0f }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { 0f }
     }
 
     suspend fun title(token: String, id: String, mbps: Float = 0f, lang: String? = null): VodTitle = withContext(Dispatchers.IO) {
@@ -282,6 +327,10 @@ object VodApi {
             countries = strList(o.optJSONArray("countries")), languages = strList(o.optJSONArray("languages")), studios = strList(o.optJSONArray("studios")),
             cast = people(o.optJSONArray("cast")), directors = people(o.optJSONArray("directors")), writers = people(o.optJSONArray("writers")),
             community = communityOf(o.optJSONObject("community")), released = o.str("released"),
+            inList = o.optBoolean("inList"), adult = o.optBoolean("adult"),
+            clips = (o.optJSONArray("clips") ?: JSONArray()).let { cl ->
+                (0 until cl.length()).map { val x = cl.getJSONObject(it); VodClip(x.getString("torrentId"), x.optInt("fileIndex"), x.optString("name"), x.optLong("size"), x.intOrNull("percent")) }
+            },
         )
     }
 
@@ -418,25 +467,47 @@ object Images {
 
     fun absolute(url: String): String = if (url.startsWith("http", true)) url else Config.SITE + (if (url.startsWith("/")) url else "/$url")
 
+    /**
+     * Les affiches du site existent aussi en miniatures (160, 420 et 840 px) : on demande la plus petite qui reste parfaitement nette
+     * à l'écran (`maxWidth` vaut deux fois la largeur affichée) : plus rapide à charger, moins de mémoire, même netteté.
+     */
+    fun sized(url: String, maxWidth: Int): String {
+        val full = absolute(url)
+        if (!full.startsWith(Config.SITE + "/api/covers/") || full.contains('?')) return full
+        val shown = maxWidth / 2
+        val w = intArrayOf(160, 420, 840).firstOrNull { it >= shown } ?: return full
+        return "$full?w=$w"
+    }
+
+    /** Une coupure en cours de route (réseau capricieux) mérite un second essai : sinon l'affiche resterait vide. */
+    private fun fetch(full: String, maxWidth: Int): Bitmap? {
+        for (attempt in 1..2) {
+            try { return fetchOnce(full, maxWidth) }
+            catch (_: java.io.IOException) { if (attempt == 1) Thread.sleep(300) }
+            catch (_: Exception) { return null }
+        }
+        return null
+    }
+
     /** `maxWidth` : largeur utile en pixels (l'image est réduite à peu près à cette taille pour ménager la mémoire). */
-    private fun fetch(full: String, maxWidth: Int): Bitmap? = try {
+    private fun fetchOnce(full: String, maxWidth: Int): Bitmap? {
         val c = URL(full).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "Seeduction-Android/" + Config.APP_VERSION)
         val bytes = if (c.responseCode in 200..299) c.inputStream.use { it.readBytes() } else null
-        if (bytes == null) null else {
+        return if (bytes == null) null else {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         }
-    } catch (_: Exception) { null }
+    }
 
     /** Charge une image en avance (affiches qui défilent) : elle s'affichera sans attente. */
     fun prefetch(url: String?, maxWidth: Int = 400) {
         if (url == null) return
-        val full = absolute(url)
+        val full = sized(url, maxWidth)
         if (cache.get(full) != null) return
         pool.execute { fetch(full, maxWidth)?.let { cache.put(full, it) } }
     }
@@ -447,7 +518,7 @@ object Images {
         view.animate().cancel(); view.alpha = 1f
         view.setImageDrawable(placeholder)
         if (url == null) return
-        val full = absolute(url)
+        val full = sized(url, maxWidth)
         cache.get(full)?.let { view.setImageBitmap(it); return }
         pool.execute {
             val bmp = fetch(full, maxWidth)

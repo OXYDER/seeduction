@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api/client';
+import AdultTvPin from './AdultTvPin';
 
 /** Contenu pour adultes : masqué par défaut, à activer explicitement dans son compte (avec confirmation d'âge). */
 export default function AdultPreference({ enabled }: { enabled: boolean }) {
@@ -34,6 +35,7 @@ export default function AdultPreference({ enabled }: { enabled: boolean }) {
         </button>
       </div>
       {error && <div className="muted" style={{ color: 'var(--danger)', marginTop: 8 }}>{error}</div>}
+      {enabled && <AdultTvPin />}
     </div>
   );
 }

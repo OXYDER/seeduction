@@ -56,16 +56,18 @@ data class SessionInfo(
     val addedAt: Long,
     var completedAt: Long = 0,
     var stopped: Boolean = false,
+    /** Section XXX : le nom reste caché dans « Mes téléchargements » tant que le NIP n'est pas saisi. */
+    val adult: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("infoHash", infoHash).put("name", name).put("torrentId", torrentId).put("fileIndex", fileIndex)
-        .put("coverImage", coverImage).put("passkey", passkey).put("addedAt", addedAt).put("completedAt", completedAt).put("stopped", stopped)
+        .put("coverImage", coverImage).put("passkey", passkey).put("addedAt", addedAt).put("completedAt", completedAt).put("stopped", stopped).put("adult", adult)
 
     companion object {
         fun fromJson(o: JSONObject) = SessionInfo(
             id = o.getString("id"), infoHash = o.getString("infoHash"), name = o.optString("name"), torrentId = o.optString("torrentId").ifEmpty { null },
             fileIndex = o.optInt("fileIndex", 0), coverImage = o.optString("coverImage").ifEmpty { null }, passkey = o.optString("passkey").ifEmpty { null },
-            addedAt = o.optLong("addedAt"), completedAt = o.optLong("completedAt"), stopped = o.optBoolean("stopped"),
+            addedAt = o.optLong("addedAt"), completedAt = o.optLong("completedAt"), stopped = o.optBoolean("stopped"), adult = o.optBoolean("adult"),
         )
     }
 }
@@ -128,6 +130,11 @@ class Prefs(ctx: Context) {
     var vodUser: String?
         get() = p.getString("vodUser", null)
         set(v) { p.edit().apply { if (v == null) remove("vodUser") else putString("vodUser", v) }.apply() }
+
+    /** Dernière réponse du site : la section XXX est-elle activée dans ce compte ? (pour dessiner le menu sans attendre) */
+    var adultEnabled: Boolean
+        get() = p.getBoolean("adultEnabled", false)
+        set(v) { p.edit().putBoolean("adultEnabled", v).apply() }
 
     /** Identifiant tiré au hasard à la première ouverture : il sert au site à reconnaître cet appareil (liste « Mes appareils »). */
     val deviceKey: String

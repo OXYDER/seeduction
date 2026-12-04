@@ -5,16 +5,61 @@ import { assertPerm } from '../common/utils/account';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { VodLiveService } from './vod-live.service';
 import { VodService, type VodViewer } from './vod.service';
+import { VodAdultService } from './vod-adult.service';
 
 /** Octets aléatoires (non compressibles) servis pour mesurer la connexion de l'appareil. */
 const SPEEDTEST_BYTES = randomBytes(4 * 1024 * 1024);
 
-const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId: req.user.accountId ?? req.user.userId, username: req.user.username, role: req.user.role, fam: !!req.user.fam });
+const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId: req.user.accountId ?? req.user.userId, username: req.user.username, role: req.user.role, fam: !!req.user.fam, adultPass: String(req.headers?.['x-adult-pass'] ?? '').slice(0, 80) || null });
 
 /** « Seeduction TV » : catalogue vidéo de l'application Android, réservé aux donateurs, fondateurs et uploaders (voir VodService). */
 @Controller('vod')
 export class VodController {
-  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService) {}
+  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService) {}
+
+  // ------------------------------------------------------------------ section XXX (NIP à quatre chiffres)
+
+  /** La section est-elle activée dans ce compte, le NIP est-il encore « 0000 », cet appareil est-il passé ? (site et application) */
+  @UseGuards(JwtAuthGuard)
+  @Get('adult')
+  adultState(@Req() req: any) {
+    const v = viewerOf(req);
+    return this.gate.state(v.userId, v.adultPass);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('adult/unlock')
+  adultUnlock(@Body() body: { pin?: string }, @Req() req: any) {
+    return this.gate.unlock(viewerOf(req).userId, body?.pin);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('adult/lock')
+  adultLock(@Req() req: any) {
+    return this.gate.lock(viewerOf(req).adultPass);
+  }
+
+  /** Changer le NIP : avec le NIP actuel, ou avec le mot de passe du compte. */
+  @UseGuards(JwtAuthGuard)
+  @Post('adult/pin')
+  adultPin(@Body() body: { newPin?: string; currentPin?: string; password?: string }, @Req() req: any) {
+    const v = viewerOf(req);
+    return this.gate.changePin(v.userId, v.accountId, body ?? {});
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('adult/home')
+  adultHome(@Req() req: any) {
+    return this.vod.adultHome(viewerOf(req));
+  }
+
+  /** « Ma liste » (les favoris du site). */
+  @UseGuards(JwtAuthGuard)
+  @Post('mylist')
+  myList(@Body() body: { torrentId?: string; on?: boolean }, @Req() req: any) {
+    return this.vod.setList(viewerOf(req), String(body?.torrentId ?? ''), body?.on !== false);
+  }
+
 
   /** Repères « Passer l'intro » et « Passer le générique » du fichier qu'on lit (TheIntroDB, filtrés) ; tout est nul quand rien de sûr n'est connu. */
   @UseGuards(JwtAuthGuard)

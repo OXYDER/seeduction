@@ -27,6 +27,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Job
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 /** Le look de Seeduction TV : noir profond, or Seeduction, affiches nettes, textes blancs. */
@@ -56,16 +57,6 @@ fun Context.isTv(): Boolean {
     return ui || packageManager.hasSystemFeature("android.software.leanback") || !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN) || !packageManager.hasSystemFeature("android.hardware.touchscreen.multitouch")
 }
 
-/** Sélection à la télécommande : anneau doré et léger agrandissement sur l'élément qui a le focus (sans effet au toucher). */
-fun View.tvFocus(radiusDp: Float = 4f) {
-    isFocusable = true
-    val ring = GradientDrawable().apply { setStroke(context.dp(3), Ui.GOLD2); cornerRadius = context.dpf(radiusDp); setColor(Color.TRANSPARENT) }
-    setOnFocusChangeListener { v, has ->
-        v.foreground = if (has) ring else null
-        v.animate().scaleX(if (has) 1.06f else 1f).scaleY(if (has) 1.06f else 1f).setDuration(110).start()
-    }
-}
-
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density
 fun Context.screenW(): Int = resources.displayMetrics.widthPixels
@@ -89,14 +80,17 @@ fun Context.sharpGlass(color: Int, radiusDp: Float = 3f, strength: Float = 0.14f
     return android.graphics.drawable.LayerDrawable(arrayOf(base, strip)).apply { setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(1, dp(3)) }
 }
 
-/** Barre pleine à gauche (3 dp) sur fond transparent : marque un titre de rangée ou de section, comme les barres des pastilles du site. */
+/** Barre lumineuse à gauche (or vers émeraude, avec sa lueur) : marque un titre de rangée ou de section. */
 fun Context.accentBar(color: Int = Ui.GOLD): android.graphics.drawable.Drawable {
-    val strip = GradientDrawable().apply { setColor(color) }
-    return android.graphics.drawable.LayerDrawable(arrayOf(GradientDrawable().apply { setColor(Color.TRANSPARENT) }, strip))
-        .apply { setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(1, dp(3)) }
+    val halo = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Fx.alpha(color, 0.45f), Color.TRANSPARENT))
+    val strip = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Ui.GOLD2, color, Fx.EMERALD)).apply { cornerRadius = dpf(2f) }
+    return android.graphics.drawable.LayerDrawable(arrayOf(halo, strip)).apply {
+        setLayerGravity(0, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(0, dp(16))
+        setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL); setLayerWidth(1, dp(3))
+    }
 }
 
-/** Titre de rangée ou de section « ultra net » : petites capitales espacées avec la barre dorée à gauche. */
+/** Titre de rangée ou de section « ultra net » : petites capitales espacées avec la barre lumineuse à gauche. */
 fun Context.sectionTitle(text: String, sizeSp: Float = 14f): TextView = label(text, sizeSp, Ui.TEXT, Ui.black).apply {
     isAllCaps = true; letterSpacing = 0.08f; background = accentBar(); setPadding(dp(11), dp(3), 0, dp(3))
 }
@@ -130,7 +124,7 @@ fun Context.pillButton(text: String, iconRes: Int?, gold: Boolean, onClick: () -
     val fg = if (gold) Ui.INK else Ui.TEXT
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(22), dp(11), dp(24), dp(11))
-        background = if (gold) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.GOLD2, Ui.GOLD)).apply { cornerRadius = dpf(3f); setStroke(dp(1), Color.parseColor("#66FFFFFF")) } else sharpGlass(Color.parseColor("#B8C2DD"), 3f, 0.16f, false)
+        background = if (gold) GoldShineDrawable(dpf(3f), resources.displayMetrics.density) else sharpGlass(Color.parseColor("#B8C2DD"), 3f, 0.16f, false)
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
         tvFocus()
     }
@@ -171,6 +165,7 @@ fun AppCompatActivity.openMore(title: String, more: VodMore) {
 /**
  * Lance une lecture du catalogue : le site remet un jeton, le lecteur existant le prend en charge (téléchargement dans l'ordre, VLC, reprise, partage).
  * `series` : un épisode de série (le lecteur propose le bon épisode suivant) ; `scope` : « all » ou « season » pour enchaîner ; `title` et `sub` : ce qui s'affiche (jamais le nom de la release).
+ * Un titre de la section XXX demande d'abord le NIP, puis la lecture démarre.
  */
 fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean = false, scope: String = "", title: String = "", sub: String = "", busy: (Boolean) -> Unit = {}) {
     val token = Prefs(this).vodToken ?: return
@@ -180,13 +175,34 @@ fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean
             val play = VodApi.play(token, torrentId, fileIndex)
             startActivity(Intent(this@playVod, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, play).putExtra(PlayerActivity.EXTRA_SERIES, series)
                 .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: VodAuthException) {
-            Prefs(this@playVod).vodToken = null
-            Toast.makeText(this@playVod, e.message, Toast.LENGTH_LONG).show()
-            startActivity(Intent(this@playVod, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            sessionLost(e)
+        } catch (e: AdultLockedException) {
+            askAdultPin { playVod(torrentId, fileIndex, series, scope, title, sub, busy) }
         } catch (e: Exception) {
-            Toast.makeText(this@playVod, e.message ?: "Lecture impossible", Toast.LENGTH_LONG).show()
+            Toast.makeText(this@playVod, userMessage(e), Toast.LENGTH_LONG).show()
         } finally { busy(false) }
+    }
+}
+
+/** La session de l'application n'est plus valable : retour à l'écran de connexion. */
+fun AppCompatActivity.sessionLost(e: Exception) {
+    Prefs(this).vodToken = null
+    AdultGate.lock()
+    Toast.makeText(this, userMessage(e), Toast.LENGTH_LONG).show()
+    if (this is VodHomeActivity) recreate() else startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+}
+
+/** Les affiches d'une liste montent l'une après l'autre à leur première apparition (pas quand on revient en arrière en défilant). */
+private class Entrance {
+    private var last = -1
+    fun reset() { last = -1 }
+    fun play(view: View, position: Int) {
+        if (position <= last || position > 17) return
+        last = position
+        view.riseIn(35L * (position % 9), 14)
     }
 }
 
@@ -194,17 +210,18 @@ fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean
  * Une affiche nette, coins légers. `caption` : titre et année dessous (grilles) ; sinon l'image seule (rangées). Une pastille indique le démarrage
  * (⚡ rapide, ● lent) d'après le nombre de seeders ; une barre dorée montre ce qui est commencé ; une saga porte le nombre de ses films.
  */
-class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
+class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
+    private val entrance = Entrance()
     var items: List<VodItem> = emptyList()
-        set(v) { field = v; notifyDataSetChanged() }
+        set(v) { field = v; entrance.reset(); notifyDataSetChanged() }
 
     fun append(more: List<VodItem>) { val start = items.size; items = items + more; notifyItemRangeInserted(start, more.size) }
 
-    class Holder(val box: LinearLayout, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val sagaTag: TextView, val title: TextView, val info: TextView) : RecyclerView.ViewHolder(box)
+    class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val sagaTag: TextView, val title: TextView, val info: TextView) : RecyclerView.ViewHolder(box)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
-        val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; layoutParams = RecyclerView.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT); tvFocus(8f) }
+        val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; layoutParams = RecyclerView.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT) }
         val frame = FrameLayout(c).apply {
             outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, c.dpf(6f)) } }
             clipToOutline = true; setBackgroundColor(Ui.SURFACE2)
@@ -223,7 +240,7 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         val title = c.label("", 12f, Ui.TEXT, Ui.bold).apply { maxLines = 2; setPadding(0, c.dp(6), 0, 0); visibility = if (caption) View.VISIBLE else View.GONE }
         val info = c.label("", 11f, Ui.MUTED).apply { maxLines = 1; visibility = if (caption) View.VISIBLE else View.GONE }
         box.addView(title); box.addView(info)
-        return Holder(box, img, fallback, pill, bar, sagaTag, title, info)
+        return Holder(box, frame, img, fallback, pill, bar, sagaTag, title, info)
     }
 
     override fun getItemCount() = items.size
@@ -246,7 +263,10 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         h.bar.progress = it.percent ?: 0
         h.title.text = it.title
         h.info.text = if (saga) (it.subtitle ?: "") else listOfNotNull(it.year?.toString(), it.quality).joinToString(" · ")
+        h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
+        h.box.tvFocus(6f, 1.09f, h.frame) { has -> if (has) onFocus?.invoke(it, h.box) }
+        entrance.play(h.box, position)
     }
 
     private fun VodItem.play() = playTorrentId != null
@@ -256,16 +276,16 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
  * « Reprendre la lecture » : des cartes en largeur (image large du titre), barre de progression et, dessous, le repère d'épisode et le temps restant
  * (« S1:E3 • 45 min restantes »), puis le titre.
  */
-class ResumeAdapter(private val widthPx: Int, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<ResumeAdapter.Holder>() {
+class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<ResumeAdapter.Holder>() {
     var items: List<VodItem> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
 
-    class Holder(val box: LinearLayout, val img: ImageView, val note: TextView, val bar: ProgressBar, val title: TextView) : RecyclerView.ViewHolder(box)
+    class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val note: TextView, val bar: ProgressBar, val title: TextView) : RecyclerView.ViewHolder(box)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
         val h = (widthPx * 0.5625f).toInt()
-        val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; layoutParams = RecyclerView.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT); tvFocus(10f) }
+        val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; layoutParams = RecyclerView.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT) }
         val frame = FrameLayout(c).apply {
             outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, c.dpf(10f)) } }
             clipToOutline = true; setBackgroundColor(Ui.SURFACE2)
@@ -280,7 +300,7 @@ class ResumeAdapter(private val widthPx: Int, private val onClick: (VodItem) -> 
         box.addView(frame)
         val title = c.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.dp(2), c.dp(7), 0, 0) }
         box.addView(title)
-        return Holder(box, img, note, bar, title)
+        return Holder(box, frame, img, note, bar, title)
     }
 
     override fun getItemCount() = items.size
@@ -293,17 +313,21 @@ class ResumeAdapter(private val widthPx: Int, private val onClick: (VodItem) -> 
         h.bar.visibility = if (it.percent != null) View.VISIBLE else View.GONE
         h.note.text = listOfNotNull(it.epLabel, it.remainingMin?.let { m -> if (m >= 60) "${m / 60} h ${String.format("%02d", m % 60)} restantes" else "$m min restantes" }).joinToString(" • ").ifEmpty { it.subtitle ?: "" }
         h.title.text = it.title
+        h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
+        h.box.tvFocus(10f, 1.07f, h.frame) { has -> if (has) onFocus?.invoke(it, h.box) }
+        if (position < 8) h.box.riseIn(45L * position, 14)
     }
 }
 
 /** Rangée horizontale d'affiches avec son titre et « Voir tout ». */
-fun AppCompatActivity.railView(rail: VodRail): View {
+/** `onFocus` : la grande image de l'accueil télé suit l'affiche choisie (le second élément est la rangée, pour l'amener en haut). */
+fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus: ((VodItem, View) -> Unit)? = null): View {
     val c = this
     val tv = c.isTv()
     val side = if (tv) c.dp(48) else c.dp(16)
     val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(18), 0, 0); clipChildren = false; clipToPadding = false }
-    val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, 0, c.dp(10), c.dp(8)) }
+    val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, 0, c.dp(10), 0) }
     head.addView(c.sectionTitle(rail.title, 14.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (rail.more != null) {
         val more = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(c.dp(12), c.dp(6), c.dp(6), c.dp(6)); background = c.sharpGlass(Ui.GOLD, 3f, 0.10f, false); setOnClickListener { openMore(rail.title, rail.more) }; tvFocus(3f) }
@@ -313,21 +337,26 @@ fun AppCompatActivity.railView(rail: VodRail): View {
     col.addView(head)
     val w = (c.screenW() * (if (c.wide()) 0.125f else 0.3f)).toInt()
     val wideCard = (c.screenW() * (if (c.wide()) 0.27f else 0.62f)).toInt()
+    val focus: ((VodItem, View) -> Unit)? = if (onFocus == null) null else { item, _ -> onFocus(item, col) }
     col.addView(RecyclerView(c).apply {
         clipChildren = false
         layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
-        adapter = if (rail.style == "top10") TopAdapter(w) { openItem(it) }.also { a -> a.items = rail.items }
-            else if (rail.id == "continue") ResumeAdapter(wideCard) { openItem(it) }.also { a -> a.items = rail.items }
-            else PosterAdapter(w, false) { openItem(it) }.also { a -> a.items = rail.items }
-        setPadding(side, c.dp(8), c.dp(8), c.dp(8)); clipToPadding = false
+        adapter = if (rail.style == "top10") TopAdapter(w, focus) { openItem(it) }.also { a -> a.items = rail.items }
+            else if (rail.id == "continue" || rail.id == "featured") ResumeAdapter(wideCard, focus) { openItem(it) }.also { a -> a.items = rail.items }
+            else PosterAdapter(w, captions, focus) { openItem(it) }.also { a -> a.items = rail.items }
+        setPadding(side, c.dp(14), c.dp(14), c.dp(14)); clipToPadding = false
         addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.right = c.dp(if (tv) 12 else 8) } })
         isNestedScrollingEnabled = false
     })
     return col
 }
 
-/** Grille d'affiches à 3 colonnes qui charge la suite en défilant. `loader(page)` renvoie les titres de la page et s'il y en a une autre. */
-class PagedGrid(private val act: AppCompatActivity, private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
+/**
+ * Grille d'affiches qui charge la suite en défilant. `loader(page)` renvoie les titres de la page et s'il y en a une autre.
+ * Un changement de filtre annule le chargement en cours sans rien afficher : seul le dernier chargement compte.
+ */
+class PagedGrid(private val act: AppCompatActivity, private val emptyText: String = "Rien à montrer ici pour l'instant : le catalogue ne propose que les titres qui ont au moins un seeder.",
+                private val onLocked: (() -> Unit)? = null, private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
     private val tv = act.isTv()
     private val cols = if (act.wide()) 6 else 3
     private val gap = act.dp(5)
@@ -336,14 +365,16 @@ class PagedGrid(private val act: AppCompatActivity, private val loader: suspend 
     private var page = 0
     private var more = true
     private var loading = false
+    private var generation = 0
     private var job: Job? = null
     private val message = act.label("", 14f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(act.dp(24), act.dp(40), act.dp(24), 0); visibility = View.GONE }
+    private val loaderBox = FrameLayout(act)
     val recycler = RecyclerView(act).apply {
         val lm = GridLayoutManager(act, cols)
         clipChildren = false
         layoutManager = lm
         adapter = this@PagedGrid.adapter
-        setPadding(act.dp(if (tv) 43 else 11), act.dp(10), act.dp(if (tv) 43 else 11), act.dp(12)); clipToPadding = false
+        setPadding(act.dp(if (tv) 43 else 11), act.dp(14), act.dp(if (tv) 43 else 11), act.dp(14)); clipToPadding = false
         addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.set(gap, gap, gap, act.dp(10)) } })
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0 && lm.findLastVisibleItemPosition() >= this@PagedGrid.adapter.itemCount - 7) next() }
@@ -352,41 +383,62 @@ class PagedGrid(private val act: AppCompatActivity, private val loader: suspend 
     val view: View = FrameLayout(act).apply {
         addView(recycler, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(message, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(loaderBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     /** Repart de la première page (changement de filtre ou de tri). */
-    fun reset() {
+    fun reset() { clear(); next() }
+
+    /** Vide la grille sans rien charger (recherche effacée, section reverrouillée). */
+    fun clear() {
+        generation++
         job?.cancel(); page = 0; more = true; loading = false
-        adapter.items = emptyList(); message.visibility = View.GONE
-        next()
+        adapter.items = emptyList(); message.visibility = View.GONE; message.setOnClickListener(null); loaderBox.removeAllViews()
     }
 
-    /** Vide la grille sans rien charger (recherche effacée). */
-    fun clear() { job?.cancel(); page = 0; more = true; loading = false; adapter.items = emptyList(); message.visibility = View.GONE }
+    val isEmpty: Boolean get() = adapter.itemCount == 0 && !loading
+
+    private fun say(text: String, retry: (() -> Unit)? = null) {
+        message.text = text; message.visibility = View.VISIBLE
+        message.setOnClickListener(if (retry == null) null else View.OnClickListener { retry() })
+        if (retry != null) { message.tvFocus(4f); message.isClickable = true } else message.isFocusable = false
+    }
 
     private fun next() {
         if (loading || !more) return
         loading = true
         val p = page + 1
+        val mine = generation
+        if (p == 1) loaderBox.addView(act.seedLoader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         job = act.lifecycleScope.launch {
             try {
                 val (items, hasMore) = loader(p)
+                if (mine != generation) return@launch
                 page = p; more = hasMore
                 if (p == 1) adapter.items = items else adapter.append(items)
-                if (p == 1 && items.isEmpty()) { message.text = "Rien à montrer ici pour l'instant : le catalogue ne propose que les titres qui ont au moins un seeder."; message.visibility = View.VISIBLE }
+                if (p == 1 && items.isEmpty()) say(emptyText)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: VodAuthException) {
-                Prefs(act).vodToken = null; Toast.makeText(act, e.message, Toast.LENGTH_LONG).show()
-                act.startActivity(Intent(act, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                act.sessionLost(e)
+            } catch (e: AdultLockedException) {
+                if (mine != generation) return@launch
+                more = false
+                if (onLocked != null) onLocked.invoke()
+                else act.askAdultPin(onCancel = { act.finish() }) { reset() }
             } catch (e: Exception) {
-                if (p == 1) { message.text = "Impossible de charger : " + (e.message ?: "erreur réseau") + "\nTouche pour réessayer."; message.visibility = View.VISIBLE; message.setOnClickListener { reset() } }
-            } finally { loading = false }
+                Journal.log("liste : " + e.message)
+                if (mine == generation && p == 1) say(userMessage(e) + "\n\nTouche ici pour réessayer.") { reset() }
+            } finally {
+                if (mine == generation) { loading = false; loaderBox.removeAllViews() }
+            }
         }
     }
 }
 
 
 /** Palmarès : un gros chiffre derrière chaque affiche, façon « Top 10 ». */
-class TopAdapter(private val posterW: Int, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<TopAdapter.Holder>() {
+class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<TopAdapter.Holder>() {
     var items: List<VodItem> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
 
@@ -395,8 +447,11 @@ class TopAdapter(private val posterW: Int, private val onClick: (VodItem) -> Uni
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
         val numW = (posterW * 0.62f).toInt()
-        val root = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; layoutParams = RecyclerView.LayoutParams(posterW + numW, ViewGroup.LayoutParams.WRAP_CONTENT); tvFocus(8f) }
-        val num = c.label("", 92f, Color.parseColor("#56618F"), Ui.black).apply { gravity = Gravity.END or Gravity.BOTTOM; includeFontPadding = false; translationX = c.dpf(16f); setShadowLayer(8f, 0f, 2f, Color.BLACK) }
+        val root = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; layoutParams = RecyclerView.LayoutParams(posterW + numW, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        val num = c.label("", 92f, Ui.GOLD2, Ui.black).apply {
+            gravity = Gravity.END or Gravity.BOTTOM; includeFontPadding = false; translationX = c.dpf(16f); setShadowLayer(18f, 0f, 0f, Fx.alpha(Ui.GOLD, 0.55f))
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, posterW * 1.5f, intArrayOf(Fx.GOLD_LIGHT, Ui.GOLD, Fx.EMERALD_DEEP), floatArrayOf(0.35f, 0.72f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        }
         root.addView(num, LinearLayout.LayoutParams(numW, (posterW * 1.5f).toInt()))
         val img = ImageView(c).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Ui.SURFACE2)
@@ -413,7 +468,9 @@ class TopAdapter(private val posterW: Int, private val onClick: (VodItem) -> Uni
         val it = items[position]
         h.num.text = (position + 1).toString()
         Images.load(h.img, it.cover, posterW * 2)
+        h.root.contentDescription = it.title
         h.root.setOnClickListener { _ -> onClick(it) }
+        h.root.tvFocus(8f, 1.08f) { has -> if (has) onFocus?.invoke(it, h.root) }
     }
 }
 
@@ -422,31 +479,68 @@ fun AppCompatActivity.avatar(sizeDp: Int = 34): View {
     val initial = (Prefs(this).vodUser?.trim()?.firstOrNull() ?: 'S').uppercaseChar().toString()
     return TextView(this).apply {
         text = initial; gravity = Gravity.CENTER; textSize = sizeDp * 0.42f; typeface = Ui.black; setTextColor(Ui.INK)
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.GOLD2, Ui.GOLD)).apply { shape = GradientDrawable.OVAL }
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Fx.GOLD_LIGHT, Ui.GOLD2, Ui.GOLD)).apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Fx.alpha(Fx.EMERALD, 0.85f)) }
+        elevation = dpf(8f)
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
-        isClickable = true; tvFocus(sizeDp / 2f)
+        isClickable = true; tvFocus(sizeDp / 2f, 1.12f); contentDescription = "Paramètres"
         setOnClickListener { startActivity(Intent(this@avatar, VodSettingsActivity::class.java)) }
     }
 }
 
-/** Écran de chargement : des silhouettes qui pulsent (affiche et rangées) en attendant le catalogue. */
-fun AppCompatActivity.skeleton(): Pair<View, android.animation.ValueAnimator> {
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    val tv = isTv()
-    col.addView(View(this).apply { setBackgroundColor(Ui.SURFACE) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (wide()) (screenW() * 0.36f).toInt() else (screenW() * 1.0f).toInt()))
-    repeat(2) {
-        col.addView(View(this).apply { background = roundRect(Ui.SURFACE, dpf(4f)) }, LinearLayout.LayoutParams(dp(120), dp(16)).apply { setMargins(dp(if (tv) 48 else 16), dp(22), 0, dp(10)) })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(if (tv) 48 else 16), 0, 0, 0) }
-        val w = (screenW() * (if (wide()) 0.125f else 0.3f)).toInt()
-        repeat(if (wide()) 8 else 4) { row.addView(View(this).apply { background = roundRect(Ui.SURFACE, dpf(6f)) }, LinearLayout.LayoutParams(w, (w * 1.5f).toInt()).apply { rightMargin = dp(8) }) }
-        col.addView(row)
+/** Quand quelque chose échoue : la raison en français et un bouton pour recommencer. */
+fun AppCompatActivity.errorPanel(title: String, message: String, retry: () -> Unit): View = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(28), dp(40), dp(28), dp(40))
+    addView(ImageView(context).apply { setImageBitmap(Fx.logo(context)); alpha = 0.55f }, LinearLayout.LayoutParams(dp(76), dp(76)))
+    addView(label(title, 18f, Ui.TEXT, Ui.black).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(6)) })
+    addView(label(message, 13.5f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(18)) })
+    val button = pillButton("Réessayer", null, true) { retry() }
+    addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    if (isTv()) button.post { button.requestFocus() }
+    riseIn()
+}
+
+/** Une entrée d'un panneau de choix : son nom et, à droite, un nombre. */
+class PickEntry(val label: String, val count: Int? = null)
+
+/** Panneau de choix (catégories, tri) : il glisse depuis la droite sur un écran large, monte depuis le bas sur un téléphone. */
+fun AppCompatActivity.pickPanel(title: String, entries: List<PickEntry>, selected: Int, onPick: (Int) -> Unit) {
+    if (isFinishing || isDestroyed) return
+    val wide = wide()
+    val dialog = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
+    val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#B3000000")); setOnClickListener { dialog.dismiss() } }
+    val panel = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; isClickable = true
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#14203A"), Color.parseColor("#0A0F1D"))).apply {
+            val r = dpf(18f); cornerRadii = if (wide) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            setStroke(dp(1), Fx.alpha(Ui.GOLD, 0.35f))
+        }
+        setPadding(dp(14), dp(18), dp(14), dp(10))
     }
-    val anim = android.animation.ValueAnimator.ofFloat(0.45f, 1f).apply {
-        duration = 800; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
-        addUpdateListener { col.alpha = it.animatedValue as Float }
-        start()
+    panel.addView(sectionTitle(title, 15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12); leftMargin = dp(4) })
+    // la ligne choisie grandit un peu : la marge lui laisse la place, sans rogner son anneau
+    val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(20)); clipChildren = false; clipToPadding = false }
+    entries.forEachIndexed { i, entry ->
+        val on = i == selected
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(12), dp(14), dp(12)); isClickable = true
+            background = if (on) sharpGlass(Ui.GOLD, 4f, 0.26f) else sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.07f, false)
+            tvFocus(4f, 1.03f)
+            setOnClickListener { dialog.dismiss(); onPick(i) }
+        }
+        row.addView(label(entry.label, 14.5f, if (on) Ui.GOLD2 else Ui.TEXT, Ui.bold), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        entry.count?.let { row.addView(label(java.text.NumberFormat.getIntegerInstance(java.util.Locale.CANADA_FRENCH).format(it), 13f, if (on) Ui.GOLD2 else Ui.MUTED, Ui.medium)) }
+        list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
     }
-    return col to anim
+    val scroll = android.widget.ScrollView(this).apply { addView(list); isVerticalScrollBarEnabled = false; clipChildren = false }
+    panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    val params = if (wide) FrameLayout.LayoutParams(minOf(dp(420), screenW() * 3 / 5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+        else FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH() * 7 / 10, Gravity.BOTTOM)
+    root.addView(panel, params)
+    dialog.setContentView(root)
+    dialog.show()
+    if (wide) { panel.translationX = dpf(360f); panel.animate().translationX(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start() }
+    else { panel.translationY = screenH() * 0.5f; panel.animate().translationY(0f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start() }
+    list.post { list.getChildAt(selected.coerceIn(0, entries.size - 1))?.let { it.requestFocus(); scroll.scrollTo(0, (it.top - dp(120)).coerceAtLeast(0)) } }
 }
 
 /** QR code (noir sur blanc, marge comprise) généré sur l'appareil. */

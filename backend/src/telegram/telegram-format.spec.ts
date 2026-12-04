@@ -117,7 +117,7 @@ describe('réglages', () => {
     expect(TOKEN_FORMAT.test(token)).toBe(true);
     expect(TOKEN_FORMAT.test('pas-un-jeton')).toBe(false);
     const sealed = sealToken(token);
-    expect(sealed).not.toContain('AAH');
+    expect(sealed).not.toContain('AAHdqTcvCH1v'); // assez long pour ne pas apparaître par hasard dans le chiffré
     expect(openToken(sealed)).toBe(token);
     expect(openToken('n-importe-quoi')).toBe('');
     expect(escapeHtml('a&b')).toBe('a&amp;b');

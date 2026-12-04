@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.7.11",
+    "date": "2026-12-04",
+    "notes": [
+      "Nouvelle allure : intro à la fleur de lys, logo animé pendant les chargements, lueurs, reflets et transitions fluides, nouvelle icône.",
+      "Télé : une grande image suit l'affiche choisie, avec son résumé. Fiches avec décor plein écran et « Ma liste ».",
+      "Section XXX à part, protégée par un NIP à quatre chiffres (0000 au départ), si le contenu adulte est activé dans ton compte.",
+      "Mise à jour automatique : au démarrage, l'application télécharge la nouvelle version et propose de l'installer.",
+      "Corrigé : « Impossible de charger le catalogue : StandaloneCoroutine was cancelled ». Les erreurs sont expliquées en français.",
+      "Corrigé : les catégories n'apparaissent plus en double et leurs nombres sont justes."
+    ]
+  },
+  {
     "version": "1.7.10",
     "date": "2026-12-02",
     "notes": [

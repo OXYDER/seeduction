@@ -625,6 +625,36 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `Référence : [url=/wiki/demandes]Demandes (bounties)[/url].`,
     },
     {
+      title: 'Installer Seeduction TV : télé, box, téléphone',
+      slug: 'guide-installer-sdtv',
+      keywords: 'installer, installation, tutoriel, downloader, code, 3052561, apk, sources inconnues, fire tv, android tv, google tv, box, clé usb, seeduction tv, sdtv, mise à jour',
+      content:
+        `Seeduction TV n'est pas sur le Play Store : on l'installe soi-même, une seule fois. Choisis la méthode qui correspond à ton appareil. L'accès au catalogue est réservé aux donateurs, aux membres fondateurs et aux uploaders ([url=/wiki/guide-cinema]Seeduction TV[/url]).\n\n` +
+        `[b]Télé, box ou clé Fire TV : avec l'application Downloader[/b]\n` +
+        `Code à saisir : [b]3052561[/b]\n` +
+        `1. Sur la télé, installe [b]Downloader[/b] (par AFTVnews) depuis le magasin d'applications : Play Store sur Android TV et Google TV, Appstore sur Fire TV.\n` +
+        `2. Autorise Downloader à installer des applications.\n` +
+        `• Android TV / Google TV : Paramètres > Applications > Sécurité et restrictions > Sources inconnues, active Downloader.\n` +
+        `• Fire TV : Paramètres > Ma Fire TV > Options pour les développeurs > Installer des applications inconnues > Downloader. Si les options pour les développeurs n'apparaissent pas : Ma Fire TV > À propos, puis appuie sept fois sur le nom de l'appareil.\n` +
+        `3. Ouvre Downloader, clique dans la case de saisie de l'accueil, tape [b]3052561[/b] puis « Go ».\n` +
+        `4. Le fichier se télécharge : choisis [b]Installer[/b], puis « Terminé ». Tu peux ensuite supprimer le fichier pour libérer de la place.\n` +
+        `5. Ouvre Seeduction TV : un QR code s'affiche. Scanne-le avec ton téléphone, ou va sur [url=/tv]la page de connexion de la télé[/url] et saisis le code affiché.\n\n` +
+        `[b]Téléphone ou tablette Android[/b]\n` +
+        `1. Sur l'appareil, ouvre la page [url=/player]Seeduction TV[/url] et télécharge l'application (.apk).\n` +
+        `2. Ouvre le fichier depuis les notifications ou le dossier « Téléchargements ».\n` +
+        `3. Autorise l'installation depuis ton navigateur (« Sources inconnues ») ; si Play Protect avertit, choisis « Installer quand même ».\n` +
+        `4. Connecte-toi avec ton identifiant (ou courriel) et ton mot de passe, ou avec un code d'association généré sur la page de l'application.\n\n` +
+        `[b]Par clé USB[/b]\n` +
+        `Télécharge le fichier .apk sur un ordinateur, copie-le sur une clé, branche-la sur la télé ou la box, puis ouvre le fichier avec un gestionnaire de fichiers (autorise-le à installer des applications).\n\n` +
+        `[b]Mettre à jour[/b]\n` +
+        `Depuis la version 1.7.11, l'application vérifie [b]à chaque démarrage[/b] s'il existe une version plus récente. Si oui, elle la télécharge (sur données mobiles, elle demande d'abord) puis ouvre l'installation : choisis [b]Mettre à jour[/b]. La toute première fois, Android demande aussi d'autoriser Seeduction TV à installer des applications (sur une télé, une liste s'ouvre : active Seeduction TV, puis reviens avec la touche Retour). « Plus tard » repousse au prochain démarrage.\n` +
+        `Aussi : Paramètres > Rechercher une mise à jour. Si ton appareil refuse, ou si tu as une version plus ancienne que la 1.7.11, refais la méthode Downloader : la nouvelle version s'installe par-dessus, sans rien perdre.\n\n` +
+        `[b]En cas de problème[/b]\n` +
+        `• « Application non installée » : libère de l'espace, et vérifie qu'il s'agit d'un appareil Android (une télé Samsung ou LG sans Android ne peut pas l'installer : ajoute une box ou une clé Android).\n` +
+        `• « Source inconnue bloquée » : l'autorisation doit être donnée à l'application qui installe (Downloader, le navigateur ou le gestionnaire de fichiers).\n` +
+        `• Le code Downloader ne mène nulle part : vérifie les sept chiffres, puis la connexion Internet de la télé. Sinon, écris au [url=/support]Support[/url].`,
+    },
+    {
       title: 'Seeduction TV (SDTV) : films et séries sur Android et télé',
       slug: 'guide-cinema',
       supersedes: ['guide-lecteur', 'installer-le-lecteur', 'fonctionnement-du-lecteur'],
@@ -652,12 +682,21 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Seuls ceux qui [b]seedent[/b] comptent : leur envoi est compté comme d'habitude. Plus un titre est seedé, mieux il démarre : pense à garder tes torrents en seed.\n` +
         `\n` +
         `[b]Installer et se connecter[/b]\n` +
-        `1. Télécharge l'application sur la page [url=/player]Seeduction TV[/url] et installe-la (autorise les « sources inconnues » : elle n'est pas sur le Play Store).\n` +
+        `1. Télécharge l'application sur la page [url=/player]Seeduction TV[/url] et installe-la (autorise les « sources inconnues » : elle n'est pas sur le Play Store). Sur une télé ou une box, l'application [b]Downloader[/b] avec le code [b]3052561[/b] est la plus simple : [url=/wiki/guide-installer-sdtv]le tutoriel pas à pas[/url].\n` +
         `2. Ouvre Seeduction et connecte-toi avec ton [b]identifiant (ou courriel) et ton mot de passe[/b]. Un compte avec double authentification demande le code à 6 chiffres ; un compte famille demande le profil puis son PIN.\n` +
         `3. Pas envie de taper ? Sur la page de l'application, [b]Connecter l'application[/b] affiche un code de 8 caractères à saisir dans l'application (« Se connecter avec un code »), valable 5 minutes.\n` +
         `\n` +
         `[b]Dans l'application[/b]\n` +
-        `• Quatre onglets : [b]Accueil[/b], [b]Films[/b], [b]Séries[/b] et [b]Recherche[/b]. Ton initiale, en haut à droite, ouvre les [b]Paramètres[/b].\n` +
+        `• Les onglets : [b]Accueil[/b], [b]Films[/b], [b]Séries[/b] et [b]Recherche[/b] (et [b]XXX[/b] si tu as activé le contenu pour adultes, voir plus bas). Ton initiale, en haut à droite, ouvre les [b]Paramètres[/b].\n` +
+        `• [b]Ma liste[/b] : sur la fiche d'un titre, « + Ma liste » le garde sur l'accueil. Ce sont les mêmes [url=/favorites]favoris[/url] que sur le site.\n` +
+        `• Sur télé, la grande image du haut suit l'affiche sélectionnée : son décor, son année, ses genres et son résumé.\n` +
+        `\n` +
+        `[b]La section XXX (contenu pour adultes)[/b]\n` +
+        `• Elle n'apparaît que si le contenu pour adultes est activé dans ton compte ([b]Profil > Compte[/b] sur le site ; un profil famille doit aussi en avoir le droit). Sinon, rien n'en est visible.\n` +
+        `• Elle est [b]à part[/b] : le contenu adulte n'apparaît jamais à l'accueil, dans les films, les séries, la recherche ou les statistiques.\n` +
+        `• Pour l'ouvrir, il faut un [b]NIP à quatre chiffres[/b] : [b]0000[/b] au départ. Change-le dans l'application (Paramètres > NIP de la section XXX) ou sur le site (Profil > Compte, avec ton mot de passe, aussi si tu l'as oublié). Après cinq essais ratés, il faut attendre 10 minutes.\n` +
+        `• La section se referme quand tu quittes l'application. Lancer depuis le site un titre adulte demande aussi le NIP sur l'appareil ; le site indique seulement « Contenu protégé » pendant la lecture, et rien n'en est gardé dans tes statistiques.\n` +
+        `• On y trouve les vidéos seulement (pas les images, jeux ni livres).\n` +
         `• [b]Accueil[/b] : de grandes affiches qui défilent, puis des rangées : [b]Reprendre[/b] (avec l'épisode suivant des séries), [b]Recommandé pour toi[/b], [b]Parce que tu as aimé…[/b], [b]Nouveautés[/b], un [b]Top 10[/b] des titres les plus regardés, [b]Sagas[/b], films récents, séries à découvrir et des rangées par genre. « Tout voir » ouvre la liste complète. La reprise suit ton compte : tu peux commencer sur le site ou ailleurs et finir sur le téléphone.\n` +
         `• [b]Films[/b] et [b]Séries[/b] : toute la liste, avec le choix d'une [b]catégorie[/b] (genre) et un tri (nouveautés, plus regardés, nom de A à Z, année, mieux notés). Les films proposent aussi les [b]sagas[/b] (toutes les suites d'une même collection, dans l'ordre de sortie).\n` +
         `• La [b]fiche[/b] : grande image, synopsis, [b]bande-annonce[/b], note TMDB et [b]note des membres[/b], [b]distribution[/b] avec photos (touche un acteur : tous ses films et séries disponibles), réalisateurs, scénaristes, studios, pays et langues, la saga du film et des titres du même genre. Un film propose ses versions (qualité, langue, taille, seeders) ; une série, ses [b]saisons[/b] à choisir et leurs épisodes, avec un bouton [b]Tout lire[/b] sur la fiche et [b]Lire la saison[/b] dans chaque saison. Les noms de release ne sont jamais affichés : seulement le titre et « Épisode 5 ».\n` +
@@ -685,10 +724,14 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Ce que l'application télécharge n'apparaît [b]jamais[/b] sur le site (ni dans Mon activité, ni dans Mes torrents) : seul ce qui joue en ce moment est montré, et seulement à toi.\n` +
         `\n` +
         `[b]Sur une télé ou une box Android[/b]\n` +
-        `• L'application détecte une télé ou une box et passe en [b]mode TV[/b] : menu en haut, grandes affiches, navigation à la télécommande (flèches et OK, un anneau doré montre l'élément sélectionné, Retour revient en arrière). Si la détection se trompe : Paramètres > Affichage.\n` +
+        `• L'application détecte une télé ou une box et passe en [b]mode TV[/b] : menu en haut, grandes affiches, navigation à la télécommande (flèches et OK, un anneau lumineux montre l'élément sélectionné, Retour revient en arrière). Si la détection se trompe : Paramètres > Affichage.\n` +
         `• [b]Connexion sans clavier[/b] : l'écran de connexion de la télé affiche un [b]QR code[/b] et un code. Scanne le QR code avec ton téléphone (ou va sur [url=/tv]la page de connexion de la télé[/url] et saisis le code), confirme : la télé se connecte. Le code est valable 10 minutes.\n` +
         `• Lecteur : OK met en pause, gauche et droite avancent de 10 secondes (30 en maintenant), haut et bas affichent les commandes ; les touches multimédia fonctionnent aussi.\n` +
         `• Sur une box 32 bits (la plupart des boîtes d'entrée de gamme), il faut la version 32 bits de l'application ; demande-la à l'équipe si l'installation est refusée.\n` +
+        `\n` +
+        `[b]L'allure de l'application[/b]\n` +
+        `• Une courte [b]intro[/b] à la fleur de lys au démarrage (un toucher ou une touche la passe) ; le logo animé pendant les chargements.\n` +
+        `• Si le site ne répond pas, l'application le dit en clair et propose de réessayer ; ce qui était déjà affiché reste à l'écran.\n` +
         `\n` +
         `[b]Paramètres[/b]\n` +
         `• [b]Lecteur intégré[/b] (par défaut) ou [b]lecteur externe[/b] (VLC, MX Player… : l'application ne suit alors ni la reprise ni le statut sur le site), [b]Affichage[/b] automatique, TV ou téléphone, [b]partage en Wi-Fi seulement[/b], [b]Mes téléchargements[/b], déconnexion, recherche de mise à jour et journal de diagnostic.\n` +

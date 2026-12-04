@@ -5,6 +5,7 @@ import { useVodStatus } from '../lib/vodLive';
 import { formatBytes } from '../lib/format';
 import QrCode from '../components/QrCode';
 import AppChangelog from '../components/AppChangelog';
+import SdtvInstallGuide, { DOWNLOADER_CODE } from '../components/SdtvInstallGuide';
 
 // Même principe pour Android : l'APK (environ 57 Mo) est ajouté à la release GitHub, sous ce nom (voir android-player/README.md).
 const ANDROID_URL = 'https://github.com/OXYDER/seeduction/releases/download/android-player-v0.1.0/Seeduction.Player.apk';
@@ -119,6 +120,7 @@ const FEATURES: { ic: string; t: string; d: string; hot?: boolean }[] = [
 ];
 
 const FAQ: [string, string][] = [
+  ['Et le contenu pour adultes ?', "Si tu l'as activé dans ton compte (Profil > Compte), l'application a une section « XXX » à part, jamais mélangée au reste du catalogue, ouverte avec un NIP à quatre chiffres (0000 au départ, à changer dans l'application ou sur ton profil). Sinon, la section n'existe pas."],
   ['C\'est quoi, exactement ?', "Un service de vidéo à la demande (VOD) basé sur le protocole BitTorrent : les films et les séries de Seeduction se lisent directement depuis les membres qui les partagent, sans serveur de streaming. Tu le contrôles sur ton appareil et depuis le site."],
   ['Comment lancer un titre depuis le site ?', "Sur la fiche d'un film ou d'une série, clique sur « Jouer dans Seeduction TV » : si plusieurs de tes appareils ont l'application ouverte, tu choisis celui qui doit jouer. Mon espace Seeduction TV permet ensuite de piloter la lecture (pause, avance, arrêt)."],
   ['Qui peut utiliser l\'application ?', "Les membres Donateurs (VIP) tant que leur soutien est actif, tout le monde lors de certains événements, et en plus les membres fondateurs, les uploaders et l'équipe. Si un don arrive à terme, l'accès se ferme tout seul, et se rouvre dès le prochain don : tes notes et ta progression sont gardées."],
@@ -220,7 +222,7 @@ export default function PlayerDownload() {
         <p>Quatre étapes, cinq minutes.</p>
         <div className="sc-steps">
           <div className="sc-step"><h3>Deviens Donateur (VIP)</h3><p>Un don (même modeste) ouvre l'application tant que ton soutien est actif. Elle s'ouvre aussi à tous lors de certains événements ; les fondateurs, les uploaders et l'équipe y ont droit d'office.</p></div>
-          <div className="sc-step"><h3>Installe l'application</h3><p>Un seul fichier pour téléphone, tablette, télé et box Android. Tu l'installes une fois, les mises à jour se proposent toutes seules.</p></div>
+          <div className="sc-step"><h3>Installe l'application</h3><p>Un seul fichier pour téléphone, tablette, télé et box Android. Sur une télé, l'application « Downloader » et un code suffisent. Tu l'installes une fois, les mises à jour se proposent toutes seules.</p></div>
           <div className="sc-step"><h3>Connecte-toi</h3><p>Identifiant et mot de passe, ou le QR code de la télé scanné avec ton téléphone. Double authentification et profils famille compris.</p></div>
           <div className="sc-step"><h3>Regarde</h3><p>Choisis une affiche. Pendant que tu regardes, l'application partage : c'est ce qui fait vivre le catalogue pour tout le monde.</p></div>
         </div>
@@ -249,16 +251,11 @@ export default function PlayerDownload() {
             <Meta r={rel.android} />
             <AppChangelog />
             <a href={andUrl} className="download-btn" style={{ display: 'inline-block', textDecoration: 'none' }}>⬇ Télécharger l'application (.apk)</a>
-            <div className="muted" style={{ fontSize: 13, marginTop: 12, textAlign: 'left', lineHeight: 1.7 }}>
-              <strong>Installer (une seule fois) :</strong><br />
-              1. Télécharge le fichier, puis ouvre-le depuis les notifications ou le dossier Téléchargements.<br />
-              2. Android demande d'autoriser l'installation depuis ce navigateur (« Sources inconnues ») : accepte, l'application n'est pas sur le Play Store.<br />
-              3. Si Play Protect avertit, choisis « Installer quand même ».<br />
-              4. Ouvre Seeduction et connecte-toi avec ton identifiant (ou courriel) et ton mot de passe.<br />
-              <strong>Sur une télé ou une box :</strong> ouvre l'application, scanne le QR code avec ton téléphone (ou va sur <Link to="/tv">seeduction.org/tv</Link> et saisis le code affiché) : rien à taper à la télécommande.
-              Le même fichier convient aux appareils 32 bits et 64 bits (« Seeduction.TV.apk »).
-            </div>
+            <p className="muted" style={{ fontSize: 13, margin: '12px 0 0', lineHeight: 1.7 }}>
+              Sur une télé ou une box : dans l'application <strong>Downloader</strong>, tape le code <strong>{DOWNLOADER_CODE}</strong>. Le détail pas à pas est ci-dessous. Le même fichier convient aux appareils 32 bits et 64 bits.
+            </p>
           </div>
+          <SdtvInstallGuide apkUrl={andUrl} />
           <VodPanel />
           <p className="muted" style={{ margin: 0 }}>Une fois connecté : <Link to="/appareils">🎛️ Mon application</Link> montre tes appareils, ce qui joue en direct, tes statistiques et tes notes.</p>
         </section>

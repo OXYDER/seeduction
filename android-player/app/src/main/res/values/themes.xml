@@ -1,12 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0A0E1C</color>
+    <color name="bg">#06080F</color>
     <color name="panel">#141A33</color>
     <color name="gold">#E0B84A</color>
     <color name="text">#E8ECF8</color>
     <color name="muted">#9AA3C0</color>
 
-    <style name="Theme.Seeduction" parent="Theme.AppCompat.NoActionBar">
+    <style name="SeedActivityMotion" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/seed_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/seed_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/seed_back_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/seed_back_exit</item>
+    </style>
+
+    <style name="Theme.Seeduction" parent="Base.Theme.Seeduction" />
+
+    <style name="Base.Theme.Seeduction" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/SeedActivityMotion</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>

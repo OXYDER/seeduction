@@ -131,14 +131,14 @@ class TorrentService : Service(), StreamSource {
         val info = SessionInfo(
             id = id, infoHash = hash, name = play.torrentName ?: ti.name(), torrentId = play.torrentId ?: existing?.info?.torrentId, fileIndex = play.fileIndex,
             coverImage = play.coverImage ?: existing?.info?.coverImage, passkey = passkey ?: existing?.info?.passkey, addedAt = existing?.info?.addedAt ?: System.currentTimeMillis(),
-            completedAt = existing?.info?.completedAt ?: 0,
+            completedAt = existing?.info?.completedAt ?: 0, adult = play.adult || existing?.info?.adult == true,
         )
         val entry = Entry(info, handle, FileMap(ti, play.fileIndex))
         entries[id] = entry
         torrentCopy(id).writeBytes(play.torrent)
         engine.primePrebuffer(handle, entry.map)
         saveAll()
-        Journal.log("lecture ajoutée : " + info.name + " (fichier " + play.fileIndex + ")")
+        Journal.log("lecture ajoutée : " + (if (info.adult) "vidéo privée" else info.name) + " (fichier " + play.fileIndex + ")")
         return info
     }
 

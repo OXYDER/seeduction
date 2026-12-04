@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
+import { AdultService } from '../adult/adult.service';
 import { ONLINE_MS, cleanCommand, cleanDevice, cleanPlaying, dayKey, daysAgo, summarizeWatch, type LivePlaying, type RemoteCommand } from '../common/utils/vod-live';
 
 interface Live {
@@ -30,8 +31,28 @@ const MAX_STEP_S = 15; // jamais plus de 15 s créditées entre deux messages (l
 export class VodLiveService {
   private live = new Map<string, Live>(); // clé = `${compte}:${deviceKey}`
 
-  constructor(private prisma: PrismaService) {
+  constructor(private prisma: PrismaService, private adult: AdultService) {
     setInterval(() => this.sweep(), 10 * 60_000).unref();
+  }
+
+  /** « Ce torrent est-il adulte ? », gardé quelques minutes (l'appareil écrit toutes les 3 s : pas de requête à chaque fois). */
+  private adultSeen = new Map<string, { at: number; adult: boolean }>();
+
+  private async isAdult(torrentId: string): Promise<boolean> {
+    const hit = this.adultSeen.get(torrentId);
+    if (hit && Date.now() - hit.at < 10 * 60_000) return hit.adult;
+    const adult = (await this.adultAmong([torrentId])).has(torrentId);
+    if (this.adultSeen.size > 5000) this.adultSeen.clear();
+    this.adultSeen.set(torrentId, { at: Date.now(), adult });
+    return adult;
+  }
+
+  /** Parmi ces torrents, ceux d'une catégorie adulte : leurs titres ne sortent jamais dans les statistiques ni les listes. */
+  private async adultAmong(ids: string[]): Promise<Set<string>> {
+    const categories = ids.length ? await this.adult.adultCategoryIds() : [];
+    if (!categories.length) return new Set();
+    const rows = await this.prisma.torrent.findMany({ where: { id: { in: [...new Set(ids)] }, categoryId: { in: categories } }, select: { id: true } });
+    return new Set(rows.map((r) => r.id));
   }
 
   private sweep() {
@@ -61,6 +82,8 @@ export class VodLiveService {
     }
 
     const next = cleanPlaying(raw?.playing);
+    // Section XXX : le site voit qu'une lecture est en cours (et peut la commander), jamais laquelle ; rien n'en est gardé.
+    if (next && (await this.isAdult(next.torrentId))) { next.title = 'Contenu protégé'; next.subtitle = null; next.cover = null; }
     const prev = st.playing;
     const same = !!prev && !!next && prev.torrentId === next.torrentId && prev.fileIndex === next.fileIndex;
     if (same && !next!.paused && !prev!.paused && st.at > 0) st.pending += Math.min((now - st.at) / 1000, MAX_STEP_S);
@@ -77,6 +100,7 @@ export class VodLiveService {
     st.pending -= seconds;
     if (seconds < 1) return;
     try {
+      if (await this.isAdult(p.torrentId)) return;
       const meta = await this.prisma.torrent.findUnique({ where: { id: p.torrentId }, select: { genres: true, coverImage: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } });
       const kind = (meta?.category?.contentKind ?? meta?.category?.parent?.contentKind) === 'SERIE' ? 'serie' : 'film';
       await this.prisma.vodWatch.upsert({
@@ -157,7 +181,8 @@ export class VodLiveService {
       this.prisma.peer.findMany({ where: { userId: accountId, vod: true, isSeeder: true, lastAnnounceAt: { gt: new Date(Date.now() - 45 * 60_000) } }, select: { uploaded: true, torrentId: true } }),
       this.prisma.vodRating.aggregate({ where: { userId: viewerId }, _count: { _all: true }, _avg: { score: true } }),
     ]);
-    const s = summarizeWatch(rows);
+    const secret = await this.adultAmong(rows.map((r) => r.torrentId));
+    const s = summarizeWatch(rows.filter((r) => !secret.has(r.torrentId)));
     const nameOf = new Map(devices.map((d) => [d.id, d]));
     return {
       ...s,
@@ -202,16 +227,26 @@ export class VodLiveService {
       this.prisma.vodWatch.aggregate({ _sum: { seconds: true }, where: { day: { gte: daysAgo(7) } } }),
       this.prisma.vodWatch.aggregate({ _sum: { seconds: true }, where: { day: { gte: daysAgo(30) } } }),
       this.prisma.vodWatch.groupBy({ by: ['torrentId'], where: { day: { gte: daysAgo(7) } } }),
-      this.prisma.vodWatch.groupBy({ by: ['title', 'kind'], where: { day: { gte: daysAgo(7) } }, _sum: { seconds: true }, orderBy: { _sum: { seconds: 'desc' } }, take: 5 }),
+      this.prisma.vodWatch.groupBy({ by: ['title', 'kind', 'torrentId'], where: { day: { gte: daysAgo(7) } }, _sum: { seconds: true }, orderBy: { _sum: { seconds: 'desc' } }, take: 60 }),
       this.prisma.peer.count({ where: { vod: true, isSeeder: true, lastAnnounceAt: { gt: new Date(now - 45 * 60_000) } } }),
       this.prisma.peer.count({ where: { vod: true, isSeeder: false, lastAnnounceAt: { gt: new Date(now - 45 * 60_000) } } }),
     ]);
+    // Les titres les plus regardés : toutes versions d'un même titre additionnées, jamais de contenu adulte.
+    const secretTop = await this.adultAmong(top.map((t) => t.torrentId));
+    const byTitle = new Map<string, { title: string; kind: string; seconds: number }>();
+    for (const t of top) {
+      if (secretTop.has(t.torrentId)) continue;
+      const k = `${t.kind}:${t.title}`;
+      const e = byTitle.get(k) ?? { title: t.title, kind: t.kind, seconds: 0 };
+      e.seconds += t._sum.seconds ?? 0;
+      byTitle.set(k, e);
+    }
     return {
       now: { devicesOnline, watching: watchers.size, playing, paused, seeding, leeching },
       users: { total: usersAll.length, last24h: u1.length, last7d: u7.length, last30d: u30.length },
       devices: { total: devices, byKind: Object.fromEntries(byKind.map((k) => [k.kind, k._count._all])), versions: versions.map((v) => ({ version: v.appVersion ?? 'inconnue', count: v._count._all })) },
       watch: { hours24h: hours(w1._sum.seconds), hours7d: hours(w7._sum.seconds), hours30d: hours(w30._sum.seconds), titles7d: titles7.length },
-      top: top.map((t) => ({ title: t.title, kind: t.kind, hours: hours(t._sum.seconds) })),
+      top: [...byTitle.values()].sort((a, b) => b.seconds - a.seconds).slice(0, 5).map((t) => ({ title: t.title, kind: t.kind, hours: hours(t.seconds) })),
     };
   }
 
@@ -240,7 +275,9 @@ export class VodLiveService {
   }
 
   async myRatings(viewerId: string, limit = 100) {
-    return this.prisma.vodRating.findMany({ where: { userId: viewerId }, orderBy: { updatedAt: 'desc' }, take: limit, select: { torrentId: true, title: true, cover: true, kind: true, score: true, updatedAt: true } });
+    const rows = await this.prisma.vodRating.findMany({ where: { userId: viewerId }, orderBy: { updatedAt: 'desc' }, take: limit, select: { torrentId: true, title: true, cover: true, kind: true, score: true, updatedAt: true } });
+    const secret = await this.adultAmong(rows.map((r) => r.torrentId));
+    return rows.filter((r) => !secret.has(r.torrentId));
   }
 
   /** Les contenus les mieux notés par les membres (4 étoiles et plus de moyenne). */

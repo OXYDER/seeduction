@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Paramètres de Seeduction TV : lecteur intégré ou externe, partage en Wi-Fi, compte, partages en cours, diagnostic, mise à jour. */
 class VodSettingsActivity : AppCompatActivity() {
@@ -28,11 +29,11 @@ class VodSettingsActivity : AppCompatActivity() {
         Journal.init(this)
         prefs = Prefs(this)
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(30)) }
-        setContentView(ScrollView(this).apply { addView(col); setBackgroundColor(Ui.BG); isVerticalScrollBarEnabled = false })
+        setContentView(ScrollView(this).apply { addView(col); background = AmbientDrawable(); isVerticalScrollBarEnabled = false })
         render()
     }
 
-    private fun section(t: String) = label(t.uppercase(), 11.5f, Ui.GOLD, Ui.bold).apply { letterSpacing = 0.12f; setPadding(dp(18), dp(24), dp(18), dp(8)) }
+    private fun section(t: String): View = LinearLayout(this).apply { setPadding(dp(18), dp(24), dp(18), dp(8)); addView(sectionTitle(t, 12.5f)) }
 
     private fun card(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; background = roundRect(Ui.SURFACE, dpf(10f))
@@ -45,7 +46,7 @@ class VodSettingsActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(14), dp(14), dp(14)); isClickable = true; isFocusable = true
             setOnClickListener { onClick() }
-            tvFocus(10f)
+            tvFocus(10f, 1f)
         }
         val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         txt.addView(label(title, 15f, Ui.TEXT, Ui.bold))
@@ -63,7 +64,7 @@ class VodSettingsActivity : AppCompatActivity() {
     private fun divider() = View(this).apply { setBackgroundColor(Ui.LINE); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { leftMargin = dp(16) } }
 
     private fun action(title: String, desc: String?, color: Int = Ui.TEXT, onClick: () -> Unit): View {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); isClickable = true; isFocusable = true; setOnClickListener { onClick() }; tvFocus(10f) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); isClickable = true; isFocusable = true; setOnClickListener { onClick() }; tvFocus(10f, 1f) }
         row.addView(label(title, 15f, color, Ui.bold))
         if (desc != null) row.addView(label(desc, 12.5f, Ui.MUTED).apply { setPadding(0, dp(3), 0, 0) })
         return row
@@ -150,6 +151,14 @@ class VodSettingsActivity : AppCompatActivity() {
                 }))
         }
 
+        // --- Section XXX (seulement si le contenu pour adultes est activé dans le compte)
+        if (prefs.adultEnabled && prefs.vodToken != null) {
+            col.addView(section("Section XXX"))
+            col.addView(card(
+                action("NIP de la section XXX", "Quatre chiffres demandés pour ouvrir la section (0000 au départ). Oublié ? Change-le sur le site : Profil > Compte.") { changeAdultPin() },
+            ))
+        }
+
         // --- Compte
         col.addView(section("Compte"))
         col.addView(card(
@@ -167,7 +176,7 @@ class VodSettingsActivity : AppCompatActivity() {
         // --- Application
         col.addView(section("Application"))
         col.addView(card(
-            action("Rechercher une mise à jour", "Seeduction TV (SDTV) · version " + Config.APP_VERSION) { checkUpdate() },
+            action("Rechercher une mise à jour", "Seeduction TV (SDTV) · version " + Config.APP_VERSION + ". L'application vérifie aussi à chaque démarrage.") { checkUpdate() },
             divider(),
             action("Partager le journal de diagnostic", "Utile si une lecture ne démarre pas.") {
                 val log = try { java.io.File(filesDir, "lecteur.log").readText().takeLast(20000) } catch (_: Exception) { "(journal vide)" }
@@ -188,12 +197,15 @@ class VodSettingsActivity : AppCompatActivity() {
 
     private fun checkUpdate() {
         lifecycleScope.launch {
-            val rel = try { SiteApi.latestAndroid() } catch (e: Exception) { Toast.makeText(this@VodSettingsActivity, "Impossible de joindre le site pour vérifier les mises à jour.", Toast.LENGTH_LONG).show(); return@launch }
-            if (rel == null || compareVersions(rel.version, Config.APP_VERSION) <= 0) { Toast.makeText(this@VodSettingsActivity, "Ton application est à jour (version " + Config.APP_VERSION + ").", Toast.LENGTH_LONG).show(); return@launch }
-            AlertDialog.Builder(this@VodSettingsActivity).setTitle("Mise à jour disponible")
-                .setMessage("Version " + rel.version + " (" + formatSize(rel.size) + ")." + (rel.notes?.let { "\n\nNouveautés : $it" } ?: "") + "\n\nLe fichier se télécharge dans ton navigateur : touche-le ensuite pour l'installer par-dessus (tes partages sont conservés).")
-                .setPositiveButton("Télécharger") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.SITE + rel.url))) }
-                .setNegativeButton("Plus tard", null).show()
+            try {
+                val rel = Updater.available(this@VodSettingsActivity)
+                if (rel == null) Toast.makeText(this@VodSettingsActivity, "Ton application est à jour (version " + Config.APP_VERSION + ").", Toast.LENGTH_LONG).show()
+                else showUpdate(rel)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(this@VodSettingsActivity, userMessage(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 }

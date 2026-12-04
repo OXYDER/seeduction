@@ -150,6 +150,10 @@ model User {
   tipStyle           String         @default("poster") @db.VarChar(10)
   dmPrivacy          DmPrivacy      @default(EVERYONE) // qui peut lui écrire en chat privé sans être son ami
   adultAcceptedAt    DateTime?
+  /// NIP (haché) de la section « XXX » de Seeduction TV ; null = le NIP de départ « 0000 ».
+  adultPinHash       String?
+  adultPinFailures   Int            @default(0)
+  adultPinLockedUntil DateTime?
   signature          String?        @db.Text
   createdAt          DateTime       @default(now())
   lastSeenAt         DateTime?

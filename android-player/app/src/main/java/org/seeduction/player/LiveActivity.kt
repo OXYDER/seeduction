@@ -36,7 +36,7 @@ class LiveActivity : AppCompatActivity() {
     private lateinit var loading: View
     private lateinit var loadingText: TextView
     private lateinit var loadingSub: TextView
-    private lateinit var spinner: ProgressBar
+    private lateinit var spinner: View
     private lateinit var retry: TextView
     private lateinit var bufferSpinner: View
     private lateinit var titleText: TextView
@@ -57,8 +57,8 @@ class LiveActivity : AppCompatActivity() {
         setContentView(R.layout.activity_live)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         video = findViewById(R.id.video); bar = findViewById(R.id.bar); loading = findViewById(R.id.loading)
-        loadingText = findViewById(R.id.loadingText); loadingSub = findViewById(R.id.loadingSub); spinner = findViewById(R.id.spinner); retry = findViewById(R.id.retry)
-        bufferSpinner = findViewById(R.id.bufferSpinner); titleText = findViewById(R.id.title); toast = findViewById(R.id.toast)
+        loadingText = findViewById(R.id.loadingText); loadingSub = findViewById(R.id.loadingSub); spinner = findViewById<View>(R.id.spinner); retry = findViewById(R.id.retry)
+        bufferSpinner = findViewById<View>(R.id.bufferSpinner); titleText = findViewById(R.id.title); toast = findViewById(R.id.toast)
         hideSystemBars()
 
         findViewById<View>(R.id.back).setOnClickListener { finish() }
@@ -109,7 +109,7 @@ class LiveActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 Journal.log("direct impossible : " + e.message)
-                showError(e.message ?: "Impossible d'ouvrir le direct.")
+                showError(userMessage(e))
             }
         }
     }

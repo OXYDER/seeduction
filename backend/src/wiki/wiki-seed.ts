@@ -597,7 +597,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
         keywords: 'confidentialité, adulte, xxx, invisible',
         content:
           `Plusieurs réglages, tous dans Profil > Compte, te laissent contrôler ce que les autres voient :\n\n` +
-          `• [b]Contenu adulte[/b] : masqué par défaut, à activer explicitement pour voir les catégories XXX.\n` +
+          `• [b]Contenu adulte[/b] : masqué par défaut, à activer explicitement pour voir les catégories XXX. Dans [url=/wiki/guide-cinema]Seeduction TV[/url], il a sa propre section, protégée par un NIP à quatre chiffres (0000 au départ, à changer dans Profil > Compte ou dans l'application).\n` +
           `• [b]Chat privé[/b] : ouvert à tout le monde par défaut, restreignable à tes amis.\n` +
           `• [b]Statut « Apparaître hors ligne »[/b] : te fait passer pour déconnecté aux yeux des autres.\n` +
           `• [b]« En train de regarder »[/b] : désactivable complètement (et de toute façon jamais montré pour du contenu adulte).

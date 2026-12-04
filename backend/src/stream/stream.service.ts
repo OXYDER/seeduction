@@ -84,16 +84,19 @@ export class StreamService {
     if (!session || session.expiresAt < Date.now()) throw new NotFoundException('Lien de lecture invalide ou expiré : relance « Ouvrir dans le lecteur » depuis Seeduction.');
     this.playSessions.delete(token);
     void this.recordPlayerUse(session.userId, userAgent);
-    const [buffer, summary] = await Promise.all([
+    const [buffer, summary, kind] = await Promise.all([
       this.torrents.getDownloadFile(session.torrentId, session.userId, { viaStream: true, vod: session.vod, viewerId: session.viewerId }),
       this.torrents.getSummary(session.torrentId),
+      // Contenu adulte : l'application masque alors le nom dans sa liste de téléchargements.
+      this.prisma.torrent.findUnique({ where: { id: session.torrentId }, select: { category: { select: { adult: true, parent: { select: { adult: true } } } } } }),
     ]);
     // La pochette (torrent.coverImage) est un chemin relatif (ex: /api/covers/xxx.jpg) : le lecteur desktop n'a pas
     // d'origine de page pour le résoudre tout seul, contrairement au site, donc on renvoie l'URL absolue.
     const coverImage = summary?.coverImage
       ? (summary.coverImage.startsWith('http') ? summary.coverImage : `${(process.env.SITE_URL ?? 'https://seeduction.org').replace(/\/+$/, '')}${summary.coverImage}`)
       : null;
-    return { torrentBase64: buffer.toString('base64'), fileIndex: session.fileIndex, torrentId: session.torrentId, torrentName: summary?.name ?? null, coverImage };
+    const adult = !!(kind?.category?.adult || kind?.category?.parent?.adult);
+    return { torrentBase64: buffer.toString('base64'), fileIndex: session.fileIndex, torrentId: session.torrentId, torrentName: summary?.name ?? null, coverImage, adult };
   }
 
   /**

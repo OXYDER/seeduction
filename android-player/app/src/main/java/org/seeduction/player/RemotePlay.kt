@@ -33,7 +33,16 @@ object RemotePlay {
 
     suspend fun fromBackground(ctx: Context, token: String, cmd: RemoteCommand) {
         val torrentId = cmd.torrentId ?: return
-        val play = VodApi.play(token, torrentId, cmd.fileIndex)
+        val play = try {
+            VodApi.play(token, torrentId, cmd.fileIndex)
+        } catch (e: AdultLockedException) {
+            // Titre protégé : l'application s'ouvre et demande le NIP ; la notification ne dit pas le titre.
+            val open = Intent(ctx, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(VodHomeActivity.EXTRA_PLAY_TORRENT, torrentId).putExtra(VodHomeActivity.EXTRA_PLAY_FILE, cmd.fileIndex)
+            notify(ctx, open, "")
+            try { ctx.startActivity(open) } catch (_: Exception) { /* la notification suffit */ }
+            return
+        }
         val title = cmd.title ?: ""
         val intent = Intent(ctx, PlayerActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

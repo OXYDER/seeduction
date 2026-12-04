@@ -137,7 +137,7 @@ export class AccountDeletionService {
           where: { id },
           data: {
             deletedAt: now, status: 'DISABLED', role: 'USER', email: `deleted+${id}@seeduction.invalid`, passwordHash: '!', passkey: randomUUID(),
-            twoFactorSecret: null, twoFactorEnabled: false, twoFactorRecovery: [], sessionsValidAfter: now, mustResetPassword: false, pinHash: null, pinFailures: 0, pinLockedUntil: null,
+            twoFactorSecret: null, twoFactorEnabled: false, twoFactorRecovery: [], sessionsValidAfter: now, mustResetPassword: false, pinHash: null, pinFailures: 0, pinLockedUntil: null, adultPinHash: null, adultPinFailures: 0, adultPinLockedUntil: null,
             avatarUrl: null, signature: null, statusText: null, lastIp: null, watchingTitle: null, watchingUntil: null, notifPrefs: Prisma.DbNull, freeleechTokens: 0, freeleechUntil: null,
             donorUntil: null, donorWall: false, profileBlocked: true, familyEnabled: false, hnrExemptUntil: null,
           },

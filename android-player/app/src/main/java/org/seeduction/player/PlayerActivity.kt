@@ -63,7 +63,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var loading: View
     private lateinit var loadingText: TextView
     private lateinit var loadingSub: TextView
-    private lateinit var spinner: ProgressBar
+    private lateinit var spinner: View
     private lateinit var retry: TextView
     private lateinit var bufferSpinner: View
     private lateinit var seek: SeekBar
@@ -120,8 +120,8 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_player)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         video = findViewById(R.id.video); controls = findViewById(R.id.controls); loading = findViewById(R.id.loading)
-        loadingText = findViewById(R.id.loadingText); loadingSub = findViewById(R.id.loadingSub); spinner = findViewById(R.id.spinner); retry = findViewById(R.id.retry)
-        bufferSpinner = findViewById(R.id.bufferSpinner); seek = findViewById(R.id.seek); timeText = findViewById(R.id.time); titleText = findViewById(R.id.title)
+        loadingText = findViewById(R.id.loadingText); loadingSub = findViewById(R.id.loadingSub); spinner = findViewById<View>(R.id.spinner); retry = findViewById(R.id.retry)
+        bufferSpinner = findViewById<View>(R.id.bufferSpinner); seek = findViewById(R.id.seek); timeText = findViewById(R.id.time); titleText = findViewById(R.id.title)
         statsText = findViewById(R.id.stats); playPause = findViewById(R.id.playPause); seekToast = findViewById(R.id.seekToast)
         loadBar = findViewById(R.id.loadBar); loadTitle = findViewById(R.id.loadTitle); bgCover = findViewById(R.id.bgCover)
         // « Passer l'intro » / « Passer le générique » : un bouton « ultra net » en bas à droite, au-dessus des commandes
@@ -241,7 +241,7 @@ class PlayerActivity : AppCompatActivity() {
                 val svc = ensureService()
                 val entryInfo: SessionInfo = if (token != null) {
                     val play = SiteApi.session(token)
-                    setLoading("Préparation du téléchargement…", play.torrentName ?: "")
+                    setLoading("Préparation du téléchargement…", showTitle)
                     withContext(Dispatchers.IO) { svc.addSession(play) }
                 } else svc.entry(existing!!)?.info ?: throw IllegalStateException("Cette lecture n'existe plus : relance-la depuis Seeduction.")
                 info = entryInfo
@@ -260,7 +260,7 @@ class PlayerActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 Journal.log("lecture impossible : " + e.message)
-                showError(e.message ?: "Lecture impossible")
+                showError(userMessage(e))
             }
         }
     }
@@ -628,8 +628,10 @@ class PlayerActivity : AppCompatActivity() {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: AdultLockedException) {
+                askAdultPin(onCancel = { if (auto) finish() }) { resolveNext(auto) }
             } catch (e: Exception) {
-                Toast.makeText(this@PlayerActivity, "Épisode suivant indisponible : " + (e.message ?: "erreur réseau"), Toast.LENGTH_LONG).show()
+                Toast.makeText(this@PlayerActivity, "Épisode suivant indisponible. " + userMessage(e), Toast.LENGTH_LONG).show()
                 if (auto) finish()
             }
         }
@@ -657,7 +659,9 @@ class PlayerActivity : AppCompatActivity() {
             try {
                 val play = VodApi.play(token, n.torrentId, n.fileIndex)
                 handleIntent(Intent().putExtra(EXTRA_TOKEN, play).putExtra(EXTRA_SERIES, true).putExtra(EXTRA_SCOPE, scope).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SUB, sub).putExtra(EXTRA_SEASON, n.season))
-            } catch (e: Exception) { showError(e.message ?: "Épisode suivant indisponible") }
+            } catch (e: CancellationException) { throw e }
+            catch (e: AdultLockedException) { askAdultPin(onCancel = { finish() }) { playNextRef(r) } }
+            catch (e: Exception) { showError(userMessage(e)) }
         }
     }
 
@@ -702,8 +706,10 @@ class PlayerActivity : AppCompatActivity() {
                 for (m in todo) VodApi.requestEpisode(token, tid, m.season, m.episode)
                 val fresh = VodApi.next(token, tid, i.fileIndex)
                 showMissingDialog(fresh, auto, "✓ Demande envoyée sur le site : tu seras prévenu quand " + (if (todo.size == 1) "l'épisode arrive." else "les épisodes arrivent."))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Toast.makeText(this@PlayerActivity, e.message ?: "Demande impossible", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@PlayerActivity, userMessage(e), Toast.LENGTH_LONG).show()
                 showMissingDialog(r, auto, null)
             }
         }
@@ -740,7 +746,9 @@ class PlayerActivity : AppCompatActivity() {
                 val token = Prefs(this).vodToken ?: return
                 lifecycleScope.launch {
                     try { handleIntent(Intent().putExtra(EXTRA_TOKEN, VodApi.play(token, c.torrentId, c.fileIndex)).putExtra(EXTRA_TITLE, c.title ?: "")) }
-                    catch (e: Exception) { Toast.makeText(this@PlayerActivity, e.message ?: "Lecture impossible", Toast.LENGTH_LONG).show() }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: AdultLockedException) { player?.pause(); askAdultPin { applyCommand(c) } }
+                    catch (e: Exception) { Toast.makeText(this@PlayerActivity, userMessage(e), Toast.LENGTH_LONG).show() }
                 }
             }
         }
@@ -784,6 +792,12 @@ class PlayerActivity : AppCompatActivity() {
         try { player?.release() } catch (_: Exception) { /* déjà libéré */ }
         try { libVlc?.release() } catch (_: Exception) { /* déjà libéré */ }
         player = null; libVlc = null
+    }
+
+    /** Une vidéo de la section XXX reprise après avoir quitté l'application : le NIP d'abord. */
+    override fun onStart() {
+        super.onStart()
+        if (info?.adult == true && !AdultGate.isOpen) { player?.pause(); askAdultPin(onCancel = { finish() }) {} }
     }
 
     override fun onStop() {
