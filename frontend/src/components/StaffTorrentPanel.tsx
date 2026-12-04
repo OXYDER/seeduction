@@ -62,6 +62,12 @@ export default function StaffTorrentPanel({ torrent, startOpen, openSignal, onSa
 
   // Statut et options changés ailleurs (barre de modération de la fiche) : le formulaire les reprend pour ne pas les écraser à l'enregistrement.
   useEffect(() => { setStatus(torrent.status ?? 'APPROVED'); setFreeleech(!!torrent.freeleech); setDoubleUpload(!!torrent.doubleUpload); }, [torrent.status, torrent.freeleech, torrent.doubleUpload]);
+  // Même chose pour ce qu'une fiche remplacée réécrit (affiche, synopsis, date, genres) : sinon « Enregistrer » remettait les anciennes valeurs.
+  const savedGenres = (torrent.genres ?? []).join(', ');
+  useEffect(() => { setCoverImage(torrent.coverImage ?? ''); }, [torrent.coverImage]);
+  useEffect(() => { setOverview(torrent.metadata?.overview ?? ''); }, [torrent.metadata?.overview]);
+  useEffect(() => { setReleaseDate(torrent.releaseDate ?? ''); }, [torrent.releaseDate]);
+  useEffect(() => { setGenres(savedGenres); }, [savedGenres]);
   // Le bouton « Modifier » de la barre ouvre ce panneau et y amène l'écran.
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {

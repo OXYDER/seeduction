@@ -97,9 +97,9 @@ export default function FichePanel({ torrent, onChanged, base = '/admin/torrents
     const m = v.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);
     if (m) { const k = m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM'; setKind(k); setPick({ kind: k, id: m[2], title: `TMDB n° ${m[2]}` }); }
   }
-  /** Recharge la fiche du torrent (puis une 2e fois : les images se téléchargent en arrière-plan). */
+  /** Recharge la fiche du torrent (puis encore deux fois : fond, photos et galerie se téléchargent en arrière-plan). */
   async function refresh() {
-    for (const wait of [0, 5000]) {
+    for (const wait of [0, 5000, 15000]) {
       if (wait) await new Promise((r) => setTimeout(r, wait));
       try { const { data } = await api.get(`/torrents/${torrent.id}`); onChanged(data); } catch { /* la tentative suivante suffira */ }
     }
@@ -108,8 +108,10 @@ export default function FichePanel({ torrent, onChanged, base = '/admin/torrents
     if (!pick) return;
     setBusy(true); setErr(''); setMsg('');
     try {
-      await api.post(`${base}/${torrent.id}/metadata`, { kind: pick.kind, id: pick.id, replaceCover });
-      setMsg(`✓ Fiche remplacée par « ${pick.title} »`);
+      const { data } = await api.post(`${base}/${torrent.id}/metadata`, { kind: pick.kind, id: pick.id, replaceCover });
+      const note = data?.cover === 'kept' ? " L'affiche n'a pas changé : cette fiche n'en a pas d'utilisable (téléverse-en une avec « Changer la pochette »)."
+        : data?.cover === 'pending' ? " La nouvelle affiche est lente à arriver : recharge la page dans un moment." : '';
+      setMsg(`✓ Fiche remplacée par « ${pick.title} ».${note}`);
       setPick(null);
       void refresh();
     } catch (e: any) { setErr(e.response?.data?.message ?? 'Remplacement impossible'); }

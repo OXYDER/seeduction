@@ -936,9 +936,36 @@ export class MetadataService {
       if (e.imageUrl && !entity.imageUrl) pendingImages.push({ entityId: entity.id, url: e.imageUrl });
     }
 
-    void this.downloadImages(torrentId, pendingImages, rich.backdropUrl, rich.coverUrl, !!opts.replaceCover, rich.coverFallbacks, rich.gallery).catch((err) =>
+    // Affiche à remplacer : elle passe AVANT les autres images et on l'attend, pour que la page montre la nouvelle dès la réponse.
+    const cover = opts.replaceCover ? await this.replaceCoverNow(torrentId, rich.coverUrl, rich.coverFallbacks) : undefined;
+
+    void this.downloadImages(torrentId, pendingImages, rich.backdropUrl, opts.replaceCover ? null : rich.coverUrl, rich.coverFallbacks, rich.gallery, rich.coverUrl).catch((err) =>
       this.logger.warn(`Téléchargement des images de la fiche échoué : ${err?.message ?? err}`),
     );
+    return { cover };
+  }
+
+  /** « replaced » : nouvelle affiche en place ; « kept » : la fiche n'en a pas d'utilisable ; « pending » : trop lent, elle arrivera plus tard. */
+  private async replaceCoverNow(torrentId: string, coverUrl: string | null, fallbacks: string[] = [], waitMs = 20_000): Promise<'replaced' | 'kept' | 'pending'> {
+    const job = this.setCover(torrentId, coverUrl, fallbacks, true).then((done) => (done ? 'replaced' as const : 'kept' as const)).catch((e) => {
+      this.logger.warn(`Affiche de la fiche : ${e?.message ?? e}`);
+      return 'kept' as const;
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<'pending'>((resolve) => { timer = setTimeout(() => resolve('pending'), waitMs); });
+    try { return await Promise.race([job, late]); } finally { clearTimeout(timer); }
+  }
+
+  /** Pochette : sans `force`, seulement si le torrent n'en a pas déjà une (celle du formulaire d'envoi, ou choisie par le membre, reste prioritaire). */
+  private async setCover(torrentId: string, coverUrl: string | null, fallbacks: string[] = [], force = false): Promise<boolean> {
+    if (!coverUrl) return false;
+    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { coverImage: true } });
+    if (!t || (!force && t.coverImage)) return false;
+    const local = await this.saveFirstCover([coverUrl, ...fallbacks]);
+    if (!local) return false;
+    await this.prisma.torrent.update({ where: { id: torrentId }, data: { coverImage: local } });
+    if (t.coverImage) await this.releaseImages([t.coverImage]);
+    return true;
   }
 
   /**
@@ -981,9 +1008,9 @@ export class MetadataService {
     const rich = await this.rich(kind, id); // la fiche doit exister avant de toucher à l'ancienne
     if (!rich) throw new NotFoundException('Fiche introuvable');
     await this.prisma.torrentEntity.deleteMany({ where: { torrentId } });
-    await this.attach(torrentId, kind, id, { replaceCover, replaceGenres: true });
+    const { cover } = await this.attach(torrentId, kind, id, { replaceCover, replaceGenres: true });
     await this.releaseImages(torrentImages({ metadata: t.metadata })); // les images de l'ancienne fiche
-    return { replaced: true };
+    return { replaced: true, cover };
   }
 
   /** Retire la fiche d'un torrent (mauvaise fiche) : métadonnées et liens supprimés, la pochette est gardée. */
@@ -1248,7 +1275,7 @@ export class MetadataService {
     }
   }
 
-  private async downloadImages(torrentId: string, images: { entityId: string; url: string }[], backdropUrl: string | null, coverUrl: string | null = null, forceCover = false, coverFallbacks: string[] = [], gallery: string[] = []) {
+  private async downloadImages(torrentId: string, images: { entityId: string; url: string }[], backdropUrl: string | null, coverUrl: string | null = null, coverFallbacks: string[] = [], gallery: string[] = [], posterUrl: string | null = coverUrl) {
     await Promise.all(
       images.map(async ({ entityId, url }) => {
         const local = await this.saveCover(url);
@@ -1262,19 +1289,9 @@ export class MetadataService {
         await this.prisma.torrent.update({ where: { id: torrentId }, data: { metadata: { ...((t?.metadata as object) ?? {}), backdrop: local } } });
       }
     }
-    await this.saveGallery(torrentId, gallery, [backdropUrl, coverUrl]);
+    await this.saveGallery(torrentId, gallery, [backdropUrl, posterUrl]);
     await this.saveTrailerPoster(torrentId);
-    // Pochette : seulement si le torrent n'en a pas déjà une (celle du formulaire d'envoi, ou choisie par le membre, reste prioritaire).
-    if (coverUrl) {
-      const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { coverImage: true } });
-      if (t && (forceCover || !t.coverImage)) {
-        const local = await this.saveFirstCover([coverUrl, ...coverFallbacks]);
-        if (local) {
-          await this.prisma.torrent.update({ where: { id: torrentId }, data: { coverImage: local } });
-          if (t.coverImage) await this.releaseImages([t.coverImage]);
-        }
-      }
-    }
+    await this.setCover(torrentId, coverUrl, coverFallbacks);
   }
 
   /**

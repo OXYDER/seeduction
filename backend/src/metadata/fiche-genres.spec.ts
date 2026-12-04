@@ -39,4 +39,21 @@ describe('genres d’une fiche recopiés sur le torrent', () => {
     await replaced.service.attach('t', 'FILM', '1', { replaceGenres: true });
     expect(replaced.written()).toEqual(['Comédie', 'Action']);
   });
+
+  it('une affiche à remplacer est en place dès la réponse ; sans affiche utilisable, on le dit', async () => {
+    const writes: any[] = [];
+    const prisma: any = {
+      torrent: { update: async (a: any) => { writes.push(a.data); }, findUnique: async () => ({ genres: ['Drame'], coverImage: null }) },
+      entity: { upsert: async () => ({ id: 'e', imageUrl: 'x' }) },
+      torrentEntity: { upsert: async () => ({}) },
+    };
+    const service: any = new MetadataService({} as any, prisma, {} as any);
+    let url: string | null = 'https://images.example/affiche.jpg';
+    Object.assign(service, { assertSearchable: () => {}, storeReleaseDate: async () => {}, downloadImages: async () => {}, saveFirstCover: async () => '/api/covers/neuve.webp' });
+    service.rich = async () => ({ source: 'tmdb', info: {}, entities: [], coverUrl: url, backdropUrl: null });
+    await expect(service.attach('t', 'FILM', '1', { replaceCover: true })).resolves.toEqual({ cover: 'replaced' });
+    expect(writes).toContainEqual({ coverImage: '/api/covers/neuve.webp' });
+    url = null;
+    await expect(service.attach('t', 'FILM', '2', { replaceCover: true })).resolves.toEqual({ cover: 'kept' });
+  });
 });
