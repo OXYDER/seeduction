@@ -3,7 +3,7 @@
  * a tous les droits. Un profil créé n'a au départ aucun accès aux contenus adultes, à l'envoi de torrents ni aux dépenses
  * de points ; le reste est permis. Le profil principal change tout ça à tout moment.
  */
-export const PERM_KEYS = ['adult', 'upload', 'spend', 'download', 'messaging', 'write'] as const;
+export const PERM_KEYS = ['adult', 'upload', 'spend', 'download', 'messaging', 'write', 'kids'] as const;
 export type PermKey = (typeof PERM_KEYS)[number];
 export type Perms = Record<PermKey, boolean>;
 
@@ -14,10 +14,12 @@ export const PERM_LABELS: Record<PermKey, string> = {
   download: 'Télécharger et lire les torrents',
   messaging: 'Messagerie, chat et appels',
   write: 'Commentaires et forum',
+  kids: 'Seeduction TV : contenu pour enfants seulement',
 };
 
-export const ALL_PERMS: Perms = { adult: true, upload: true, spend: true, download: true, messaging: true, write: true };
-export const DEFAULT_PERMS: Perms = { adult: false, upload: false, spend: false, download: true, messaging: true, write: true };
+// `kids` est une restriction (et non un droit) : le profil principal ne l'a jamais.
+export const ALL_PERMS: Perms = { adult: true, upload: true, spend: true, download: true, messaging: true, write: true, kids: false };
+export const DEFAULT_PERMS: Perms = { adult: false, upload: false, spend: false, download: true, messaging: true, write: true, kids: false };
 
 /** Droits d'un profil à partir de sa ligne en base (anciens profils « adulte / enfant » compris). */
 export function permsOf(row: { parentId?: string | null; profilePerms?: unknown; profileType?: string | null }): Perms {
@@ -32,6 +34,7 @@ export function normalizePerms(input: unknown): Perms {
   const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const out = { ...DEFAULT_PERMS };
   for (const k of PERM_KEYS) if (typeof src[k] === 'boolean') out[k] = src[k] as boolean;
+  if (out.kids) out.adult = false; // un profil pour enfants n'a jamais le contenu adulte
   return out;
 }
 

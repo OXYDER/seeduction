@@ -26,7 +26,7 @@ export default function Login() {
       const { data } = await api.post('/auth/login', { usernameOrEmail, password, totpToken: totpToken || undefined });
       // Compte jamais confirmé : un nouveau code vient d'être envoyé, on ouvre l'écran de confirmation.
       if (data.needsVerification) { setPending({ challengeId: data.challengeId, email: data.email }); return; }
-      // Compte famille : le mot de passe ne suffit pas, on passe par le choix du profil et son PIN.
+      // Compte famille : après le mot de passe, on passe par le choix du profil (et son NIP s'il en a un).
       if (data.needsProfile) { login(data.accessToken, data.user, 'account'); navigate('/profiles'); return; }
       login(data.accessToken, data.user);
       navigate('/');

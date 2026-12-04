@@ -436,7 +436,7 @@ function LayoutInner() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
   }, [accessToken]);
 
-  // Compte famille : revenir à l'écran « Qui est-ce ? » (nouveau choix de profil, donc nouveau PIN).
+  // Compte famille : revenir à l'écran « Qui est-ce ? » (nouveau choix de profil, et son NIP s'il en a un).
   async function switchProfile() {
     try {
       const { data } = await api.post('/family/exit');
@@ -692,7 +692,7 @@ function LayoutInner() {
       <>
           {user && (
             <div className="side-family">
-              {user?.profile && <button type="button" className="secondary" onClick={switchProfile} title="Changer de profil (PIN demandé)">↔ Changer de profil</button>}
+              {user?.profile && <button type="button" className="secondary" onClick={switchProfile} title="Changer de profil">↔ Changer de profil</button>}
               {(!user?.profile || user.profile.isMaster) && <Link to="/family" className={`secondary${starts('/family')(location.pathname) ? ' active' : ''}`} title="Compte famille : profils, activité, conversations des enfants">👨‍👩‍👧 Famille</Link>}
             </div>
           )}

@@ -96,7 +96,9 @@ export class StreamService {
       ? (summary.coverImage.startsWith('http') ? summary.coverImage : `${(process.env.SITE_URL ?? 'https://seeduction.org').replace(/\/+$/, '')}${summary.coverImage}`)
       : null;
     const adult = !!(kind?.category?.adult || kind?.category?.parent?.adult);
-    return { torrentBase64: buffer.toString('base64'), fileIndex: session.fileIndex, torrentId: session.torrentId, torrentName: summary?.name ?? null, coverImage, adult };
+    // Profil famille : l'application le renvoie avec la position de lecture, pour que chacun ait la sienne.
+    const profileId = session.viewerId && session.viewerId !== session.userId ? session.viewerId : null;
+    return { torrentBase64: buffer.toString('base64'), fileIndex: session.fileIndex, torrentId: session.torrentId, torrentName: summary?.name ?? null, coverImage, adult, profileId };
   }
 
   /**
@@ -109,7 +111,7 @@ export class StreamService {
    * la lecture à xx:xx » sur la fiche torrent — privé au membre, donc enregistré indépendamment de showWatchingStatus
    * et du filtre contenu adulte ci-dessous, qui ne concernent que le statut PUBLIC.
    */
-  async pingWatching(passkey: string, torrentId: string, positionSeconds?: number, durationSeconds?: number, fileIndex?: number, userAgent?: string) {
+  async pingWatching(passkey: string, torrentId: string, positionSeconds?: number, durationSeconds?: number, fileIndex?: number, userAgent?: string, profileId?: string) {
     const user = await this.prisma.user.findUnique({ where: { passkey } });
     if (!user) return { ok: true };
     void this.recordPlayerUse(user.id, userAgent);
@@ -117,9 +119,10 @@ export class StreamService {
     if (typeof positionSeconds === 'number' && Number.isFinite(positionSeconds) && positionSeconds > 0) {
       const idx = Number.isInteger(fileIndex) && fileIndex! >= 0 ? fileIndex! : 0;
       const data = { positionSeconds: Math.floor(positionSeconds), durationSeconds: durationSeconds ? Math.floor(durationSeconds) : null };
+      const owner = await this.positionOwner(user.id, profileId);
       await this.prisma.playbackPosition.upsert({
-        where: { userId_torrentId_fileIndex: { userId: user.id, torrentId, fileIndex: idx } },
-        create: { userId: user.id, torrentId, fileIndex: idx, ...data },
+        where: { userId_torrentId_fileIndex: { userId: owner, torrentId, fileIndex: idx } },
+        create: { userId: owner, torrentId, fileIndex: idx, ...data },
         update: data,
       });
     }
@@ -137,11 +140,18 @@ export class StreamService {
     return { ok: true };
   }
 
+  /** À qui appartient la position : le profil annoncé s'il est bien l'un de ceux de ce compte, sinon le compte (profil principal). */
+  private async positionOwner(accountId: string, profileId?: string): Promise<string> {
+    if (!profileId || typeof profileId !== 'string' || profileId === accountId) return accountId;
+    const p = await this.prisma.user.findFirst({ where: { id: profileId, parentId: accountId }, select: { id: true } });
+    return p?.id ?? accountId;
+  }
+
   /** Position de lecture d'un fichier pour le membre de cette passkey (0 si inconnue ou si le fichier est presque terminé : on repart du début). */
-  async resumeByPasskey(passkey: string, torrentId: string, fileIndex: number) {
+  async resumeByPasskey(passkey: string, torrentId: string, fileIndex: number, profileId?: string) {
     const user = passkey ? await this.prisma.user.findUnique({ where: { passkey }, select: { id: true, parentId: true } }) : null;
     if (!user || !torrentId) return { positionSeconds: 0, durationSeconds: 0 };
-    const row = await this.prisma.playbackPosition.findUnique({ where: { userId_torrentId_fileIndex: { userId: user.id, torrentId, fileIndex } } });
+    const row = await this.prisma.playbackPosition.findUnique({ where: { userId_torrentId_fileIndex: { userId: await this.positionOwner(user.id, profileId), torrentId, fileIndex } } });
     if (!row) return { positionSeconds: 0, durationSeconds: 0 };
     const finished = row.durationSeconds != null && row.positionSeconds >= row.durationSeconds - 30;
     return { positionSeconds: finished ? 0 : row.positionSeconds, durationSeconds: row.durationSeconds ?? 0 };
@@ -171,9 +181,10 @@ export class StreamService {
    * l'épisode suivant s'il est déjà sur Seeduction (même résolution et même langue de préférence). Le contenu adulte n'y figure que si le membre l'a activé dans son compte (`viewerId` : le profil qui regarde).
    */
   async continueWatching(accountId: string, viewerId?: string) {
-    const hidden = await this.adult.hiddenFor(viewerId ?? accountId);
+    const owner = viewerId ?? accountId;
+    const hidden = await this.adult.hiddenFor(owner);
     const rows = await this.prisma.playbackPosition.findMany({
-      where: { userId: accountId, updatedAt: { gt: new Date(Date.now() - 90 * 86_400_000) } },
+      where: { userId: owner, updatedAt: { gt: new Date(Date.now() - 90 * 86_400_000) } },
       orderBy: { updatedAt: 'desc' },
       take: 150,
       select: {
@@ -218,7 +229,7 @@ export class StreamService {
         const best = pickRelease(options, t);
         if (!best) continue;
         // déjà commencé ? alors il apparaît (ou apparaîtra) dans « reprendre »
-        if (seenTorrent.has(best.id) || (await this.prisma.playbackPosition.count({ where: { userId: accountId, torrentId: best.id } })) > 0) break;
+        if (seenTorrent.has(best.id) || (await this.prisma.playbackPosition.count({ where: { userId: owner, torrentId: best.id } })) > 0) break;
         next.push({ torrentId: best.id, name: best.name, title: seriesTitleOf(best.name), cover: best.coverImage ?? t.coverImage, season: cand.season, episode: cand.episode, afterEpisode: e, updatedAt: r.updatedAt });
         break;
       }

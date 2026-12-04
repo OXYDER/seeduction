@@ -612,22 +612,22 @@ export const WIKI_SEED: WikiSeedCategory[] = [
           `• Si un compte semble piraté, l'équipe peut exiger que le mot de passe soit réinitialisé : un courriel contient un lien, et le compte reste inutilisable tant qu'un nouveau mot de passe n'a pas été choisi.`,
       },
       {
-        title: 'Compte famille : profils et codes PIN',
+        title: 'Compte famille : profils et NIP',
         slug: 'compte-famille',
-        keywords: 'famille, profil, profils, pin, code pin, enfant, adulte, parent, contrôle parental, qui est-ce, changer de profil, bloquer',
+        keywords: 'famille, profil, profils, nip, pin, code pin, enfant, adulte, parent, contrôle parental, qui est-ce, changer de profil, bloquer',
         isFaq: true,
         content:
           `Plusieurs personnes d'une même famille peuvent utiliser Seeduction avec [b]un seul compte[/b], chacune avec son propre profil.\n\n` +
           `[b]Comment ça marche[/b]\n` +
-          `• Dans le menu, [b]👨‍👩‍👧 Famille[/b] (visible du profil principal) permet d'activer le compte famille : tu choisis un [b]PIN à 4 chiffres[/b] pour toi, puis tu crées jusqu'à [b]4 profils[/b] au total (le tien compris).\n` +
-          `• Chaque profil a son [b]nom[/b], son [b]avatar[/b] et son [b]PIN[/b] obligatoire. À chaque connexion, après le mot de passe, l'écran [b]« Qui est-ce ? »[/b] demande le profil et son PIN. Pour changer de profil en cours de route : [b]↔ Changer de profil[/b] (PIN demandé).\n` +
-          `• Après 5 PIN erronés, le profil est verrouillé 10 minutes. Le profil principal peut redéfinir le PIN d'un profil à tout moment.\n\n` +
+          `• Dans le menu, [b]👨‍👩‍👧 Famille[/b] (visible du profil principal) permet d'activer le compte famille : tu confirmes avec ton mot de passe, puis tu crées jusqu'à [b]4 profils[/b] au total (le tien compris).\n` +
+          `• Chaque profil a son [b]nom[/b], son [b]avatar[/b] et, si tu le veux, un [b]NIP à 4 chiffres[/b] (facultatif, pour chaque profil, le tien compris). À chaque connexion, après le mot de passe, l'écran [b]« Qui est-ce ? »[/b] demande le profil ; son NIP est demandé s'il en a un. Pour changer de profil en cours de route : [b]↔ Changer de profil[/b].\n` +
+          `• Après 5 NIP erronés, le profil est verrouillé 10 minutes. Le profil principal peut ajouter, changer ou retirer le NIP d'un profil à tout moment. Sans NIP sur le profil principal, n'importe qui peut le choisir et contourner les restrictions des autres.\n\n` +
           `[b]Ce qui est propre à chaque profil[/b] : messagerie et amis, favoris, collections, commentaires, notes, abonnements, notifications, affichage par défaut et recommandations. Dans le chat, les commentaires et le forum, un profil s'affiche sous la forme [b]« Nom·pseudo »[/b] : le compte auquel il appartient reste toujours visible.\n\n` +
           `[b]Ce qui reste commun au compte[/b] : le ratio, l'upload, le seed et les hit & run, la passkey, les points bonus, les invitations, le mot de passe, la 2FA et le courriel. Seul le profil principal peut y toucher (boutique, jetons freeleech, clés API, sécurité). Les téléchargements de toute la famille comptent sur le même ratio : un profil qui télécharge sans seeder pénalise tout le monde.\n\n` +
           `[b]Droits de chaque profil[/b]\n` +
           `Le profil principal a le [b]contrôle complet[/b] et choisit, profil par profil (bouton 🔑 Droits, modifiable à tout moment) : le [b]contenu adulte (XXX)[/b], l'[b]envoi de torrents[/b], la [b]dépense des points[/b] (boutique, jetons freeleech, primes de demandes), le [b]téléchargement et la lecture[/b], la [b]messagerie, le chat et les appels[/b], et les [b]commentaires et le forum[/b]. Un nouveau profil n'a au départ ni contenu adulte, ni envoi, ni dépenses ; le reste est permis.\n\n` +
           `[b]Supervision par le profil principal[/b]\n` +
-          `• Un [b]journal d'activité[/b] montre qui a fait quoi depuis le site : connexions, PIN erronés, téléchargements, lectures, consultations, recherches, commentaires, messages du forum, favoris, envois, demandes d'ami, signalements. Le seed fait par ton client BitTorrent reste au niveau du compte.\n` +
+          `• Un [b]journal d'activité[/b] montre qui a fait quoi depuis le site : connexions, NIP erronés, téléchargements, lectures, consultations, recherches, commentaires, messages du forum, favoris, envois, demandes d'ami, signalements. Le seed fait par ton client BitTorrent reste au niveau du compte.\n` +
           `• Les [b]conversations[/b] de chaque profil se lisent (lecture seule) dans l'onglet « Conversations ». Préviens les membres de ta famille.\n` +
           `• Un profil peut être [b]bloqué[/b] (il ne peut plus s'ouvrir, même s'il est déjà connecté) puis débloqué.\n\n` +
           `Un profil n'a pas de mot de passe : on entre toujours par le compte. Si le compte est banni, tous ses profils le sont.`,

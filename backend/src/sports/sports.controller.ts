@@ -22,7 +22,7 @@ export class SportsController {
   /** « Hockey » dans Seeduction TV : matchs à venir et passés, direct, rappels. */
   @UseGuards(JwtAuthGuard)
   @Get('app')
-  app(@Request() req: any) { return this.sports.appData(req.user.userId); }
+  app(@Request() req: any) { return req.user.perms?.kids ? { enabled: false } : this.sports.appData(req.user.userId); }
 
   /** Logo d'une équipe en PNG (l'application Android n'affiche pas le SVG). */
   @Get('logo-png/:abbrev')

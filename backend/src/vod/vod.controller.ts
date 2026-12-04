@@ -148,6 +148,13 @@ export class VodController {
     return this.vod.home(viewerOf(req));
   }
 
+  /** L'onglet « Enfants » : seulement le contenu pour enfants. */
+  @UseGuards(JwtAuthGuard)
+  @Get('kids/home')
+  kidsHome(@Req() req: any) {
+    return this.vod.kidsHome(viewerOf(req));
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('search')
   search(@Query('q') q: string, @Req() req: any) {

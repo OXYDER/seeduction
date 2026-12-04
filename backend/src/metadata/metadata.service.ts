@@ -9,6 +9,7 @@ import { PrismaService } from '../common/prisma.service';
 import { TranslateService } from './translate.service';
 import { cleanTitle } from '../importer/category-guess';
 import { ficheGenres } from '../common/utils/genres';
+import { KID_GENRE_WRITINGS, minAgeFromTmdb } from '../common/utils/kids';
 import { releaseDateOf } from './release-date';
 import { looseKey, searchVariants, similarity, withoutSubtitle } from './title-search';
 import { collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
@@ -451,7 +452,7 @@ export class MetadataService {
   private async richTmdb(type: 'movie' | 'tv', id: string): Promise<RichMetadata> {
     const url =
       `${TMDB_API}/${type}/${encodeURIComponent(id)}?language=fr-FR` +
-      `&append_to_response=credits,videos,external_ids,alternative_titles,translations,images&include_video_language=fr,en,null&include_image_language=fr,en,null&api_key=${this.tmdbKey}`;
+      `&append_to_response=credits,videos,external_ids,alternative_titles,translations,images,${type === 'movie' ? 'release_dates' : 'content_ratings'}&include_video_language=fr,en,null&include_image_language=fr,en,null&api_key=${this.tmdbKey}`;
     const r = await this.fetchJson(url, 'TMDB');
     if (r.success === false) throw new NotFoundException('Fiche introuvable sur TMDB');
 
@@ -551,6 +552,7 @@ export class MetadataService {
       },
       info: {
         kind: type,
+        minAge: minAgeFromTmdb(type, r), // cote d'âge (section Enfants de Seeduction TV)
         originalTitle: original || null,
         tagline: r.tagline || null,
         releaseDate: date || null,
@@ -1201,6 +1203,45 @@ export class MetadataService {
   private async tmdbTrailerFor(type: 'movie' | 'tv', id: string | number): Promise<Trailer | null> {
     const r = await this.fetchJson(`${TMDB_API}/${type}/${encodeURIComponent(String(id))}?append_to_response=videos&include_video_language=fr,en,null&api_key=${this.tmdbKey}`, 'TMDB');
     return pickTrailer(r?.videos?.results) ?? (await this.tmdbTrailerFallback(type, id, r?.number_of_seasons));
+  }
+
+  /**
+   * Cote d'âge des films et des séries dont la fiche ne l'a pas encore (affichée sur la fiche ; la section « Enfants » de Seeduction TV n'accepte un titre
+   * qu'une fois la réponse connue, d'où les titres familiaux et jeunesse d'abord). Soixante titres toutes les cinq minutes (une demande et une écriture chacun).
+   */
+  @Cron('*/5 * * * *')
+  async rateTitles() {
+    if (!this.tmdbKey) return;
+    const rows = await this.prisma.$queryRaw<{ metaSource: string; metaExternalId: string; kind: string | null; imdbId: string | null; ids: string[] }[]>`
+      SELECT t."metaSource", t."metaExternalId", COALESCE(c."contentKind", pc."contentKind")::text AS kind, MAX(t.metadata->>'imdbId') AS "imdbId", array_agg(t.id) AS ids
+      FROM "Torrent" t JOIN "Category" c ON c.id = t."categoryId" LEFT JOIN "Category" pc ON pc.id = c."parentId"
+      WHERE t."metaSource" IN ('tmdb', 'tvmaze') AND t."metaExternalId" IS NOT NULL AND t.status::text <> 'REJECTED'
+        AND COALESCE(c."contentKind", pc."contentKind")::text IN ('FILM', 'SERIE') AND (t.metadata->'minAge') IS NULL
+      GROUP BY 1, 2, 3 ORDER BY bool_or(t.genres && ${KID_GENRE_WRITINGS}::text[]) DESC, MAX(t."createdAt") DESC LIMIT 60`;
+    for (const t of rows) {
+      try {
+        const minAge = await this.tmdbMinAge(t);
+        await this.prisma.$executeRaw`UPDATE "Torrent" SET metadata = jsonb_set(CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END, '{minAge}', to_jsonb(${minAge}::int)) WHERE id = ANY(${t.ids}::text[])`;
+      } catch (err: any) {
+        this.logger.warn(`Cote d'âge de ${t.metaSource}:${t.metaExternalId} : ${err?.message ?? err}`); // redemandée au prochain passage
+      }
+    }
+  }
+
+  private async tmdbMinAge(t: { metaSource: string; metaExternalId: string; kind: string | null; imdbId: string | null }): Promise<number> {
+    let type: 'movie' | 'tv' = t.kind === 'SERIE' ? 'tv' : 'movie';
+    let id = t.metaExternalId;
+    if (t.metaSource === 'tvmaze') {
+      // Une fiche TVmaze est rattachée à TMDB par son identifiant IMDb ; sans lui, aucune cote connue.
+      if (!t.imdbId) return -1;
+      const f = await this.fetchJson(`${TMDB_API}/find/${encodeURIComponent(t.imdbId)}?external_source=imdb_id&api_key=${this.tmdbKey}`, 'TMDB');
+      const tv = f?.tv_results?.[0]; const movie = f?.movie_results?.[0];
+      if (!tv && !movie) return -1;
+      type = tv ? 'tv' : 'movie';
+      id = String((tv ?? movie).id);
+    }
+    const r = await this.fetchJson(`${TMDB_API}/${type}/${encodeURIComponent(id)}/${type === 'movie' ? 'release_dates' : 'content_ratings'}?api_key=${this.tmdbKey}`, 'TMDB');
+    return r?.success === false ? -1 : minAgeFromTmdb(type, r);
   }
 
   /**

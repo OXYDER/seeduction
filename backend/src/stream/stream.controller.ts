@@ -48,14 +48,14 @@ export class StreamController {
    * transporte aussi la position de lecture courante (voir StreamService.pingWatching).
    */
   @Post('watching')
-  watching(@Body() body: { passkey: string; torrentId: string; positionSeconds?: number; durationSeconds?: number; fileIndex?: number }, @Headers('user-agent') ua?: string) {
-    return this.streamService.pingWatching(body?.passkey, body?.torrentId, body?.positionSeconds, body?.durationSeconds, body?.fileIndex, ua);
+  watching(@Body() body: { passkey: string; torrentId: string; positionSeconds?: number; durationSeconds?: number; fileIndex?: number; profileId?: string }, @Headers('user-agent') ua?: string) {
+    return this.streamService.pingWatching(body?.passkey, body?.torrentId, body?.positionSeconds, body?.durationSeconds, body?.fileIndex, ua, body?.profileId);
   }
 
   /** Dernière position connue pour ce fichier, identifiée par la passkey (lecteur Android) : la reprise suit le membre d'un appareil à l'autre. */
   @Get('resume')
-  resume(@Query('passkey') passkey: string, @Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string) {
-    return this.streamService.resumeByPasskey(passkey, String(torrentId ?? ''), Math.max(0, Math.floor(Number(fileIndex) || 0)));
+  resume(@Query('passkey') passkey: string, @Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Query('profileId') profileId?: string) {
+    return this.streamService.resumeByPasskey(passkey, String(torrentId ?? ''), Math.max(0, Math.floor(Number(fileIndex) || 0)), profileId);
   }
 
   /** Appelé une fois à la fermeture du lecteur : revient au statut immédiatement plutôt que d'attendre l'expiration. */
@@ -68,7 +68,7 @@ export class StreamController {
   @UseGuards(JwtAuthGuard)
   @Get('position/:torrentId')
   getPosition(@Param('torrentId') torrentId: string, @Req() req: any) {
-    return this.streamService.getPosition(req.user.accountId ?? req.user.userId, torrentId);
+    return this.streamService.getPosition(req.user.userId, torrentId);
   }
 
   /** « Continuer à regarder » (accueil) : ce qui est en cours et les épisodes suivants disponibles. */
@@ -82,7 +82,7 @@ export class StreamController {
   @UseGuards(JwtAuthGuard)
   @Delete('continue/:torrentId')
   forget(@Param('torrentId') torrentId: string, @Req() req: any) {
-    return this.streamService.forgetPosition(req.user.accountId ?? req.user.userId, torrentId);
+    return this.streamService.forgetPosition(req.user.userId, torrentId);
   }
 
   @Get(':torrentId')

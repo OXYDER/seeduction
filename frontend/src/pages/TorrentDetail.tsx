@@ -135,6 +135,9 @@ export default function TorrentDetail() {
   // sous-catégorie qui n'a pas son propre type de contenu.
   const contentKind = resolveContentKind(torrent.category, torrent.category?.parent);
   const isVideoKind = VIDEO_KINDS.has(contentKind ?? '');
+  // Cote d'âge (TMDB) des films et séries : « G », « 8+ », « 13+ »… ; rien quand aucune cote n'est connue.
+  const minAge = torrent.metadata?.minAge;
+  const ageBadge = isVideoKind && typeof minAge === 'number' && minAge >= 0 ? <span className="badge age" title="Cote d'âge">{minAge === 0 ? 'G' : `${minAge}+`}</span> : null;
 
   const uploadedBanner = justUploaded && (
     <div className="panel ornate">
@@ -250,6 +253,7 @@ export default function TorrentDetail() {
             <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
               {torrent.freeleech && <span className="badge freeleech">FREELEECH</span>}
               {torrent.doubleUpload && <span className="badge double">DOUBLE UPLOAD</span>}
+              {ageBadge}
               {torrent.metadata?.tagline && <span className="muted" style={{ fontStyle: 'italic' }}>« {torrent.metadata.tagline} »</span>}
             </div>
             <FacetChips attrs={torrent.attrs} categoryId={torrent.categoryId ?? torrent.category?.id} />
@@ -369,6 +373,7 @@ export default function TorrentDetail() {
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {torrent.freeleech && <span className="badge freeleech">FREELEECH</span>}
             {torrent.doubleUpload && <span className="badge double">DOUBLE UPLOAD</span>}
+            {ageBadge}
           </div>
           <ReleaseTags torrent={torrent} />
         </div>

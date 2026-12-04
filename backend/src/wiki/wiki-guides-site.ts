@@ -1329,25 +1329,25 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `Référence : [url=/wiki/connexion-et-securite]Connexion, mot de passe oublié et 2FA[/url].`,
     },
     {
-      title: 'Compte famille : profils et PIN',
+      title: 'Compte famille : profils et NIP',
       slug: 'guide-compte-famille',
-      keywords: 'famille, profil, pin, enfant, parent, contrôle parental, droits, supervision, qui est-ce',
+      keywords: 'famille, profil, nip, pin, enfant, parent, contrôle parental, droits, supervision, qui est-ce',
       content:
         `Le compte famille permet à plusieurs personnes d'utiliser Seeduction avec un seul compte, chacune avec son profil. Pratique pour des enfants, un conjoint ou des colocs, avec un contrôle parental.\n\n` +
         `[b]Activer et créer des profils[/b]\n` +
         `1. Dans le menu, clique sur [b]👨‍👩‍👧 Famille[/b] (visible depuis le profil principal).\n` +
-        `2. Choisis un [b]PIN à 4 chiffres[/b] pour toi.\n` +
-        `3. Crée jusqu'à 4 profils en tout (le tien compris) : nom, avatar, PIN.\n\n` +
+        `2. Si tu veux, choisis un [b]NIP à 4 chiffres[/b] pour toi (facultatif, mais conseillé si des enfants utilisent le compte).\n` +
+        `3. Crée jusqu'à 4 profils en tout (le tien compris) : nom, avatar et, au choix, un NIP.\n\n` +
         `[b]Utiliser les profils[/b]\n` +
-        `À chaque connexion, après le mot de passe, l'écran [b]« Qui est-ce ? »[/b] demande le profil et son PIN. Pour changer de profil : [b]↔ Changer de profil[/b]. Après 5 PIN erronés, le profil est verrouillé 10 minutes.\n\n` +
+        `À chaque connexion, après le mot de passe, l'écran [b]« Qui est-ce ? »[/b] demande le profil (et son NIP s'il en a un). Pour changer de profil : [b]↔ Changer de profil[/b]. Après 5 NIP erronés, le profil est verrouillé 10 minutes.\n\n` +
         `[b]Régler les droits de chaque profil[/b]\n` +
-        `Avec le bouton [b]🔑 Droits[/b], le profil principal décide pour chacun : contenu adulte, envoi de torrents, dépense des points, téléchargement, messagerie, commentaires et forum.\n\n` +
+        `Avec le bouton [b]🔑 Droits[/b], le profil principal décide pour chacun : contenu adulte, envoi de torrents, dépense des points, téléchargement, messagerie, commentaires et forum. La case [b]🧒 contenu pour enfants seulement[/b] limite Seeduction TV aux films et séries pour enfants quand ce profil est choisi.\n\n` +
         `[b]Ce qui est commun et ce qui est personnel[/b]\n` +
         `• Commun : ratio, upload, seed, hit & run, passkey, points, invitations, mot de passe, 2FA, courriel, clés API (seul le profil principal y touche).\n` +
         `• Propre à chaque profil : messagerie et amis, favoris, collections, commentaires, notes, notifications, affichage et recommandations.\n\n` +
         `[b]Superviser[/b]\n` +
         `Le profil principal voit un journal d'activité (connexions, téléchargements, recherches, commentaires…) et peut lire les conversations de chaque profil. Préviens les membres de ta famille. Un profil peut être bloqué puis débloqué.\n\n` +
-        `Référence : [url=/wiki/compte-famille]Compte famille : profils et codes PIN[/url].`,
+        `Référence : [url=/wiki/compte-famille]Compte famille : profils et NIP[/url].`,
     },
   ],
 };

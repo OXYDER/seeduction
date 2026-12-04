@@ -18,12 +18,14 @@ import { VodAdultService } from './vod-adult.service';
 import { adultTitle, NOT_WATCHABLE_SLUG } from '../common/utils/adult-vod';
 import { cleanGenres, countGenres, genreKey, canonicalGenres, type GenreCount } from '../common/utils/genres';
 import { createMemo } from '../common/utils/memo';
+import { loadPerms } from '../common/utils/family-perms';
+import { ageLabel, isKidRelease, KID_AGE_LIMIT, KID_BANNED_WRITINGS, KID_GENRE_WRITINGS } from '../common/utils/kids';
 
 /** Qui regarde : le profil actif (famille) et le compte (ratio, positions de lecture, droits). */
 export interface VodViewer { userId: string; accountId: string; username: string; role: string; fam: boolean; adultPass?: string | null }
 
 /** Ce qu'une liste montre : tout le catalogue SANS les catégories adultes (jamais mélangées), ou la section XXX (elles seules, après le NIP). */
-type Scope = { xxx: false; hidden: string[] } | { xxx: true; only: string[] };
+type Scope = { xxx: false; hidden: string[]; kids?: boolean } | { xxx: true; only: string[]; kids?: false };
 
 type Kind = 'FILM' | 'SERIE';
 const PAIR_TTL_MS = 5 * 60_000;
@@ -32,6 +34,15 @@ const DEVICE_TTL_MS = 10 * 60_000;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans les caractères qu'on confond (0/O, 1/I/L)
 
 /** Une catégorie de film ou de série (une sous-catégorie sans type propre hérite de celui de sa catégorie parente). */
+const lower = (list: string[]) => list.map((g) => g.toLowerCase());
+/** Section « Enfants » (même règle que isKidRelease) : genre familial ou jeunesse, ni horreur ni thriller, cote demandée et de moins de 13 ans. */
+const KIDS_SQL = [
+  Prisma.sql`EXISTS (SELECT 1 FROM unnest(t.genres) g WHERE lower(g) = ANY(${lower(KID_GENRE_WRITINGS)}::text[]))`,
+  Prisma.sql`NOT EXISTS (SELECT 1 FROM unnest(t.genres) g WHERE lower(g) = ANY(${lower(KID_BANNED_WRITINGS)}::text[]))`,
+  Prisma.sql`CASE WHEN t.metadata->>'minAge' ~ '^-?[0-9]+$' THEN (t.metadata->>'minAge')::int < ${KID_AGE_LIMIT} ELSE false END`,
+];
+const KIDS_REFUSAL = "Ce titre n'est pas offert à ce profil.";
+
 const kindsWhere = (kinds: Kind[]) => ({ OR: [{ contentKind: { in: kinds } }, { contentKind: null, parent: { contentKind: { in: kinds } } }] });
 
 /** Nom de fichier vidéo, côté base de données (même liste que VIDEO_FILE). */
@@ -110,6 +121,11 @@ const titleOf = (row: any): string => {
   const main = metaOf(row)?.titles?.[0]?.title;
   if (typeof main === 'string' && main.trim()) return main.trim();
   return kindOf(row) === 'serie' ? seriesTitleOf(row.name) || releaseTitle(row.name) : releaseTitle(row.name);
+};
+/** « enfants », « enfants-film », « enfants-serie » : l'onglet Enfants et ses listes. */
+const kidsKind = (kind?: string): { kids: boolean; type: string } => {
+  const m = /^enfants(?:-(film|serie))?$/.exec(String(kind ?? ''));
+  return m ? { kids: true, type: m[1] ?? '' } : { kids: false, type: String(kind ?? '') };
 };
 const percentOf = (pos: number, dur: number | null) => (dur && dur > 0 ? Math.min(99, Math.round((pos / dur) * 100)) : null);
 
@@ -247,12 +263,23 @@ export class VodService {
   }
 
   /** Le catalogue ordinaire : les catégories adultes n'y apparaissent JAMAIS, même pour qui a activé le contenu adulte (elles ont leur section). */
-  private async publicScope(): Promise<Scope> {
-    return { xxx: false, hidden: await this.adult.adultCategoryIds() };
+  private async publicScope(kids = false): Promise<Scope> {
+    return { xxx: false, hidden: await this.adult.adultCategoryIds(), ...(kids ? { kids: true } : {}) };
+  }
+
+  /** Profil famille « contenu pour enfants seulement » (réglé sur le site par le profil principal). */
+  private async isKid(viewer: VodViewer): Promise<boolean> {
+    return viewer.userId !== viewer.accountId && (await loadPerms(this.prisma, viewer.userId)).kids;
+  }
+
+  /** Le catalogue tel que ce profil le voit ; `wantKids` : l'onglet Enfants, pour n'importe qui. */
+  private async scopeFor(viewer: VodViewer, wantKids = false): Promise<Scope> {
+    return this.publicScope(wantKids || (await this.isKid(viewer)));
   }
 
   /** La section XXX : seulement si le membre l'a activée sur le site et que l'appareil a passé le NIP. */
   private async xxxScope(viewer: VodViewer): Promise<Scope> {
+    if (await this.isKid(viewer)) throw new NotFoundException(KIDS_REFUSAL); // jamais 401 ni 403 : l'application se déconnecterait
     await this.gate.assertOpen(viewer.userId, viewer.adultPass);
     return { xxx: true, only: await this.adult.adultCategoryIds() };
   }
@@ -274,6 +301,7 @@ export class VodService {
     } else {
       conds.push(Prisma.sql`COALESCE(c."contentKind", pc."contentKind")::text IN (${Prisma.join(kinds)})`);
       if (scope.hidden.length) conds.push(Prisma.sql`NOT (t."categoryId" = ANY(${scope.hidden}::text[]))`);
+      if (scope.kids) conds.push(...KIDS_SQL);
     }
     // Une vidéo adulte sans fiche reste seule : regrouper sur le nom fondrait des scènes différentes d'un même studio.
     const sameContent = scope.xxx ? Prisma.sql`t.id` : Prisma.sql`regexp_replace(lower(t.name), '([._ ](19|20)[0-9]{2}|[._ ]s[0-9]{1,2}(e[0-9]{1,3})?)([._ ].*)?$', '')`;
@@ -335,15 +363,16 @@ export class VodService {
 
   /** Les genres unifiés et leur nombre de contenus (calcul gardé une minute : le menu et la liste d'un genre s'en servent). */
   private genreIndex(scope: Scope, kinds: Kind[]): Promise<GenreCount[]> {
-    return this.genreMemo.get(`${scope.xxx}:${kinds.join(',')}`, async () => countGenres(await this.prisma.$queryRaw<{ grp: string; genres: string[] | null }[]>(Prisma.sql`
+    return this.genreMemo.get(`${scope.xxx}:${!!scope.kids}:${kinds.join(',')}`, async () => countGenres(await this.prisma.$queryRaw<{ grp: string; genres: string[] | null }[]>(Prisma.sql`
       SELECT z.grp, z.genres FROM (${this.baseSql(scope, kinds)}) z WHERE cardinality(z.genres) > 0`)));
   }
 
   /** Les genres disponibles (au moins un seeder), avec le nombre de contenus. */
   async genres(viewer: VodViewer, kind?: string) {
     await this.assertAccess(viewer.accountId);
-    const scope = kind === 'xxx' ? await this.xxxScope(viewer) : await this.publicScope();
-    const kinds: Kind[] = kind === 'film' ? ['FILM'] : kind === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
+    const { kids, type } = kidsKind(kind);
+    const scope = kind === 'xxx' ? await this.xxxScope(viewer) : await this.scopeFor(viewer, kids);
+    const kinds: Kind[] = type === 'film' ? ['FILM'] : type === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
     return { genres: (await this.genreIndex(scope, kinds)).slice(0, 60).map(({ name, n }) => ({ name, n })) };
   }
 
@@ -357,13 +386,13 @@ export class VodService {
 
   async sagas(viewer: VodViewer) {
     await this.assertAccess(viewer.accountId);
-    return { items: await this.sagaItems(await this.publicScope(), 80) };
+    return { items: await this.sagaItems(await this.scopeFor(viewer), 80) };
   }
 
   /** Les films d'une saga disponibles sur le site, dans l'ordre de sortie. */
   async saga(viewer: VodViewer, id: string) {
     await this.assertAccess(viewer.accountId);
-    const { rows, items } = await this.cardsOf(await this.publicScope(), { kinds: ['FILM'], saga: String(id), sort: 'year_asc', limit: 40 });
+    const { rows, items } = await this.cardsOf(await this.scopeFor(viewer), { kinds: ['FILM'], saga: String(id), sort: 'year_asc', limit: 40 });
     if (rows.length === 0) throw new NotFoundException('Saga introuvable');
     return { id: String(id), name: String(rows[0].cname ?? '').replace(/\s*[-–:]?\s*(saga|collection)\s*$/i, '') || rows[0].cname, items };
   }
@@ -371,8 +400,9 @@ export class VodService {
   /** Liste paginée pour « Tout voir », les onglets Films / Séries, les genres, A–Z et la recherche. */
   async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; page?: string | number; size?: string | number }) {
     await this.assertAccess(viewer.accountId);
-    const scope = q.kind === 'xxx' ? await this.xxxScope(viewer) : await this.publicScope();
-    const kinds: Kind[] = q.kind === 'film' ? ['FILM'] : q.kind === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
+    const { kids, type } = kidsKind(q.kind);
+    const scope = q.kind === 'xxx' ? await this.xxxScope(viewer) : await this.scopeFor(viewer, kids);
+    const kinds: Kind[] = type === 'film' ? ['FILM'] : type === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
     const size = Math.max(6, Math.min(60, Math.floor(Number(q.size) || 30)));
     const page = Math.max(1, Math.floor(Number(q.page) || 1));
     const term = String(q.q ?? '').trim().slice(0, 80);
@@ -390,16 +420,16 @@ export class VodService {
   }
 
   /** « Reprendre la lecture » : seulement ce qui relève de la section affichée (jamais un titre adulte à l'accueil). */
-  private async resumeRail(viewer: VodViewer, xxx: boolean): Promise<VodItem[]> {
+  private async resumeRail(viewer: VodViewer, xxx: boolean, kids = false): Promise<VodItem[]> {
     const cont: any = await this.streams.continueWatching(viewer.accountId, viewer.userId).catch(() => ({ resume: [], next: [] }));
     const all = [...(cont.resume ?? []), ...(cont.next ?? [])];
     if (all.length === 0) return [];
     const [adultIds, rows] = await Promise.all([
       this.adult.adultCategoryIds(),
-      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true } }),
+      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true } }),
     ]);
     const rowOf = new Map(rows.map((r) => [r.id, r]));
-    const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && adultIds.includes(row.categoryId as string) === xxx; };
+    const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && adultIds.includes(row.categoryId as string) === xxx && (!kids || isKidRelease(row.genres, row.metadata)); };
     // Image large du titre (la fiche) pour des cartes en largeur, avec ce qu'il reste à voir.
     const backdropOf = (id: string) => { const m: any = rowOf.get(id)?.metadata; return typeof m?.backdrop === 'string' ? (m.backdrop as string) : null; };
     const titleFor = (r: any) => (xxx ? adultTitle(rowOf.get(r.torrentId)?.name ?? r.title) : r.title);
@@ -446,15 +476,52 @@ export class VodService {
   /** Pour le haut de l'application : le nom et l'avatar du membre (ou du profil), et le statut du COMPTE qui donne accès. */
   async me(userId: string, accountId: string) {
     const [u, account, reason] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, avatarUrl: true } }),
-      this.prisma.user.findUnique({ where: { id: accountId }, select: { donorUntil: true } }),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, avatarUrl: true, profileName: true } }),
+      this.prisma.user.findUnique({ where: { id: accountId }, select: { donorUntil: true, familyEnabled: true, username: true } }),
       this.access(accountId),
     ]);
-    return { username: u?.username ?? null, avatarUrl: u?.avatarUrl ?? null, status: vodStatusLine(reason, account?.donorUntil ?? null, vodEvent.name) };
+    return {
+      username: u?.username ?? null, avatarUrl: u?.avatarUrl ?? null, status: vodStatusLine(reason, account?.donorUntil ?? null, vodEvent.name),
+      // Compte famille : l'application demande « Qui regarde ? » à son ouverture.
+      family: !!account?.familyEnabled, profileId: userId, profileName: u?.profileName ?? account?.username ?? null, kids: userId !== accountId && (await loadPerms(this.prisma, userId)).kids,
+    };
+  }
+
+  /** L'accueil « Enfants » : l'onglet de tout le monde, et tout l'accueil d'un profil pour enfants. */
+  async kidsHome(viewer: VodViewer) {
+    await this.assertAccess(viewer.accountId);
+    const scope = await this.publicScope(true);
+    const get = (o: CardOpts) => this.cardsOf(scope, o);
+    const [resume, mine, fresh, top, films, series, genres, sagas] = await Promise.all([
+      this.resumeRail(viewer, false, true),
+      this.myList(viewer, scope),
+      get({ sort: 'new', limit: 24 }),
+      get({ sort: 'seeders', limit: 24 }),
+      get({ kinds: ['FILM'], sort: 'new', limit: 20 }),
+      get({ kinds: ['SERIE'], sort: 'new', limit: 20 }),
+      this.genreIndex(scope, ['FILM', 'SERIE']),
+      this.sagaItems(scope, 14),
+    ]);
+    // « Familial » et « Jeunesse » couvrent tout ici : les autres genres départagent.
+    const picked = genres.filter((g) => g.n >= 4 && g.name !== 'Familial' && g.name !== 'Jeunesse').slice(0, 3);
+    const genreRails = await Promise.all(picked.map(async (g) => ({ id: `genre-${g.name}`, title: g.name, items: (await get({ genre: g.name, sort: 'seeders', limit: 20 })).items, more: { kind: 'enfants', genre: g.name, sort: 'seeders' } })));
+    const heroes = this.heroesOf(fresh.rows, false);
+    const rails: VodRail[] = [
+      { id: 'continue', title: 'Reprendre la lecture', items: resume },
+      { id: 'mylist', title: 'Ma liste', items: mine },
+      { id: 'new', title: 'Nouveautés', items: fresh.items, more: { kind: 'enfants', sort: 'new' } },
+      { id: 'trending', title: 'Les préférés du moment', items: top.items.slice(0, 10), more: { kind: 'enfants', sort: 'seeders' } },
+      { id: 'films-new', title: 'Films', items: films.items, more: { kind: 'enfants-film', sort: 'new' } },
+      { id: 'series-new', title: 'Séries', items: series.items, more: { kind: 'enfants-serie', sort: 'new' } },
+      { id: 'sagas', title: 'Sagas', items: sagas },
+      ...genreRails,
+    ].filter((r) => r.items.length > 0);
+    return { hero: heroes[0] ?? null, heroes, rails, adult: { enabled: false } };
   }
 
   async home(viewer: VodViewer) {
     await this.assertAccess(viewer.accountId);
+    if (await this.isKid(viewer)) return this.kidsHome(viewer);
     const scope = await this.publicScope();
     const get = (o: CardOpts) => this.cardsOf(scope, o);
     const idsRail = (ids: string[]) => this.idsRail(scope, ids);
@@ -543,9 +610,11 @@ export class VodService {
     const t: any = await this.prisma.torrent.findFirst({ where: { id, status: 'APPROVED' }, select: DETAIL_SELECT });
     if (!t) throw new NotFoundException('Titre introuvable');
     const xxx = adultIds.includes(t.categoryId);
+    const kid = await this.isKid(viewer);
+    if (xxx && kid) throw new NotFoundException(KIDS_REFUSAL);
     if (xxx) await this.gate.assertOpen(viewer.userId, viewer.adultPass);
     else if (!['FILM', 'SERIE'].includes(t.category?.contentKind ?? t.category?.parent?.contentKind ?? '')) throw new NotFoundException('Titre introuvable');
-    const scope: Scope = xxx ? { xxx: true, only: adultIds } : { xxx: false, hidden: adultIds };
+    const scope: Scope = xxx ? { xxx: true, only: adultIds } : { xxx: false, hidden: adultIds, ...(kid ? { kids: true } : {}) };
     // Les autres versions viennent du même côté : le catalogue et la section XXX ne se mélangent jamais.
     const sameSide = xxx ? { categoryId: { in: adultIds } } : adultIds.length ? { categoryId: { notIn: adultIds } } : {};
 
@@ -564,6 +633,14 @@ export class VodService {
     }
     rows = rows.filter((r) => r.seeders >= 1).sort((a, b) => b.seeders - a.seeders || b.createdAt.getTime() - a.createdAt.getTime());
     if (rows.length === 0) rows = [t];
+    if (kid) {
+      // Un profil pour enfants ne voit que les versions qui lui sont permises ; aucune : le titre n'existe pas pour lui.
+      const marks = await this.prisma.torrent.findMany({ where: { id: { in: rows.map((r) => r.id as string) } }, select: { id: true, genres: true, metadata: true } });
+      const ok = new Set(marks.filter((m) => isKidRelease(m.genres, m.metadata)).map((m) => m.id));
+      rows = rows.filter((r) => ok.has(r.id));
+      if (rows.length === 0) throw new NotFoundException(KIDS_REFUSAL);
+      if (!ok.has(t.id)) return { scope, xxx, t: (await this.prisma.torrent.findFirst({ where: { id: rows[0].id }, select: DETAIL_SELECT })) as any, key, rows };
+    }
     return { scope, xxx, t, key, rows };
   }
 
@@ -573,7 +650,7 @@ export class VodService {
     const { scope, xxx, t, key, rows } = await this.loadGroup(viewer, id);
 
     const positions = await this.prisma.playbackPosition.findMany({
-      where: { userId: viewer.accountId, torrentId: { in: rows.map((r) => r.id) } },
+      where: { userId: viewer.userId, torrentId: { in: rows.map((r) => r.id) } }, // chaque profil a ses positions
       select: { torrentId: true, fileIndex: true, positionSeconds: true, durationSeconds: true },
     });
     const progress = new Map(positions.map((p) => [`${p.torrentId}:${p.fileIndex}`, p]));
@@ -727,6 +804,7 @@ export class VodService {
       synopsis: typeof m.overview === 'string' && m.overview.trim() ? m.overview.trim() : null,
       rating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 10) / 10 : null,
       runtime: Number(m.runtime) || null,
+      ageRating: xxx ? null : ageLabel(m),
       genres,
       versions: versionsOut, ...(episodes ? { episodes } : {}), saga, similar,
       connection: { mbps: prefs.mbps ?? null, minutes },
@@ -825,7 +903,7 @@ export class VodService {
     const ent = await this.prisma.entity.findFirst({ where: { id: String(id ?? ''), type: 'PERSON' }, select: { id: true, name: true, imageUrl: true } });
     if (!ent) throw new NotFoundException('Personne introuvable');
     const links = await this.prisma.torrentEntity.findMany({ where: { entityId: ent.id, role: { in: ['ACTOR', 'DIRECTOR', 'WRITER', 'CREATOR', 'PRODUCER'] } }, select: { torrentId: true, role: true }, take: 600 });
-    const { items } = links.length ? await this.cardsOf(await this.publicScope(), { ids: links.map((l) => l.torrentId), sort: 'year', limit: 60 }) : { items: [] as VodItem[] };
+    const { items } = links.length ? await this.cardsOf(await this.scopeFor(viewer), { ids: links.map((l) => l.torrentId), sort: 'year', limit: 60 }) : { items: [] as VodItem[] };
     return { id: ent.id, name: ent.name, photo: ent.imageUrl ?? null, roles: [...new Set(links.map((l) => l.role))], items };
   }
 
@@ -844,8 +922,10 @@ export class VodService {
   /** Jeton de lecture pour l'application : elle l'ouvre comme un lien seeduction://stream/<jeton> ; le .torrent remis porte `vod=1` (téléchargement non compté pour le spectateur). */
   async play(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown) {
     await this.assertAccess(viewer.accountId);
-    const t = await this.prisma.torrent.findUnique({ where: { id: String(torrentId ?? '') }, select: { status: true, seeders: true, categoryId: true, fileList: true } });
+    const t = await this.prisma.torrent.findUnique({ where: { id: String(torrentId ?? '') }, select: { status: true, seeders: true, categoryId: true, fileList: true, genres: true, metadata: true } });
     if (!t || t.status !== 'APPROVED') throw new NotFoundException('Titre introuvable');
+    // Profil pour enfants : la lecture elle-même est refusée (un lien, une carte ou une commande envoyée à l'appareil ne passent pas).
+    if ((await this.isKid(viewer)) && ((await this.adult.adultCategoryIds()).includes(t.categoryId as string) || !isKidRelease(t.genres, t.metadata))) throw new NotFoundException(KIDS_REFUSAL);
     // Contenu adulte : activé dans le compte ET NIP saisi sur l'appareil (423, jamais 403 : l'application ne doit pas se déconnecter).
     if ((await this.adult.adultCategoryIds()).includes(t.categoryId as string)) await this.gate.assertOpen(viewer.userId, viewer.adultPass);
     if (t.seeders < 1) throw new ConflictException('Plus aucun seeder pour cette version : réessaie plus tard ou choisis-en une autre.');

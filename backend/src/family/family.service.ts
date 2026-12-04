@@ -23,9 +23,9 @@ const ACTION_LABEL: Record<string, string> = {
 
 /**
  * Compte famille : jusqu'à 4 profils (le profil principal compris) sur un même compte. Chaque profil a son nom, son avatar
- * et un PIN à 4 chiffres obligatoire, demandé à chaque connexion et à chaque changement de profil. Le profil principal
- * (le compte lui-même) gère les autres : création, type (adulte / enfant), PIN, blocage, journal d'activité, et lecture
- * des conversations des profils enfants.
+ * et, si on veut, un NIP à 4 chiffres ; un profil qui en a un le demande à chaque connexion et à chaque changement de profil.
+ * Le profil principal (le compte lui-même) gère les autres : création, droits, NIP, blocage, journal d'activité, et lecture
+ * des conversations.
  */
 @Injectable()
 export class FamilyService {
@@ -34,8 +34,15 @@ export class FamilyService {
   // ------------------------------------------------------------------ outils
 
   private assertPin(pin: string) {
-    if (!PIN_FORMAT.test(String(pin ?? ''))) throw new BadRequestException('Le PIN doit contenir exactement 4 chiffres');
-    if (/^(\d)\1{3}$/.test(pin) || pin === '1234' || pin === '4321' || pin === '0123') throw new BadRequestException('Ce PIN est trop facile à deviner : évite 1234, 1111...');
+    if (!PIN_FORMAT.test(String(pin ?? ''))) throw new BadRequestException('Le NIP doit contenir exactement 4 chiffres');
+    if (/^(\d)\1{3}$/.test(pin) || pin === '1234' || pin === '4321' || pin === '0123') throw new BadRequestException('Ce NIP est trop facile à deviner : évite 1234, 1111...');
+  }
+
+  /** Le NIP est facultatif : vide = pas de NIP (null), sinon il est vérifié puis haché. */
+  private async pinData(pin: unknown) {
+    const value = String(pin ?? '');
+    if (value) this.assertPin(value);
+    return { pinHash: value ? await bcrypt.hash(value, 10) : null, pinFailures: 0, pinLockedUntil: null };
   }
 
   private async owner(accountId: string) {
@@ -67,21 +74,19 @@ export class FamilyService {
 
   // ------------------------------------------------------------------ activation et PIN principal
 
-  async enable(accountId: string, password: string, pin: string) {
+  async enable(accountId: string, password: string, pin?: string | null) {
     const owner = await this.owner(accountId);
     if (owner.familyEnabled) throw new BadRequestException('Le compte famille est déjà activé');
     if (!(await bcrypt.compare(password ?? '', owner.passwordHash))) throw new UnauthorizedException('Mot de passe incorrect');
-    this.assertPin(pin);
-    await this.prisma.user.update({ where: { id: accountId }, data: { familyEnabled: true, profileType: 'MASTER', pinHash: await bcrypt.hash(pin, 10), pinFailures: 0, pinLockedUntil: null } });
+    await this.prisma.user.update({ where: { id: accountId }, data: { familyEnabled: true, profileType: 'MASTER', ...(await this.pinData(pin)) } });
     return { enabled: true };
   }
 
-  async setMasterPin(accountId: string, password: string, pin: string) {
+  async setMasterPin(accountId: string, password: string, pin?: string | null) {
     const owner = await this.owner(accountId);
     if (!owner.familyEnabled) throw new BadRequestException("Le compte famille n'est pas activé");
     if (!(await bcrypt.compare(password ?? '', owner.passwordHash))) throw new UnauthorizedException('Mot de passe incorrect');
-    this.assertPin(pin);
-    await this.prisma.user.update({ where: { id: accountId }, data: { pinHash: await bcrypt.hash(pin, 10), pinFailures: 0, pinLockedUntil: null } });
+    await this.prisma.user.update({ where: { id: accountId }, data: await this.pinData(pin) });
     return { ok: true };
   }
 
@@ -99,19 +104,19 @@ export class FamilyService {
     return username;
   }
 
-  async createProfile(accountId: string, input: { name: string; pin: string; perms?: unknown; avatarUrl?: string | null }) {
+  async createProfile(accountId: string, input: { name: string; pin?: string | null; perms?: unknown; avatarUrl?: string | null }) {
     const owner = await this.owner(accountId);
     if (!owner.familyEnabled) throw new BadRequestException("Active d'abord le compte famille");
     const count = await this.prisma.user.count({ where: { parentId: accountId } });
     if (count + 1 >= MAX_PROFILES) throw new BadRequestException(`Un compte famille compte ${MAX_PROFILES} profils au maximum (le tien compris)`);
     const name = String(input.name ?? '').trim();
-    this.assertPin(input.pin);
+    const pin = await this.pinData(input.pin);
     const username = await this.assertNameFree(accountId, owner, name);
     const avatarUrl = input.avatarUrl && /^\/api\/covers\/[\w.-]+$/.test(input.avatarUrl) ? input.avatarUrl : null;
     const created = await this.prisma.user.create({
       data: {
         username, email: `profil-${randomBytes(8).toString('hex')}@profils.invalid`, passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 4), // aucun mot de passe utilisable : on entre par le compte
-        parentId: accountId, profileName: name, profileType: 'PROFILE', profilePerms: normalizePerms(input.perms), pinHash: await bcrypt.hash(input.pin, 10), avatarUrl,
+        parentId: accountId, profileName: name, profileType: 'PROFILE', profilePerms: normalizePerms(input.perms), pinHash: pin.pinHash, avatarUrl,
         role: 'USER', showAdult: false, defaultView: owner.defaultView, tipStyle: owner.tipStyle,
       },
     });
@@ -140,10 +145,10 @@ export class FamilyService {
     return this.card(updated, owner);
   }
 
-  async resetPin(accountId: string, profileId: string, pin: string) {
-    this.assertPin(pin);
+  /** Définit, change ou (vide) retire le NIP d'un profil. */
+  async resetPin(accountId: string, profileId: string, pin?: string | null) {
     const p = await this.ownProfile(accountId, profileId);
-    await this.prisma.user.update({ where: { id: p.id }, data: { pinHash: await bcrypt.hash(pin, 10), pinFailures: 0, pinLockedUntil: null } });
+    await this.prisma.user.update({ where: { id: p.id }, data: await this.pinData(pin) });
     return { ok: true };
   }
 
@@ -162,25 +167,26 @@ export class FamilyService {
     return { profiles: st.profiles };
   }
 
-  /** Vérifie le PIN du profil choisi (5 erreurs = profil verrouillé 10 minutes) et ouvre sa session. */
+  /** Ouvre la session du profil choisi ; s'il a un NIP, il est vérifié (5 erreurs = profil verrouillé 10 minutes). */
   async select(accountId: string, profileId: string, pin: string, ip: string | null) {
     const owner = await this.owner(accountId);
     if (!owner.familyEnabled) throw new BadRequestException("Le compte famille n'est pas activé");
     if (owner.status === 'BANNED') throw new UnauthorizedException('Compte banni');
     const p = profileId === owner.id ? owner : await this.ownProfile(accountId, profileId);
     if (p.profileBlocked) throw new ForbiddenException('Ce profil est bloqué par le profil principal');
-    if (!p.pinHash) throw new BadRequestException("Ce profil n'a pas encore de PIN : le profil principal doit en définir un");
-    if (p.pinLockedUntil && p.pinLockedUntil > new Date()) {
-      const mins = Math.ceil((p.pinLockedUntil.getTime() - Date.now()) / 60_000);
-      throw new ForbiddenException(`Trop d'essais : ce profil est verrouillé encore ${mins} minute${mins > 1 ? 's' : ''}`);
-    }
-    if (!(await bcrypt.compare(String(pin ?? ''), p.pinHash))) {
-      const failures = p.pinFailures + 1;
-      const lock = failures >= MAX_PIN_FAILURES;
-      await this.prisma.user.update({ where: { id: p.id }, data: { pinFailures: lock ? 0 : failures, pinLockedUntil: lock ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null } });
-      await this.record(accountId, p.id, 'pin_failed', null, null, null, ip);
-      if (lock) throw new ForbiddenException(`PIN incorrect : profil verrouillé ${LOCK_MINUTES} minutes`);
-      throw new ForbiddenException(`PIN incorrect (${MAX_PIN_FAILURES - failures} essai${MAX_PIN_FAILURES - failures > 1 ? 's' : ''} restant${MAX_PIN_FAILURES - failures > 1 ? 's' : ''})`); // 403 (pas 401) : le navigateur ne doit pas fermer la session sur une erreur de PIN
+    if (p.pinHash) {
+      if (p.pinLockedUntil && p.pinLockedUntil > new Date()) {
+        const mins = Math.ceil((p.pinLockedUntil.getTime() - Date.now()) / 60_000);
+        throw new ForbiddenException(`Trop d'essais : ce profil est verrouillé encore ${mins} minute${mins > 1 ? 's' : ''}`);
+      }
+      if (!(await bcrypt.compare(String(pin ?? ''), p.pinHash))) {
+        const failures = p.pinFailures + 1;
+        const lock = failures >= MAX_PIN_FAILURES;
+        await this.prisma.user.update({ where: { id: p.id }, data: { pinFailures: lock ? 0 : failures, pinLockedUntil: lock ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null } });
+        await this.record(accountId, p.id, 'pin_failed', null, null, null, ip);
+        if (lock) throw new ForbiddenException(`NIP incorrect : profil verrouillé ${LOCK_MINUTES} minutes`);
+        throw new ForbiddenException(`NIP incorrect (${MAX_PIN_FAILURES - failures} essai${MAX_PIN_FAILURES - failures > 1 ? 's' : ''} restant${MAX_PIN_FAILURES - failures > 1 ? 's' : ''})`); // 403 (pas 401) : le navigateur ne doit pas fermer la session sur une erreur de PIN
+      }
     }
     await this.prisma.user.update({ where: { id: p.id }, data: { pinFailures: 0, pinLockedUntil: null, lastSeenAt: new Date(), lastIp: ip ?? undefined } });
     await this.record(accountId, p.id, 'login', null, null, null, ip);
@@ -244,7 +250,7 @@ export class FamilyService {
     return {
       items: rows.map((r) => ({
         id: r.id, at: r.createdAt, profile: { id: r.profileId, ...(who.get(r.profileId) ?? { name: '(supprimé)', avatarUrl: null }) },
-        action: r.action, verb: r.action === 'pin_failed' ? 'PIN incorrect saisi' : ACTION_LABEL[r.action] ?? r.action,
+        action: r.action, verb: r.action === 'pin_failed' ? 'NIP incorrect saisi' : ACTION_LABEL[r.action] ?? r.action,
         target: r.targetType === 'torrent' ? { type: 'torrent', id: r.targetId, label: tName.get(r.targetId ?? '') ?? '(torrent supprimé)' }
           : r.targetType === 'user' ? { type: 'user', id: r.targetId, label: uName.get(r.targetId ?? '') ?? '(membre supprimé)' } : null,
         detail: r.detail, ip: r.ip,

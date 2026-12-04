@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 /** Profil actif d'un compte famille (absent pour un compte ordinaire). */
-export type PermKey = 'adult' | 'upload' | 'spend' | 'download' | 'messaging' | 'write';
+export type PermKey = 'adult' | 'upload' | 'spend' | 'download' | 'messaging' | 'write' | 'kids';
 export type Perms = Record<PermKey, boolean>;
 export const PERM_LABELS: Record<PermKey, string> = {
   adult: 'Contenu adulte (XXX)',
@@ -11,9 +11,10 @@ export const PERM_LABELS: Record<PermKey, string> = {
   download: 'Télécharger et lire les torrents',
   messaging: 'Messagerie, chat et appels',
   write: 'Commentaires et forum',
+  kids: 'Seeduction TV : contenu pour enfants seulement',
 };
 export const PERM_KEYS = Object.keys(PERM_LABELS) as PermKey[];
-export const DEFAULT_PERMS: Perms = { adult: false, upload: false, spend: false, download: true, messaging: true, write: true };
+export const DEFAULT_PERMS: Perms = { adult: false, upload: false, spend: false, download: true, messaging: true, write: true, kids: false };
 export interface ProfileInfo { name: string; perms: Perms; account: string; isMaster: boolean; familyId?: string }
 export interface AuthUser { id: string; username: string; role: string; passkey: string; profile?: ProfileInfo }
 

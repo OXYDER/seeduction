@@ -5,7 +5,7 @@ import { FamilyService } from './family.service';
 
 const ipOf = (req: any): string | null => (req.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() ?? req.ip ?? null;
 
-/** Seul le profil principal (le compte lui-même, après son PIN) gère le compte famille. */
+/** Seul le profil principal (le compte lui-même) gère le compte famille. */
 function assertMaster(req: any) {
   if (!req.user?.isMaster || req.user.scope !== 'profile') throw new ForbiddenException('Réservé au profil principal');
 }
@@ -29,7 +29,7 @@ export class FamilyController {
     return this.family.select(req.user.accountId, body?.profileId, body?.pin, ipOf(req));
   }
 
-  /** Changer de profil : on repasse par l'écran de choix (et donc par un PIN). */
+  /** Changer de profil : on repasse par l'écran de choix (et par le NIP du profil, s'il en a un). */
   @Post('exit')
   exit(@Request() req: any) {
     return this.family.exit(req.user.accountId);

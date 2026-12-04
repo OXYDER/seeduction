@@ -18,9 +18,13 @@ interface ChildMsg { id: string; at: string; type: string; content: string; imag
 
 const ACTIONS: [string, string][] = [
   ['', 'Toutes les actions'], ['login', 'Connexions'], ['download', 'Téléchargements'], ['play', 'Lectures'], ['view', 'Consultations'], ['search', 'Recherches'],
-  ['comment', 'Commentaires'], ['forum', 'Forum'], ['favorite', 'Favoris'], ['upload', 'Envois'], ['friend', 'Demandes d\'ami'], ['report', 'Signalements'], ['pin_failed', 'PIN incorrects'],
+  ['comment', 'Commentaires'], ['forum', 'Forum'], ['favorite', 'Favoris'], ['upload', 'Envois'], ['friend', 'Demandes d\'ami'], ['report', 'Signalements'], ['pin_failed', 'NIP incorrects'],
 ];
 const pinOk = (p: string) => /^\d{4}$/.test(p);
+const pinOkOrEmpty = (p: string) => p === '' || pinOk(p);
+/** Les droits (cochés = permis) ; « contenu pour enfants seulement » est à part : c'est une restriction. */
+const RIGHT_KEYS = PERM_KEYS.filter((k) => k !== 'kids');
+const restrictions = (perms: Perms) => RIGHT_KEYS.filter((k) => !perms[k]).length + (perms.kids ? 1 : 0);
 
 function PinInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return <input type="password" inputMode="numeric" autoComplete="off" maxLength={4} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))} style={{ width: 120 }} />;
@@ -53,7 +57,7 @@ export default function Family() {
       {flash && <div className="mod-flash" role="status">{flash}</div>}
       {!state.enabled
         ? <EnablePanel onEnabled={async () => {
-            // Le sélecteur de profil s'applique tout de suite : on repasse par l'écran de choix (et donc par le PIN).
+            // Le sélecteur de profil s'applique tout de suite : on repasse par l'écran de choix.
             const { data } = await api.post('/family/exit');
             login(data.accessToken, me!, 'account');
             window.location.assign('/profiles');
@@ -84,8 +88,8 @@ function EnablePanel({ onEnabled }: { onEnabled: () => Promise<void> }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    if (!pinOk(pin)) { setError('Le PIN doit contenir exactement 4 chiffres'); return; }
-    if (pin !== pin2) { setError('Les deux PIN ne sont pas identiques'); return; }
+    if (!pinOkOrEmpty(pin)) { setError('Le NIP doit contenir exactement 4 chiffres (ou rester vide)'); return; }
+    if (pin !== pin2) { setError('Les deux NIP ne sont pas identiques'); return; }
     setBusy(true);
     try { await api.post('/family/enable', { password, pin }); await onEnabled(); }
     catch (err: any) { setError(err.response?.data?.message ?? 'Activation impossible'); setBusy(false); }
@@ -96,19 +100,19 @@ function EnablePanel({ onEnabled }: { onEnabled: () => Promise<void> }) {
       <h3 style={{ margin: 0 }}>Un seul compte, un profil par membre de la famille</h3>
       <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
         <li>Jusqu'à <strong>4 profils</strong> (le tien compris), chacun avec son nom, son avatar, ses favoris, ses collections, sa messagerie et ses amis.</li>
-        <li>Chaque profil a un <strong>PIN à 4 chiffres</strong>, demandé à <strong>chaque connexion</strong> et à chaque changement de profil.</li>
+        <li>Tu peux mettre un <strong>NIP à 4 chiffres</strong> sur les profils que tu veux (<strong>facultatif</strong>) : il est demandé à <strong>chaque connexion</strong> et à chaque changement de profil.</li>
         <li>Le ratio, l'upload, le seed, la passkey, les points et la sécurité du compte restent communs. Seul toi (profil principal) peux y toucher.</li>
         <li>Tu as le <strong>contrôle complet</strong> : tu choisis ce que chaque profil peut faire (contenu adulte, envoi de torrents, dépenses de points, messagerie...), tu vois son <strong>activité</strong> (téléchargements, lectures, commentaires, recherches...), tu peux le <strong>bloquer</strong> et <strong>lire ses conversations</strong>. Prévins les membres de ta famille.</li>
         <li>Les profils s'affichent sur le site sous la forme « Nom·{'{ton pseudo}'} » : on voit toujours à quel compte ils appartiennent.</li>
       </ul>
       <label style={{ display: 'grid', gap: 4 }}><span className="muted">Ton mot de passe (pour confirmer)</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required style={{ maxWidth: 320 }} /></label>
       <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-        <label style={{ display: 'grid', gap: 4 }}><span className="muted">Ton PIN (4 chiffres)</span><PinInput value={pin} onChange={setPin} placeholder="••••" /></label>
-        <label style={{ display: 'grid', gap: 4 }}><span className="muted">Confirme ton PIN</span><PinInput value={pin2} onChange={setPin2} placeholder="••••" /></label>
+        <label style={{ display: 'grid', gap: 4 }}><span className="muted">Ton NIP (4 chiffres, facultatif)</span><PinInput value={pin} onChange={setPin} placeholder="••••" /></label>
+        <label style={{ display: 'grid', gap: 4 }}><span className="muted">Confirme ton NIP</span><PinInput value={pin2} onChange={setPin2} placeholder="••••" /></label>
       </div>
       {error && <div style={{ color: 'var(--danger)' }}>{error}</div>}
       <div><button type="submit" disabled={busy || !password}>{busy ? 'Activation…' : 'Activer le compte famille'}</button></div>
-      <p className="muted" style={{ margin: 0, fontSize: 12 }}>Après l'activation, tu repasseras par l'écran « Qui est-ce ? » pour entrer ton PIN.</p>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>Après l'activation, tu repasseras par l'écran « Qui est-ce ? » pour choisir ton profil.</p>
     </form>
   );
 }
@@ -133,8 +137,8 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!pinOk(pin)) { setError('Le PIN doit contenir exactement 4 chiffres'); return; }
-    if (pin !== pin2) { setError('Les deux PIN ne sont pas identiques'); return; }
+    if (!pinOkOrEmpty(pin)) { setError('Le NIP doit contenir exactement 4 chiffres (ou rester vide)'); return; }
+    if (pin !== pin2) { setError('Les deux NIP ne sont pas identiques'); return; }
     await run(async () => { await api.post('/family/profiles', { name: name.trim(), pin, perms }); setName(''); setPin(''); setPin2(''); }, '✓ Profil créé');
   }
 
@@ -149,8 +153,12 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
 
   const full = state.profiles.length >= state.max;
 
+  // Sans NIP sur le profil principal, n'importe qui peut y passer et contourner les restrictions des autres profils.
+  const unguarded = state.profiles.some((p) => p.isMaster && !p.hasPin) && state.profiles.some((p) => !p.isMaster && (p.perms.kids || !p.perms.adult || !p.perms.spend));
+
   return (
     <div className="grid">
+      {unguarded && <div className="panel" style={{ borderColor: 'var(--warning, #d9a441)' }}>⚠️ Ton profil principal n'a pas de NIP : un autre membre de la famille peut le choisir et contourner les restrictions. Ajoute-toi un NIP si ce n'est pas voulu.</div>}
       <div className="fam-list">
         {state.profiles.map((p) => (
           <div key={p.id} className={`fam-row${p.blocked ? ' blocked' : ''}`}>
@@ -159,14 +167,20 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <strong>{p.name}</strong>
                 <span className="muted">· {p.username}</span>
-                {p.isMaster ? <span className="fam-type MASTER">Principal</span> : <span className="muted" style={{ fontSize: 12 }}>{PERM_KEYS.filter((k) => !p.perms[k]).length ? `${PERM_KEYS.filter((k) => !p.perms[k]).length} restriction(s)` : 'Tous les droits'}</span>}
+                {p.isMaster ? <span className="fam-type MASTER">Principal</span> : <span className="muted" style={{ fontSize: 12 }}>{restrictions(p.perms) ? `${restrictions(p.perms)} restriction(s)` : 'Tous les droits'}</span>}
+                {!p.isMaster && p.perms.kids && <span className="fam-type">🧒 Enfant</span>}
+                <span className="muted" style={{ fontSize: 12 }}>{p.hasPin ? '🔒 NIP' : 'Sans NIP'}</span>
                 {p.blocked && <span className="inv-status disabled">Bloqué</span>}
               </div>
               {rightsFor === p.id && !p.isMaster && (
                 <div className="fam-rights">
-                  {PERM_KEYS.map((k) => (
+                  <label className="inv-check" style={{ margin: 0, gridColumn: '1 / -1' }}>
+                    <input type="checkbox" checked={p.perms.kids} disabled={busy} onChange={(e) => run(() => api.patch(`/family/profiles/${p.id}`, { perms: { kids: e.target.checked } }), '✓ Droits mis à jour')} />
+                    <strong>🧒 {PERM_LABELS.kids}</strong>
+                  </label>
+                  {RIGHT_KEYS.map((k) => (
                     <label key={k} className="inv-check" style={{ margin: 0 }}>
-                      <input type="checkbox" checked={p.perms[k]} disabled={busy} onChange={(e) => run(() => api.patch(`/family/profiles/${p.id}`, { perms: { [k]: e.target.checked } }), '✓ Droits mis à jour')} />
+                      <input type="checkbox" checked={p.perms[k]} disabled={busy || (k === 'adult' && p.perms.kids)} onChange={(e) => run(() => api.patch(`/family/profiles/${p.id}`, { perms: { [k]: e.target.checked } }), '✓ Droits mis à jour')} />
                       {PERM_LABELS[k]}
                     </label>
                   ))}
@@ -174,16 +188,18 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
               )}
               {pinFor === p.id && (
                 <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                  <PinInput value={newPin} onChange={setNewPin} placeholder="Nouveau PIN" />
-                  <button type="button" disabled={!pinOk(newPin) || busy} onClick={() => run(async () => { await api.post(`/family/profiles/${p.id}/pin`, { pin: newPin }); setPinFor(null); setNewPin(''); }, '✓ PIN modifié')}>Enregistrer</button>
+                  <PinInput value={newPin} onChange={setNewPin} placeholder="Nouveau NIP" />
+                  <button type="button" disabled={!pinOk(newPin) || busy} onClick={() => run(async () => { await api.post(`/family/profiles/${p.id}/pin`, { pin: newPin }); setPinFor(null); setNewPin(''); }, '✓ NIP enregistré')}>Enregistrer</button>
+                  {p.hasPin && <button type="button" className="danger" disabled={busy} onClick={() => run(async () => { await api.post(`/family/profiles/${p.id}/pin`, { pin: null }); setPinFor(null); setNewPin(''); }, '✓ NIP retiré')}>Retirer le NIP</button>}
                   <button type="button" className="secondary" onClick={() => { setPinFor(null); setNewPin(''); }}>Annuler</button>
                 </div>
               )}
               {p.isMaster && masterPinOpen && (
                 <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                   <input type="password" placeholder="Ton mot de passe" value={mpPassword} onChange={(e) => setMpPassword(e.target.value)} style={{ width: 180 }} />
-                  <PinInput value={mpPin} onChange={setMpPin} placeholder="Nouveau PIN" />
-                  <button type="button" disabled={!pinOk(mpPin) || !mpPassword || busy} onClick={() => run(async () => { await api.post('/family/master-pin', { password: mpPassword, pin: mpPin }); setMasterPinOpen(false); setMpPassword(''); setMpPin(''); }, '✓ PIN modifié')}>Enregistrer</button>
+                  <PinInput value={mpPin} onChange={setMpPin} placeholder="Nouveau NIP" />
+                  <button type="button" disabled={!pinOk(mpPin) || !mpPassword || busy} onClick={() => run(async () => { await api.post('/family/master-pin', { password: mpPassword, pin: mpPin }); setMasterPinOpen(false); setMpPassword(''); setMpPin(''); }, '✓ NIP enregistré')}>Enregistrer</button>
+                  {p.hasPin && <button type="button" className="danger" disabled={!mpPassword || busy} title="Ton mot de passe est requis" onClick={() => run(async () => { await api.post('/family/master-pin', { password: mpPassword, pin: null }); setMasterPinOpen(false); setMpPassword(''); setMpPin(''); }, '✓ NIP retiré')}>Retirer le NIP</button>}
                   <button type="button" className="secondary" onClick={() => setMasterPinOpen(false)}>Annuler</button>
                 </div>
               )}
@@ -194,11 +210,11 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
                   <label className="secondary fam-file">📷 Avatar<input type="file" accept="image/*" hidden onChange={(e) => { uploadAvatar(p, e.target.files?.[0]); e.target.value = ''; }} /></label>
                   <button type="button" className={`secondary${rightsFor === p.id ? ' on' : ''}`} onClick={() => setRightsFor(rightsFor === p.id ? null : p.id)}>🔑 Droits</button>
                   <button type="button" className="secondary" onClick={() => { const n = window.prompt('Nouveau nom du profil (2 à 16 caractères, sans espace) :', p.name); if (n && n.trim() !== p.name) run(() => api.patch(`/family/profiles/${p.id}`, { name: n.trim() }), '✓ Profil renommé'); }}>Renommer</button>
-                  <button type="button" className="secondary" onClick={() => { setPinFor(pinFor === p.id ? null : p.id); setNewPin(''); }}>Changer le PIN</button>
+                  <button type="button" className="secondary" onClick={() => { setPinFor(pinFor === p.id ? null : p.id); setNewPin(''); }}>{p.hasPin ? 'Changer le NIP' : 'Ajouter un NIP'}</button>
                   <button type="button" className={p.blocked ? '' : 'danger'} disabled={busy} onClick={() => run(() => api.post(`/family/profiles/${p.id}/block`, { blocked: !p.blocked }), p.blocked ? '✓ Profil débloqué' : '✓ Profil bloqué')}>{p.blocked ? 'Débloquer' : 'Bloquer'}</button>
                 </>
               )}
-              {p.isMaster && <button type="button" className="secondary" onClick={() => setMasterPinOpen((v) => !v)}>Changer mon PIN</button>}
+              {p.isMaster && <button type="button" className="secondary" onClick={() => setMasterPinOpen((v) => !v)}>{p.hasPin ? 'Mon NIP' : 'Ajouter mon NIP'}</button>}
             </div>
           </div>
         ))}
@@ -211,16 +227,18 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
             <label><span className="muted">Nom du profil (2 à 16 caractères, sans espace)</span><input value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N}_-]/gu, ''))} maxLength={16} required /></label>
           </div>
           <div>
+            <label className="inv-check" style={{ margin: '0 0 4px' }}><input type="checkbox" checked={perms.kids} onChange={(e) => setPerms({ ...perms, kids: e.target.checked, adult: e.target.checked ? false : perms.adult })} /><strong>🧒 {PERM_LABELS.kids}</strong></label>
+            <p className="muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Quand ce profil est choisi à l'ouverture de Seeduction TV, l'application ne montre que des films et des séries pour enfants.</p>
             <div className="muted" style={{ marginBottom: 6 }}>Ce que ce profil a le droit de faire (modifiable à tout moment)</div>
             <div className="fam-rights">
-              {PERM_KEYS.map((k) => (
-                <label key={k} className="inv-check" style={{ margin: 0 }}><input type="checkbox" checked={perms[k]} onChange={(e) => setPerms({ ...perms, [k]: e.target.checked })} />{PERM_LABELS[k]}</label>
+              {RIGHT_KEYS.map((k) => (
+                <label key={k} className="inv-check" style={{ margin: 0 }}><input type="checkbox" checked={perms[k]} disabled={k === 'adult' && perms.kids} onChange={(e) => setPerms({ ...perms, [k]: e.target.checked })} />{PERM_LABELS[k]}</label>
               ))}
             </div>
           </div>
           <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <label style={{ display: 'grid', gap: 4 }}><span className="muted">PIN (4 chiffres)</span><PinInput value={pin} onChange={setPin} placeholder="••••" /></label>
-            <label style={{ display: 'grid', gap: 4 }}><span className="muted">Confirme le PIN</span><PinInput value={pin2} onChange={setPin2} placeholder="••••" /></label>
+            <label style={{ display: 'grid', gap: 4 }}><span className="muted">NIP (4 chiffres, facultatif)</span><PinInput value={pin} onChange={setPin} placeholder="••••" /></label>
+            <label style={{ display: 'grid', gap: 4 }}><span className="muted">Confirme le NIP</span><PinInput value={pin2} onChange={setPin2} placeholder="••••" /></label>
           </div>
           <div><button type="submit" disabled={busy || name.length < 2}>Créer le profil</button></div>
         </form>
