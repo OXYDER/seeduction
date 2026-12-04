@@ -6,6 +6,7 @@ import org.libtorrent4j.AlertListener
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.CacheFlushedAlert
 import org.libtorrent4j.SessionParams
 import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.TorrentFlags
@@ -18,6 +19,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.security.MessageDigest
 
 /** Où est un fichier du torrent, en octets et en morceaux (« pièces ») : sert à savoir quels morceaux couvrent une zone du fichier. */
 class FileMap(val ti: TorrentInfo, val fileIndex: Int) {
@@ -31,6 +33,13 @@ class FileMap(val ti: TorrentInfo, val fileIndex: Int) {
     fun pieceAt(pos: Long): Int = ((offset + pos.coerceIn(0, (size - 1).coerceAtLeast(0))) / pieceLength).toInt()
     val firstPiece: Int get() = pieceAt(0)
     val lastPiece: Int get() = pieceAt(size - 1)
+
+    /** Position dans le fichier du début et de la fin (exclue) d'un morceau ; peuvent déborder du fichier si le morceau est partagé avec un voisin. */
+    fun pieceStart(p: Int): Long = p.toLong() * pieceLength - offset
+    fun pieceEnd(p: Int): Long = pieceStart(p) + ti.pieceSize(p)
+
+    /** Le morceau est-il tout entier dans ce fichier (et le torrent a-t-il des empreintes SHA-1) : peut-on le vérifier en relisant ce seul fichier ? */
+    fun canVerify(p: Int): Boolean = pieceStart(p) >= 0 && pieceEnd(p) <= size && ti.infoHashes().hasV1()
 }
 
 /** Ce qu'on affiche à l'écran sur une lecture ou un partage. */
@@ -61,6 +70,9 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     fun isMuted(hash: String): Boolean = hash in muted
     private val tracker = TrackerClient(this)
     private val announces = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Nombre de « écritures vidées sur le disque » confirmées par libtorrent, par torrent (voir flushToDisk). */
+    private val flushes = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+    private fun flushCount(hash: String) = flushes.getOrPut(hash) { java.util.concurrent.atomic.AtomicInteger() }
     private val events = java.util.ArrayDeque<String>()
 
     /** Les derniers événements utiles au diagnostic (réponses et erreurs du tracker, connexions de pairs), les plus récents en dernier. */
@@ -84,6 +96,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
                     AlertType.TRACKER_REPLY, AlertType.TRACKER_ERROR, AlertType.TRACKER_WARNING, AlertType.TORRENT_ERROR,
                     AlertType.LISTEN_SUCCEEDED, AlertType.LISTEN_FAILED, AlertType.PEER_ERROR, AlertType.FASTRESUME_REJECTED -> note(alert.message())
                     AlertType.SAVE_RESUME_DATA -> writeResume(alert as SaveResumeDataAlert)
+                    AlertType.CACHE_FLUSHED -> flushCount((alert as CacheFlushedAlert).handle().infoHash().toHex()).incrementAndGet()
                     else -> {}
                 }
             }
@@ -264,6 +277,19 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         }
     }
 
+    /** Attend que les écritures en cours de ce torrent soient terminées (au plus 10 s). */
+    fun flushToDisk(handle: TorrentHandle, cancelled: () -> Boolean) {
+        val done = flushCount(handle.infoHash().toHex())
+        val before = done.get()
+        handle.flushCache()
+        val until = System.currentTimeMillis() + 10_000
+        while (done.get() == before) {
+            if (cancelled()) throw IOException("annulé")
+            if (System.currentTimeMillis() > until) { Journal.log("écriture sur le disque non confirmée"); return }
+            Thread.sleep(10)
+        }
+    }
+
     /** Début du fichier + dernier morceau (l'index d'un .mkv / .mp4 est souvent à la fin) : prêts pour lancer la lecture ? Renvoie la part prête, de 0 à 1. */
     fun prebuffer(handle: TorrentHandle, map: FileMap): Float {
         val head = map.pieceAt((Config.PREBUFFER_BYTES - 1).coerceAtMost(map.size - 1))
@@ -302,6 +328,7 @@ class PieceInputStream(
 ) : InputStream() {
     private var pos = start
     private var raf: RandomAccessFile? = null
+    private var onDisk = -1 // dernier morceau dont les octets sont confirmés sur le disque
 
     private fun open(): RandomAccessFile {
         raf?.let { return it }
@@ -320,28 +347,49 @@ class PieceInputStream(
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         if (pos > endInclusive) return -1
+        if (len == 0) return 0
         onRead()
-        val chunk = minOf(len.toLong(), endInclusive - pos + 1, 256L * 1024).toInt()
+        val piece = map.pieceAt(pos)
+        // Jamais plus d'un morceau à la fois : chacun est confirmé sur le disque avant d'être servi.
+        val chunk = minOf(len.toLong(), endInclusive - pos + 1, 256L * 1024, map.pieceEnd(piece) - pos).toInt()
         engine.ensure(handle, map, pos, chunk, 150_000, cancelled)
         val f = open()
-        // Un morceau déclaré « reçu » n'est pas toujours déjà visible sur le disque (l'écriture se termine juste après) : on relit un court instant
-        // plutôt que de servir des zéros (artefacts dans la vidéo) ou une fin de fichier trop tôt.
-        var n = 0
-        for (attempt in 0..30) {
-            f.seek(pos)
-            n = f.read(b, off, chunk)
-            if (n > 0 && !allZero(b, off, n)) break
-            if (cancelled()) throw IOException("annulé")
-            Thread.sleep(100)
-        }
+        if (piece != onDisk) { awaitOnDisk(f, piece); onDisk = piece }
+        f.seek(pos)
+        val n = f.read(b, off, chunk)
         if (n <= 0) throw IOException("Lecture impossible à la position $pos")
         pos += n
         return n
     }
 
-    private fun allZero(b: ByteArray, off: Int, n: Int): Boolean {
-        for (i in off until off + n) if (b[i].toInt() != 0) return false
-        return true
+    /**
+     * Un morceau déclaré « reçu » n'est pas toujours déjà sur le disque (libtorrent l'écrit par blocs de 16 Kio, qui peuvent finir après) : le lire trop tôt
+     * donne des zéros (artefacts dans la vidéo). On compare donc l'empreinte de ce qui est sur le disque à celle du torrent ; de vrais zéros passent tout de suite.
+     * Un morceau partagé avec un fichier voisin ne peut pas être comparé ainsi : on demande alors à libtorrent de terminer ses écritures.
+     */
+    private fun awaitOnDisk(f: RandomAccessFile, piece: Int) {
+        if (!map.canVerify(piece)) { engine.flushToDisk(handle, cancelled); return }
+        val expected = map.ti.hashForPiece(piece).toHex()
+        val until = System.currentTimeMillis() + 30_000
+        while (sha1(f, map.pieceStart(piece), map.ti.pieceSize(piece)) != expected) {
+            if (cancelled()) throw IOException("annulé")
+            if (System.currentTimeMillis() > until) throw IOException("Le morceau $piece sur l'appareil ne correspond pas au torrent")
+            Thread.sleep(100)
+        }
+    }
+
+    private fun sha1(f: RandomAccessFile, start: Long, length: Int): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        val buf = ByteArray(minOf(length, 64 * 1024))
+        f.seek(start)
+        var left = length
+        while (left > 0) {
+            val n = f.read(buf, 0, minOf(left, buf.size))
+            if (n <= 0) break // fichier pas encore assez long : l'empreinte ne correspondra pas
+            digest.update(buf, 0, n)
+            left -= n
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
     }
 
     override fun available(): Int = 0

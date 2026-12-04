@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.9.1",
+    "date": "2026-12-04",
+    "notes": [
+      "Corrigé : de brèves images brouillées pouvaient apparaître quand on regardait une vidéo en cours de téléchargement."
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-04",
     "notes": [

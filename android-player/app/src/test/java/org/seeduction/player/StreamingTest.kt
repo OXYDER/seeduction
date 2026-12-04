@@ -16,9 +16,11 @@ import org.libtorrent4j.TorrentBuilder
 import org.libtorrent4j.TorrentInfo
 import java.io.File
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Random
+import kotlin.concurrent.thread
 
 /**
  * Essai du vrai moteur sur le PC : un seeder local (libtorrent) partage un fichier de 8 Mo, le lecteur le télécharge et le sert par morceaux (lecture au milieu, à la fin, par HTTP avec Range)
@@ -47,9 +49,18 @@ class StreamingTest {
         sp.isEnableDht = false
         sp.isEnableLsd = false
         seeder.start(SessionParams(sp))
-        seeder.download(TorrentInfo(torrent), src)
-        // le seeder vérifie son fichier avant de pouvoir le partager
-        val hash = TorrentInfo(torrent).infoHash()
+        seed(torrent, src)
+
+        downloads = tmp.newFolder("dl")
+        resumes = tmp.newFolder("resume")
+        engine = TorrentEngine(downloads, resumes)
+        engine.start()
+    }
+
+    /** Le seeder vérifie son fichier avant de pouvoir le partager. */
+    private fun seed(bytes: ByteArray, parent: File) {
+        seeder.download(TorrentInfo(bytes), parent)
+        val hash = TorrentInfo(bytes).infoHash()
         val until = System.currentTimeMillis() + 30_000
         while (System.currentTimeMillis() < until) {
             val h = seeder.find(hash)
@@ -57,11 +68,6 @@ class StreamingTest {
             Thread.sleep(200)
         }
         assertTrue("le seeder n'est pas prêt", seeder.find(hash)?.status()?.isSeeding == true)
-
-        downloads = tmp.newFolder("dl")
-        resumes = tmp.newFolder("resume")
-        engine = TorrentEngine(downloads, resumes)
-        engine.start()
     }
 
     @After fun tearDown() {
@@ -144,6 +150,66 @@ class StreamingTest {
         engine.remove(handle)
         assertTrue(engine.find(hash) == null)
         assertTrue(engine.fileOf(map).exists())
+    }
+
+    private fun writeAt(file: File, pos: Long, bytes: ByteArray) = RandomAccessFile(file, "rw").use { it.seek(pos); it.write(bytes) }
+
+    /** libtorrent peut annoncer un morceau reçu avant la fin de son écriture : on l'imite en effaçant une zone à cheval sur deux morceaux, réécrite un peu après. */
+    @Test fun waitsForBytesNotYetOnDisk() {
+        val handle = add()
+        val map = FileMap(handle.torrentFile(), 0)
+        waitFor("fichier non téléchargé") { engine.stats(handle, map, false).finished }
+        val file = engine.fileOf(map)
+        waitFor("fichier pas entièrement écrit") { file.readBytes().contentEquals(data) }
+        val hole = 8 * 256 * 1024 // début du 9e morceau
+        writeAt(file, hole.toLong(), ByteArray(32 * 1024))
+        val late = thread { Thread.sleep(700); writeAt(file, hole.toLong(), data.copyOfRange(hole, hole + 32 * 1024)) }
+        val got = PieceInputStream(engine, handle, map, file, 2_000_000, 2_299_999) { false }.use { it.readExactly(300_000) }
+        late.join()
+        assertArrayEquals(data.copyOfRange(2_000_000, 2_300_000), got)
+    }
+
+    /** Un fichier qui contient réellement de longues zones de zéros se lit sans attente. */
+    @Test fun realZerosAreServedWithoutDelay() {
+        val src = tmp.newFolder("zeros")
+        val content = ByteArray(4 * 1024 * 1024).also { Random(7).nextBytes(it); it.fill(0, 500_000, 3_500_000) }
+        val file = File(src, "zeros.mkv").also { it.writeBytes(content) }
+        val bytes = TorrentBuilder().path(file).pieceSize(256 * 1024).generate().entry().bencode()
+        seed(bytes, src)
+        val handle = engine.add(bytes, 0, listOf(TcpEndpoint("127.0.0.1", seederPort)))
+        val map = FileMap(handle.torrentFile(), 0)
+        waitFor("fichier non téléchargé") { engine.stats(handle, map, false).finished }
+        val began = System.currentTimeMillis()
+        val got = PieceInputStream(engine, handle, map, engine.fileOf(map), 0, map.size - 1) { false }.use { it.readExactly(content.size) }
+        val took = System.currentTimeMillis() - began
+        assertArrayEquals(content, got)
+        assertTrue("lecture ralentie par les zéros : $took ms", took < 2_000)
+    }
+
+    /** Pack de plusieurs fichiers : le premier et le dernier morceau d'un épisode contiennent aussi des octets de ses voisins. */
+    @Test fun readsAFileWhosePiecesAreSharedWithItsNeighbours() {
+        val src = tmp.newFolder("pack-src")
+        val dir = File(src, "pack").also { it.mkdirs() }
+        val random = Random(11)
+        val contents = listOf("e1.mkv", "e2.mkv", "e3.mkv").associateWith { name ->
+            ByteArray(1_000_000 + random.nextInt(500_000)).also { random.nextBytes(it); File(dir, name).writeBytes(it) }
+        }
+        // v1 seul, comme les torrents sans remplissage : les fichiers ne commencent pas sur une frontière de morceau
+        val bytes = TorrentBuilder().path(dir).pieceSize(256 * 1024).flags(TorrentBuilder.V1_ONLY).generate().entry().bencode()
+        seed(bytes, src)
+        val files = TorrentInfo(bytes).files()
+        val index = (0 until files.numFiles()).first { files.fileName(it) == "e2.mkv" }
+        val handle = engine.add(bytes, index, listOf(TcpEndpoint("127.0.0.1", seederPort)))
+        val map = FileMap(handle.torrentFile(), index)
+        assertTrue("le premier morceau devrait être partagé", !map.canVerify(map.firstPiece))
+        assertTrue("le dernier morceau devrait être partagé", !map.canVerify(map.lastPiece))
+        assertTrue(map.canVerify(map.firstPiece + 1))
+        val content = contents.getValue("e2.mkv")
+        val began = System.currentTimeMillis()
+        val got = PieceInputStream(engine, handle, map, engine.fileOf(map), 0, map.size - 1) { false }.use { it.readExactly(content.size) }
+        assertArrayEquals(content, got)
+        // l'écriture confirmée par libtorrent arrive tout de suite (pas le délai de secours de 10 s par morceau partagé)
+        assertTrue("confirmation d'écriture non reçue", System.currentTimeMillis() - began < 9_000)
     }
 
     @Test fun servesRangesOverHttpLikeVlc() {
