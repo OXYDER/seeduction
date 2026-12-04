@@ -389,7 +389,7 @@ def via_npm(args):
         elif host['proxy'] and not host['custom']:
             reason = "sa configuration NPM n'accepte pas le réglage « adresse réelle » : ré-enregistre-le dans NPM"
         elif host['proxy'] and port and host['port'] != port:
-            reason = "NPM l'envoie au port %s, le tunnel au port %s : corrige d'abord NPM" % (host['port'], port)
+            reason = "NPM l'envoie au port %s, le tunnel au port %s : mets le bon port des deux côtés, puis relance" % (host['port'], port)
         if reason:
             skipped.append((name, reason))
         else:
