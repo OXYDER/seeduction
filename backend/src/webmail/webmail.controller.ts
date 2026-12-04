@@ -109,6 +109,11 @@ export class WebmailController {
   @Post('admin/test')
   test(@Body() b: any, @Request() req: any) { return this.mail.test(viewerOf(req), b, b?.id); }
 
+  /** Les boîtes auxquelles un membre de l'équipe a accès, réglées d'un coup. */
+  @Roles('ADMIN', 'OWNER')
+  @Put('admin/members/:userId')
+  setMemberBoxes(@Param('userId') userId: string, @Body() b: any, @Request() req: any) { return this.mail.setMemberBoxes(viewerOf(req), userId, b?.mailboxIds, req.ip); }
+
   @Roles('ADMIN', 'OWNER')
   @Post('admin/mailboxes')
   create(@Body() b: any, @Request() req: any) { return this.mail.create(viewerOf(req), b, req.ip); }

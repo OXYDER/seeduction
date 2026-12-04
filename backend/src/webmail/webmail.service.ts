@@ -84,8 +84,30 @@ export class WebmailService {
     const admins = await this.prisma.user.findMany({ where: { role: { in: STAFF_ROLES as any }, status: 'ACTIVE', parentId: null }, select: { id: true, username: true, role: true }, orderBy: { username: 'asc' } });
     return {
       admins,
-      mailboxes: rows.map((r) => ({ ...this.view(r), imapHost: r.imapHost, imapPort: r.imapPort, imapSecure: r.imapSecure, smtpHost: r.smtpHost, smtpPort: r.smtpPort, smtpSecure: r.smtpSecure, username: r.username, passwordSet: !!openText(r.passwordSealed, PURPOSE), allowedUserIds: r.allowedUserIds })),
+      mailboxes: rows.map((r) => ({ ...this.view(r), imapHost: r.imapHost, imapPort: r.imapPort, imapSecure: r.imapSecure, smtpHost: r.smtpHost, smtpPort: r.smtpPort, smtpSecure: r.smtpSecure, username: r.username, passwordSet: !!openText(r.passwordSealed, PURPOSE), allowedUserIds: r.allowedUserIds, createdById: r.createdById ?? null })),
     };
+  }
+
+  /**
+   * Toutes les boîtes d'un membre de l'équipe d'un seul coup : `mailboxIds` sont celles auxquelles il doit avoir accès.
+   * Seules les boîtes que l'administrateur peut régler sont touchées ; les autres gardent leurs accès.
+   */
+  async setMemberBoxes(actor: Viewer, memberId: string, mailboxIds: unknown, ip?: string | null) {
+    const member = await this.prisma.user.findFirst({ where: { id: memberId, role: { in: STAFF_ROLES as any }, status: 'ACTIVE', parentId: null }, select: { id: true, username: true } });
+    if (!member) throw new NotFoundException("Membre de l'équipe introuvable");
+    if (!Array.isArray(mailboxIds)) throw new BadRequestException('Liste de boîtes attendue');
+    const wanted = new Set(mailboxIds.map(String));
+    const rows = ((await this.prisma.mailbox.findMany()) as Row[]).filter((r) => this.canManage(actor, r));
+    const changed: string[] = [];
+    for (const r of rows) {
+      const has = r.allowedUserIds.includes(member.id);
+      if (has === wanted.has(r.id)) continue;
+      const allowedUserIds = has ? r.allowedUserIds.filter((x) => x !== member.id) : [...r.allowedUserIds, member.id];
+      await this.prisma.mailbox.update({ where: { id: r.id }, data: { allowedUserIds } });
+      changed.push(`${has ? '−' : '+'} ${r.label}`);
+    }
+    if (changed.length) await this.audit.log(actor.userId, 'MAIL_MAILBOX_CONFIG', { action: 'access', member: member.username, boxes: changed.join(', ') }, ip);
+    return { ok: true, changed: changed.length };
   }
 
   private async clean(body: any, previous?: Row) {
