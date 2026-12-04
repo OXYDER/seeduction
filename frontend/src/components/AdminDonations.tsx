@@ -5,7 +5,7 @@ import Avatar from './Avatar';
 import Loading from './Loading';
 import WysiwygEditor from './WysiwygEditor';
 
-interface Tier { minAmount: number; label: string; days: number; freeleechDays: number; hnrDays: number; bonusPoints: number; invites: number }
+interface Tier { minAmount: number; label: string; days: number; freeleechDays: number; hnrDays: number; bonusPoints: number; uploadGb: number; invites: number }
 interface Config { enabled: boolean; currency: string; headline: string; text: string; howTo: string; links: { label: string; url: string }[]; goalMonthly: number; tiers: Tier[] }
 interface Overview {
   config: Config;
@@ -123,7 +123,7 @@ export default function AdminDonations() {
             <strong>Paliers et avantages</strong> <span className="muted">(le palier le plus haut dont le montant est atteint s'applique ; 0 = pas cet avantage)</span>
             <div style={{ overflowX: 'auto', marginTop: 6 }}>
               <table>
-                <thead><tr><th>Nom</th><th>Dès ({cfg.currency})</th><th>Statut (jours)</th><th>Freeleech (jours)</th><th>Hit &amp; run off (jours)</th><th>Points bonus</th><th>Invitations +</th><th /></tr></thead>
+                <thead><tr><th>Nom</th><th>Dès ({cfg.currency})</th><th>Statut (jours)</th><th>Freeleech (jours)</th><th>Hit &amp; run off (jours)</th><th>Points bonus</th><th>Upload (Go)</th><th>Invitations +</th><th /></tr></thead>
                 <tbody>
                   {cfg.tiers.map((t, i) => (
                     <tr key={i}>
@@ -133,6 +133,7 @@ export default function AdminDonations() {
                       <td>{numInput(t.freeleechDays, (n) => setTier(i, { freeleechDays: n }))}</td>
                       <td>{numInput(t.hnrDays, (n) => setTier(i, { hnrDays: n }))}</td>
                       <td>{numInput(t.bonusPoints, (n) => setTier(i, { bonusPoints: n }), 90)}</td>
+                      <td>{numInput(t.uploadGb ?? 0, (n) => setTier(i, { uploadGb: n }), 90)}</td>
                       <td>{numInput(t.invites, (n) => setTier(i, { invites: n }), 60)}</td>
                       <td><button type="button" className="secondary" onClick={() => setCfg({ ...cfg, tiers: cfg.tiers.filter((_, j) => j !== i) })}>✕</button></td>
                     </tr>
@@ -140,7 +141,7 @@ export default function AdminDonations() {
                 </tbody>
               </table>
             </div>
-            {cfg.tiers.length < 8 && <button type="button" className="secondary" style={{ marginTop: 6 }} onClick={() => setCfg({ ...cfg, tiers: [...cfg.tiers, { minAmount: 5, label: 'Nouveau palier', days: 30, freeleechDays: 0, hnrDays: 0, bonusPoints: 0, invites: 0 }] })}>＋ Ajouter un palier</button>}
+            {cfg.tiers.length < 8 && <button type="button" className="secondary" style={{ marginTop: 6 }} onClick={() => setCfg({ ...cfg, tiers: [...cfg.tiers, { minAmount: 5, label: 'Nouveau palier', days: 30, freeleechDays: 0, hnrDays: 0, bonusPoints: 0, uploadGb: 0, invites: 0 }] })}>＋ Ajouter un palier</button>}
           </div>
           <div><button type="button" disabled={busy} onClick={saveConfig}>Enregistrer les réglages</button></div>
         </div>
