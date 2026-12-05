@@ -37,6 +37,9 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
     private var job: Job? = null
     private var status: TextView? = null
     private var nextFetch = 0L
+    private var nextArchiveFetch = 0L
+    private var archives: List<LiveArchive> = emptyList()
+    private var archiveError: String? = null
     private val tv = act.isTv()
     private val side = act.dp(if (tv) 44 else 14)
 
@@ -53,6 +56,19 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         job = act.lifecycleScope.launch {
             // s'arrête dès que l'onglet ou l'application n'est plus à l'écran ; onShow relance
             while (isActive && view.parent != null && act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                if (SystemClock.elapsedRealtime() >= nextArchiveFetch) {
+                    try {
+                        archives = SiteApi.liveArchives(token)
+                        archiveError = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        archiveError = userMessage(e)
+                        Journal.log("reprises hockey : " + e.message)
+                    }
+                    nextArchiveFetch = SystemClock.elapsedRealtime() + 30_000
+                    data?.let { render(it) }
+                }
                 if (SystemClock.elapsedRealtime() >= nextFetch) {
                     try {
                         val fresh = HockeyApi.load(token)
@@ -104,6 +120,7 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
             g?.let { "${it.id}:${it.state}:${it.home.score}:${it.away.score}:${it.broadcast}:${it.remindAtMs}:${waitingRoomOpen(it, now)}:${directIsFor(it, d.direct, now)}" },
             d.direct.live, d.direct.title, d.available, d.remindersAllowed, Prefs(act).hockeyReminders,
             d.upcoming.joinToString { "${it.id}:${it.startMs}:${it.broadcast}:${it.state}" }, d.past.joinToString { "${it.id}" },
+            archives.joinToString { "${it.id}:${it.startedAt}:${it.durationSeconds}:${it.sizeBytes}" }, archiveError,
         ).joinToString("|")
         cover(null)
         if (next == signature) return
@@ -135,9 +152,45 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
             two.addView(past, LinearLayout.LayoutParams(0, WC, 1f))
             col.addView(two, LinearLayout.LayoutParams(MP, WC))
         } else { col.addView(upcoming); col.addView(past) }
+        col.addView(archiveSection(), LinearLayout.LayoutParams(MP, WC))
         tick()
         if (!first) scroller.post { scroller.scrollTo(0, y) }
         if (tv && (first || hadFocus)) main?.let { m -> m.post { if (m.isAttachedToWindow) m.requestFocus() } }
+    }
+
+    /** Les reprises des diffusions de hockey, directement sous les résultats. */
+    private fun archiveSection(): View = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(heading("Reprises des matchs"))
+        addView(note("Les trois dernières diffusions enregistrées sont conservées sur le serveur."))
+        if (archives.isEmpty()) {
+            addView(note(archiveError ?: "Aucune reprise disponible pour le moment. Les matchs enregistrés apparaîtront ici après leur diffusion."))
+        } else {
+            archives.forEach { archive ->
+                val card = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = roundRect(Ui.SURFACE, act.dpf(8f), Ui.LINE, act.dp(1))
+                    setPadding(act.dp(14), act.dp(12), act.dp(14), act.dp(12))
+                    clipChildren = false
+                    layoutParams = LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = act.dp(8) }
+                }
+                card.addView(act.label(archive.title, if (tv) 17f else 15f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
+                val date = archive.startedAt?.let { parseIso(it)?.let { ms -> gameDay(ms) + " · " + gameTime(ms) } } ?: "Date inconnue"
+                val duration = if (archive.durationSeconds > 0) {
+                    val mins = archive.durationSeconds / 60
+                    if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "${mins} min"
+                } else "Durée inconnue"
+                val size = if (archive.sizeBytes >= 1024L * 1024 * 1024) String.format(java.util.Locale.CANADA, "%.2f Go", archive.sizeBytes / (1024.0 * 1024 * 1024))
+                    else String.format(java.util.Locale.CANADA, "%.0f Mo", archive.sizeBytes / (1024.0 * 1024))
+                card.addView(act.label("$date  ·  $duration  ·  $size", 11.5f, Ui.MUTED).apply { setPadding(0, act.dp(5), 0, act.dp(10)) })
+                card.addView(act.pillButton("Regarder la reprise", R.drawable.ic_play, true) {
+                    act.startActivity(Intent(act, LiveActivity::class.java)
+                        .putExtra(LiveActivity.EXTRA_ARCHIVE_URL, archive.playbackUrl)
+                        .putExtra(LiveActivity.EXTRA_ARCHIVE_TITLE, archive.title))
+                }, LinearLayout.LayoutParams(WC, WC))
+                addView(card)
+            }
+        }
     }
 
     private fun heading(text: String) = act.sectionTitle(text, 12.5f).apply { layoutParams = LinearLayout.LayoutParams(WC, WC).apply { topMargin = act.dp(20); bottomMargin = act.dp(8) } }

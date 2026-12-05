@@ -21,6 +21,9 @@ class AppRelease(val version: String, val size: Long, val notes: String?, val ur
 /** Un direct en cours : l'adresse du flux sur le relais (jamais celle de la source) et le titre de l'émission. */
 class LiveInfo(val playbackUrl: String, val title: String)
 
+/** Une reprise conservée sur le relais : playlist HLS, métadonnées et taille. */
+data class LiveArchive(val id: String, val title: String, val startedAt: String?, val durationSeconds: Int, val sizeBytes: Long, val playbackUrl: String)
+
 /** Dialogue avec le site Seeduction (jeton de lecture, suivi « en train de regarder », sous-titres partagés). Aucune session web : tout passe par le jeton ou la passkey, comme le lecteur Windows. */
 object SiteApi {
     internal fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -76,6 +79,26 @@ object SiteApi {
         val url = o.optString("playbackUrl")
         if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url)) throw SiteException("Adresse du direct invalide.")
         LiveInfo(url, o.optString("title").ifEmpty { "Direct" })
+    }
+
+    /** Les trois dernières diffusions enregistrées. Le jeton de session de l'application protège cette liste. */
+    suspend fun liveArchives(token: String): List<LiveArchive> = withContext(Dispatchers.IO) {
+        val c = open(Config.SITE + "/api/live/archives", timeoutMs = 12000, token = token)
+        val text = readAll(c)
+        if (c.responseCode !in 200..299) {
+            val msg = try { JSONObject(text).optString("message") } catch (_: Exception) { "" }
+            throw SiteException(msg.ifEmpty { "Impossible de charger les reprises (" + c.responseCode + ")." })
+        }
+        val arr = JSONObject(text).optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (!o.optBoolean("ready")) return@mapNotNull null
+            val id = o.optString("id")
+            val url = o.optString("playbackUrl")
+            if (id.isBlank() || !Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url)) return@mapNotNull null
+            LiveArchive(id, o.optString("title").ifEmpty { "Diffusion enregistrée" },
+                o.optString("startedAt").ifEmpty { null }, o.optInt("durationSeconds"), o.optLong("sizeBytes"), url)
+        }
     }
 
     /** Dernière version Android publiée sur le site, ou null si rien n'est publié. */

@@ -399,7 +399,7 @@ class VodHomeActivity : AppCompatActivity() {
             if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
-        // Sept onglets : on resserre, pour que l'avatar reste à l'écran.
+        // Les onglets visibles s'adaptent à l'écran pour garder l'avatar accessible.
         val tight = tabs.size >= 7
         if (tv) bar.setPadding(dp(if (tight) 28 else 40), dp(9), dp(if (tight) 24 else 32), dp(9))
         navItems = tabs.map { (key, name, ic) ->

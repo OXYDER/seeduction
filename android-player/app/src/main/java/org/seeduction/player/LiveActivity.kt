@@ -53,6 +53,8 @@ class LiveActivity : AppCompatActivity() {
     /** Adresse du direct sur le relais : sert aux nouvelles tentatives sans redemander un jeton (il n'est valable qu'une fois). */
     private var playbackUrl: String? = null
     private var retries = 0
+    /** Une reprise est un fichier terminé : EndReached est normal et ne doit pas relancer le direct. */
+    private var archiveMode = false
 
     // Mode match (section Hockey) : on suit le site et la salle d'attente démarre la diffusion toute seule. Rien n'est ajouté sur l'image : le relais y écrit déjà le pointage.
     private var matchJob: Job? = null
@@ -107,10 +109,26 @@ class LiveActivity : AppCompatActivity() {
         matchJob?.cancel(); matchJob = null
         if (Prefs(this).kids) { showError("Le direct n'est pas offert à ce profil."); return }
         match = i.action == ACTION_MATCH
+        archiveMode = false
         hockey = null; offAirCount = 0
         // mode match : la salle d'attente reste lisible par-dessus la dernière image d'un direct terminé
         loading.setBackgroundColor(if (match) android.graphics.Color.parseColor("#E606080F") else android.graphics.Color.TRANSPARENT)
         if (match) { startMatch(i.getLongExtra(EXTRA_GAME, 0)); return }
+        val archiveUrl = i.getStringExtra(EXTRA_ARCHIVE_URL)
+        if (!archiveUrl.isNullOrBlank() && Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(archiveUrl)) {
+            job?.cancel()
+            releasePlayer()
+            archiveMode = true
+            retries = 0
+            playbackUrl = archiveUrl
+            titleText.text = "▶ " + (i.getStringExtra(EXTRA_ARCHIVE_TITLE) ?: "Reprise")
+            showLoading("Ouverture de la reprise…", "")
+            job = lifecycleScope.launch {
+                setLoading("Lecture de la reprise…", "Tu peux avancer, reculer ou mettre en pause.")
+                start(archiveUrl)
+            }
+            return
+        }
         val token = if (i.action == Intent.ACTION_VIEW) liveTokenOf(i.dataString) else null
         if (token == null) { showError("Aucun direct à ouvrir : touche « Ouvrir dans le lecteur Seeduction » sur la page « Canadiens en direct » du site."); return }
         job?.cancel()
@@ -156,13 +174,21 @@ class LiveActivity : AppCompatActivity() {
             MediaPlayer.Event.Playing -> { loading.visibility = View.GONE; bufferSpinner.visibility = View.GONE; retries = 0; showBar() }
             MediaPlayer.Event.Buffering -> bufferSpinner.visibility = if (ev.buffering < 100f && loading.visibility != View.VISIBLE) View.VISIBLE else View.GONE
             // Le relais met quelques secondes à se connecter au premier spectateur, et une coupure passagère est normale : on réessaie avant d'abandonner.
-            MediaPlayer.Event.EncounteredError, MediaPlayer.Event.EndReached -> retry()
+            MediaPlayer.Event.EncounteredError -> retry()
+            MediaPlayer.Event.EndReached -> if (archiveMode) {
+                playbackUrl = null
+                showError("La reprise est terminée.")
+            } else retry()
         }
     }
 
     private fun retry() {
         val url = playbackUrl ?: return
         if (retries >= MAX_RETRIES) {
+            if (archiveMode) {
+                showError("Impossible de lire cette reprise. Vérifie ta connexion et réessaie depuis l'onglet Reprises.")
+                return
+            }
             if (match) {
                 // La salle d'attente reprend : la diffusion repartira dès que le site l'annonce.
                 releasePlayer(); playbackUrl = null; retries = 0
@@ -342,5 +368,7 @@ class LiveActivity : AppCompatActivity() {
         private const val MAX_RETRIES = 6
         const val ACTION_MATCH = "org.seeduction.player.MATCH"
         const val EXTRA_GAME = "game"
+        const val EXTRA_ARCHIVE_URL = "archiveUrl"
+        const val EXTRA_ARCHIVE_TITLE = "archiveTitle"
     }
 }
