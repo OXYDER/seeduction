@@ -1358,7 +1358,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `1. Clique sur [b]👨‍👩‍👧 Famille[/b] (visible depuis le profil principal). Avec le menu de gauche, il est sous ton nom ; avec la barre du haut, clique sur ton nom (menu du compte).\n` +
         `2. Si tu veux, choisis un [b]NIP à 4 chiffres[/b] pour toi (facultatif, mais conseillé si des enfants utilisent le compte).\n` +
         `3. Crée jusqu'à 4 profils en tout (le tien compris) : nom, avatar et, au choix, un NIP.\n` +
-        `Avec [b]🎨 Avatar[/b], choisis parmi plus de 80 dessins (animaux, personnages, robots et monstres, objets) ou envoie ta photo. La même collection est proposée dans [b]Mon profil[/b].\n\n` +
+        `Avec [b]🎨 Avatar[/b], choisis parmi plus de 150 dessins (portraits, paysages, passions, emblèmes pour les adultes ; animaux, personnages, robots et monstres, objets) ou envoie ta photo. La même collection est proposée dans [b]Mon profil[/b].\n\n` +
         `[b]Utiliser les profils[/b]\n` +
         `À chaque connexion, après le mot de passe, l'écran [b]« Qui est-ce ? »[/b] demande le profil (et son NIP s'il en a un). Pour changer de profil : [b]↔ Changer de profil[/b]. Après 5 NIP erronés, le profil est verrouillé 10 minutes.\n\n` +
         `[b]Régler les droits de chaque profil[/b]\n` +

@@ -191,6 +191,7 @@ const people = [
 ];
 
 const GROUPS = [
+  ...require('./avatars-adultes.cjs')({ c, e, p, r, line, rot, both }),
   { key: 'animaux', label: 'Animaux', items: Object.entries(animals).map(([id, [name, tone, draw]]) => ({ id, name, tone, draw })) },
   { key: 'personnages', label: 'Personnages', items: people.map(([name, tone, o], i) => ({ id: `perso${String(i + 1).padStart(2, '0')}`, name, tone, draw: () => person(o) })) },
   { key: 'monstres', label: 'Robots et monstres', items: Object.entries(creatures).map(([id, [name, tone, draw]]) => ({ id, name, tone, draw })) },
@@ -199,11 +200,14 @@ const GROUPS = [
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
+  const ids = GROUPS.flatMap((g) => g.items.map((a) => a.id));
+  const bad = ids.filter((id, i) => !/^[a-z0-9]+$/.test(id) || ids.indexOf(id) !== i);
+  if (bad.length) throw new Error(`identifiants à corriger : ${bad.join(', ')}`);
   let n = 0;
   for (const g of GROUPS) {
     for (const a of g.items) {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 200 200">${bg(...BG[a.tone])}${a.draw()}</svg>`;
-      await sharp(Buffer.from(svg), { density: 192 }).resize(256, 256).png({ compressionLevel: 9, palette: true, quality: 92 }).toFile(path.join(OUT, `${a.id}.png`));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 200 200">${a.svg ? a.svg() : bg(...BG[a.tone]) + a.draw()}</svg>`;
+      await sharp(Buffer.from(svg), { density: 192 }).resize(256, 256).png(a.svg ? { compressionLevel: 9 } : { compressionLevel: 9, palette: true, quality: 92 }).toFile(path.join(OUT, `${a.id}.png`));
       n++;
     }
   }

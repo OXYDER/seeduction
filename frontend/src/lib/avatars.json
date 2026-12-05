@@ -1,5 +1,285 @@
 [
  {
+  "key": "portraits",
+  "label": "Portraits",
+  "items": [
+   {
+    "id": "portrait01",
+    "name": "Cheveux courts bruns"
+   },
+   {
+    "id": "portrait02",
+    "name": "Longs cheveux bruns"
+   },
+   {
+    "id": "portrait03",
+    "name": "Barbe et cheveux foncés"
+   },
+   {
+    "id": "portrait04",
+    "name": "Carré blond"
+   },
+   {
+    "id": "portrait05",
+    "name": "Lunettes et cheveux gris"
+   },
+   {
+    "id": "portrait06",
+    "name": "Chignon gris"
+   },
+   {
+    "id": "portrait07",
+    "name": "Tête rasée et barbe"
+   },
+   {
+    "id": "portrait08",
+    "name": "Cheveux afro"
+   },
+   {
+    "id": "portrait09",
+    "name": "Rousse aux cheveux mi-longs"
+   },
+   {
+    "id": "portrait10",
+    "name": "Barbe rousse"
+   },
+   {
+    "id": "portrait11",
+    "name": "Queue de cheval"
+   },
+   {
+    "id": "portrait12",
+    "name": "Crâne chauve et lunettes"
+   },
+   {
+    "id": "portrait13",
+    "name": "Barbe blanche"
+   },
+   {
+    "id": "portrait14",
+    "name": "Cheveux blancs courts"
+   },
+   {
+    "id": "portrait15",
+    "name": "Bouclettes châtaines"
+   },
+   {
+    "id": "portrait16",
+    "name": "Frange noire et lunettes"
+   },
+   {
+    "id": "portrait17",
+    "name": "Cheveux longs noirs"
+   },
+   {
+    "id": "portrait18",
+    "name": "Cheveux châtains en hauteur"
+   }
+  ]
+ },
+ {
+  "key": "paysages",
+  "label": "Paysages",
+  "items": [
+   {
+    "id": "paysmontagne",
+    "name": "Montagnes au couchant"
+   },
+   {
+    "id": "payslac",
+    "name": "Lac et sapins"
+   },
+   {
+    "id": "paysaurore",
+    "name": "Aurore boréale"
+   },
+   {
+    "id": "paysocean",
+    "name": "Soleil sur la mer"
+   },
+   {
+    "id": "paysville",
+    "name": "Ville la nuit"
+   },
+   {
+    "id": "paysdesert",
+    "name": "Dunes du désert"
+   },
+   {
+    "id": "paysphare",
+    "name": "Phare au bord de l'eau"
+   },
+   {
+    "id": "payschalet",
+    "name": "Chalet sous la neige"
+   },
+   {
+    "id": "paysautomne",
+    "name": "Érable d'automne"
+   },
+   {
+    "id": "paysplage",
+    "name": "Plage et palmier"
+   },
+   {
+    "id": "paysforet",
+    "name": "Forêt brumeuse"
+   },
+   {
+    "id": "payslune",
+    "name": "Clair de lune"
+   }
+  ]
+ },
+ {
+  "key": "passions",
+  "label": "Passions",
+  "items": [
+   {
+    "id": "pasphoto",
+    "name": "Photographie"
+   },
+   {
+    "id": "pasclap",
+    "name": "Cinéma"
+   },
+   {
+    "id": "pasbobine",
+    "name": "Bobine de film"
+   },
+   {
+    "id": "pasvinyle",
+    "name": "Disque vinyle"
+   },
+   {
+    "id": "pascafe",
+    "name": "Café"
+   },
+   {
+    "id": "pasvin",
+    "name": "Vin"
+   },
+   {
+    "id": "pasechecs",
+    "name": "Échecs"
+   },
+   {
+    "id": "paslivre",
+    "name": "Lecture"
+   },
+   {
+    "id": "pasvelo",
+    "name": "Vélo"
+   },
+   {
+    "id": "pasauto",
+    "name": "Voiture ancienne"
+   },
+   {
+    "id": "pastente",
+    "name": "Camping"
+   },
+   {
+    "id": "paspeche",
+    "name": "Pêche"
+   },
+   {
+    "id": "pashockey",
+    "name": "Hockey"
+   },
+   {
+    "id": "pasgolf",
+    "name": "Golf"
+   },
+   {
+    "id": "paspeinture",
+    "name": "Peinture"
+   },
+   {
+    "id": "pasmusique",
+    "name": "Musique"
+   },
+   {
+    "id": "pascuisine",
+    "name": "Cuisine"
+   },
+   {
+    "id": "pasjeu",
+    "name": "Jeux vidéo"
+   }
+  ]
+ },
+ {
+  "key": "emblemes",
+  "label": "Emblèmes",
+  "items": [
+   {
+    "id": "emblys",
+    "name": "Fleur de lys"
+   },
+   {
+    "id": "embboussole",
+    "name": "Rose des vents"
+   },
+   {
+    "id": "embeclair",
+    "name": "Éclair"
+   },
+   {
+    "id": "embflamme",
+    "name": "Flamme"
+   },
+   {
+    "id": "embdiamant",
+    "name": "Diamant"
+   },
+   {
+    "id": "embancre",
+    "name": "Ancre"
+   },
+   {
+    "id": "embarbre",
+    "name": "Arbre de vie"
+   },
+   {
+    "id": "embvague",
+    "name": "Grande vague"
+   },
+   {
+    "id": "embyinyang",
+    "name": "Yin et yang"
+   },
+   {
+    "id": "embinfini",
+    "name": "Infini"
+   },
+   {
+    "id": "embloup",
+    "name": "Loup géométrique"
+   },
+   {
+    "id": "embcerf",
+    "name": "Bois de cerf"
+   },
+   {
+    "id": "emberable",
+    "name": "Feuille d'érable"
+   },
+   {
+    "id": "embcroissant",
+    "name": "Lune et étoiles"
+   },
+   {
+    "id": "embmandala",
+    "name": "Mandala"
+   },
+   {
+    "id": "embsommet",
+    "name": "Sommet"
+   }
+  ]
+ },
+ {
   "key": "animaux",
   "label": "Animaux",
   "items": [
