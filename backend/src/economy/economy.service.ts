@@ -188,6 +188,12 @@ export class EconomyService {
     };
   }
 
+  /** Le freeleech personnel du compte (cadeau de bienvenue, récompense), s'il court encore : il couvre tous les torrents. */
+  async accountFreeleechUntil(userId: string): Promise<Date | null> {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { freeleechUntil: true } });
+    return u?.freeleechUntil && u.freeleechUntil > new Date() ? u.freeleechUntil : null;
+  }
+
   /**
    * « Mes seeds à terminer » : les torrents téléchargés dont l'obligation de seed (temps ou ratio) n'est pas encore remplie,
    * du plus urgent au moins urgent. `status` : hnr (déjà averti), idle (ne seede pas en ce moment), seeding (en cours).

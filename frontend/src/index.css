@@ -4978,3 +4978,7 @@ button.to-top {
 button.to-top:hover { background: var(--acc1, var(--gold)); color: var(--on-acc, #fff); }
 body:has(.mini-live) button.to-top { bottom: 270px; }
 @media (max-width: 900px) { button.to-top { right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); width: 42px; height: 42px; } }
+
+/* Freeleech : la pastille des listes et la ligne de la fiche d'un torrent. */
+.badge.fl-tag { white-space: nowrap; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(78, 224, 160, 0.45); }
+.fl-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid rgba(78, 224, 160, 0.45); border-radius: 9px; background: rgba(20, 83, 45, 0.82); color: #eafff4; font-size: 13px; line-height: 1.45; }

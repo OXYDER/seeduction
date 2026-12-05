@@ -17,6 +17,13 @@ export class PotController {
     return this.pot.state(accountOf(req));
   }
 
+  /** La barre du haut du site pendant un freeleech ou un double upload du pot. */
+  @UseGuards(JwtAuthGuard)
+  @Get('boost')
+  async boost() {
+    return { boost: await this.pot.boost() };
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('donate')
   donate(@Body('amount') amount: number, @Request() req: any) {

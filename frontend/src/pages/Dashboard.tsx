@@ -17,6 +17,7 @@ import { useTheme } from '../lib/theme';
 import TorrentLink from '../components/TorrentLink';
 import { getRankInfo } from '../lib/rank';
 import { CATEGORY_STYLE, type LayoutContext } from '../components/Layout';
+import FlTag from '../components/FlTag';
 
 interface Announcement {
   id: string;
@@ -192,7 +193,7 @@ function ClassicDashboard() {
                       <span>
                         <TorrentLink torrent={t} thumb={false} />{' '}
                         {timeAgo(t.createdAt) === "à l'instant" && <span className="badge new">NEW</span>}{' '}
-                        {t.freeleech && <span className="badge freeleech">FREELEECH</span>}
+                        <FlTag t={t} long />
                       </span>
                     </div>
                   </td>

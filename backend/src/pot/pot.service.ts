@@ -4,6 +4,7 @@ import { spendDonatedFirst } from '../common/utils/points';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DEFAULT_POT, MAX_REWARD_HOURS, PotConfig, nextAtHour, normalizePotConfig } from './pot.config';
+import { potBoost, type BoostGifts, type PotBoost } from './pot.boost';
 
 const DAY = 86400_000;
 const fmtDate = (d: Date) => d.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Toronto' });
@@ -194,6 +195,33 @@ export class PotService {
     await this.settings.set('potDoubleUpload', kept);
   }
 
+  /** Garde ce qui a été distribué avec une fenêtre de récompense, pour le détail de la barre du haut du site. */
+  private async addGifts(startsAt: Date, hours: number, lines: string[]) {
+    if (hours <= 0 || lines.length === 0) return;
+    const now = Date.now();
+    const kept = ((await this.settings.get<BoostGifts[]>('potGifts')) ?? []).filter((g) => new Date(g.endsAt).getTime() > now);
+    kept.push({ startsAt: startsAt.toISOString(), endsAt: new Date(startsAt.getTime() + hours * 3600_000).toISOString(), lines });
+    await this.settings.set('potGifts', kept);
+  }
+
+  private boostCache: { at: number; value: PotBoost & { name: string; icon: string } | null } | null = null;
+
+  /** La barre du haut du site : freeleech global ou double upload du pot en cours (null sinon). Gardé 30 secondes. */
+  async boost() {
+    if (this.boostCache && Date.now() - this.boostCache.at < 30_000) return this.boostCache.value;
+    const cfg = await this.config();
+    const now = new Date();
+    const [events, rawDouble, gifts] = await Promise.all([
+      this.prisma.freeleechEvent.findMany({ where: { createdById: null, title: { startsWith: `${cfg.icon} ${cfg.name}` }, endsAt: { gt: now } }, select: { startsAt: true, endsAt: true } }),
+      this.settings.get<any>('potDoubleUpload'),
+      this.settings.get<BoostGifts[]>('potGifts'),
+    ]);
+    const found = potBoost(events, Array.isArray(rawDouble) ? rawDouble : rawDouble ? [rawDouble] : [], gifts ?? [], now);
+    const value = found ? { ...found, name: cfg.name, icon: cfg.icon } : null;
+    this.boostCache = { at: Date.now(), value };
+    return value;
+  }
+
   /** Récompense d'un palier : freeleech et / ou double upload (après un freeleech déjà en cours), jetons pour les donateurs, pluie de points. */
   private async grantTier(cfg: PotConfig, tier: { freeleechHours: number; doubleUploadHours: number; tokens: number; rainPoints: number }, cycleId: string, label: string) {
     const fl = await this.settings.freeleechState();
@@ -213,6 +241,8 @@ export class PotService {
     }
     if (tier.rainPoints > 0) { const n = await this.rain({ ...cfg, rainPoints: tier.rainPoints }); if (n > 0) perks.push(`${tier.rainPoints} points offerts à chaque membre actif`); }
     if (perks.length === 0) return;
+    await this.addGifts(startsAt, Math.max(tier.freeleechHours, tier.doubleUploadHours), perks.filter((p) => p.includes('jeton') || p.includes('points')));
+    this.boostCache = null;
     this.logger.log(`${label} du pot atteint : ${perks.join(', ')}`);
     if (cfg.announce) await this.notifications.notifyAll({ category: 'pot', type: 'ANNOUNCEMENT', title: `${cfg.icon} ${cfg.name} : ${label} atteint !`, body: perks.join(' · '), link: '/pot' }).catch(() => undefined);
   }
@@ -265,6 +295,11 @@ export class PotService {
 
     await this.rewardDonors(cfg, cycleId);
     const rained = await this.rain(cfg);
+    await this.addGifts(startsAt, longest, [
+      cfg.rainPoints > 0 && rained > 0 ? `${cfg.rainPoints} points bonus offerts à chaque membre actif` : '',
+      cfg.rewardTokens > 0 ? `${cfg.rewardTokens} jeton${cfg.rewardTokens > 1 ? 's' : ''} freeleech pour chaque donateur` : '',
+    ].filter(Boolean));
+    this.boostCache = null;
 
     // Le pot suivant s'ouvre aussitôt : objectif proportionnel aux membres actifs, ou augmenté de X % ; l'excédent est reporté si prévu.
     let nextGoal = Math.max(100, Math.round(cycle.goal * (1 + cfg.goalGrowthPct / 100)));
@@ -319,7 +354,8 @@ export class PotService {
       cfg.rewardTokens > 0 ? `[b]${cfg.rewardTokens} jeton${cfg.rewardTokens > 1 ? 's' : ''} freeleech[/b] pour chaque donateur` : '',
     ].filter(Boolean).map((x) => `• ${x}`).join('\n');
     const body = `[b]Du ${fmtDate(startsAt)}\nau ${fmtDate(endsAt)}[/b]\n\n${perks}${r.fast ? '\n\n⚡ Pot rempli en un temps record : les récompenses durent plus longtemps !' : ''}\n\nMerci à tous les donateurs !`;
-    if (author) await this.prisma.announcement.create({ data: { title: `${cfg.icon} ${cfg.name} est plein !`, content: body, kind: 'EVENT', pinned: false, authorId: author.id } }).catch((e) => this.logger.warn(`Annonce du pot : ${e?.message ?? e}`));
+    // Un freeleech ou un double upload ne crée plus d'annonce « Événement » : la barre du haut du site le montre tant qu'il dure.
+    if (author && r.freeleechHours === 0 && r.doubleHours === 0) await this.prisma.announcement.create({ data: { title: `${cfg.icon} ${cfg.name} est plein !`, content: body, kind: 'EVENT', pinned: false, authorId: author.id } }).catch((e) => this.logger.warn(`Annonce du pot : ${e?.message ?? e}`));
     const what = r.freeleechHours > 0 ? 'Freeleech global' : r.doubleHours > 0 ? 'Double upload global' : 'Récompenses';
     await this.notifications.notifyAll({ category: 'pot', type: 'ANNOUNCEMENT', title: `${cfg.icon} ${cfg.name} est plein !`, body: now ? `${what} jusqu'au ${fmtDate(endsAt)}` : `${what} du ${fmtDate(startsAt)} au ${fmtDate(endsAt)}`, link: '/pot' }).catch(() => undefined);
   }

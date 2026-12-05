@@ -20,6 +20,7 @@ import TorrentGroups from './TorrentGroups';
 import CopyButton from './CopyButton';
 import PlayOnTvButton from './PlayOnTvButton';
 import { thumb } from '../lib/thumb';
+import FlTag from './FlTag';
 
 const VIDEO_KINDS = new Set(['FILM', 'SERIE', 'XXX', 'DOCUMENT']);
 
@@ -78,7 +79,7 @@ const styleOf = (t: any) => CATEGORY_STYLE[t.category?.slug ?? ''] ?? CATEGORY_S
 function Badges({ t, quality = true }: { t: any; quality?: boolean }) {
   return (
     <>
-      {t.freeleech && <span className="badge freeleech">FL</span>}{' '}
+      <FlTag t={t} />{' '}
       {t.doubleUpload && <span className="badge double">2x</span>}{' '}
       {quality && t.resolution && <span className="badge new">{t.resolution}</span>}{' '}
       {quality && t.hdr && <span className="badge double">HDR</span>}
@@ -382,7 +383,7 @@ function TorrentViewBody(props: TorrentViewProps) {
             <div className="poster-art"><Cover t={t} /><PosterTags t={t} /></div>
             <div className="poster-badges">
               <CategoryTag category={t.category} />
-              {t.freeleech && <span className="badge freeleech">FL</span>}
+              <FlTag t={t} />
               {t.doubleUpload && <span className="badge double">2x</span>}
             </div>
             {favorites.enabled && !props.leading && (

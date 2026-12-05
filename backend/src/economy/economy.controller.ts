@@ -16,9 +16,9 @@ export class EconomyController {
   /** Public : sert à afficher le bandeau « freeleech global » à tout le monde. */
   @UseGuards(JwtAuthGuard)
   @Get('freeleech')
-  async freeleech() {
+  async freeleech(@Request() req: any) {
     const state = await this.settings.freeleechState();
-    return { until: state.until, event: state.event, upcoming: state.upcoming };
+    return { until: state.until, event: state.event, upcoming: state.upcoming, accountUntil: await this.economy.accountFreeleechUntil(accountOf(req)) };
   }
 
   /** Public : tout le calendrier des freeleech (passés, en cours, à venir) sur une période, pour la page « Calendrier freeleech ». */

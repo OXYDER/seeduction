@@ -217,7 +217,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• L'encart [b]Participation[/b] liste les récompenses qui dépendent du nombre de membres différents qui ont donné (même un petit don compte).\n` +
         `• Les [b]meilleurs donateurs[/b] et les mécènes de tous les temps sont affichés.\n\n` +
         `[b]Quand le pot est plein[/b]\n` +
-        `Une annonce prévient tout le monde. Le freeleech démarre tout de suite ou après un court délai. Un nouveau pot s'ouvre ensuite. Les donateurs peuvent recevoir un bonus et une partie de leurs points peut leur être rendue.\n\n` +
+        `Une notification prévient tout le monde. Le freeleech démarre tout de suite ou après un court délai ; tant qu'il dure, une [b]fine barre en haut du site[/b] le montre (clique-la pour le détail). Un nouveau pot s'ouvre ensuite. Les donateurs peuvent recevoir un bonus et une partie de leurs points peut leur être rendue.\n\n` +
         `[b]Quand en profiter[/b]\n` +
         `Un freeleech global est le meilleur moment pour télécharger gros sans toucher à ton ratio : surveille le calendrier freeleech (accueil et page Points bonus).\n\n` +
         `Référence complète : [url=/wiki/pot-commun]Le pot commun[/url].`,
@@ -666,7 +666,10 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Qui y a accès ?[/b]\n` +
         `• Les [b]donateurs[/b] (tant que leur soutien est actif), les [b]membres fondateurs[/b] et les [b]uploaders[/b], ainsi que l'équipe.\n` +
         `• Les autres membres voient sur la page [url=/player]Seeduction TV[/url] que l'accès est réservé, avec un lien pour [url=/soutenir]soutenir le site[/url]. Si un don arrive à son terme, l'accès se ferme tout seul.\n` +
-        `• Pendant certains [b]événements[/b] (Noël, Halloween…), l'équipe peut [b]ouvrir Seeduction TV à tous les membres[/b] (Admin > Événements) : le catalogue et l'application sont alors accessibles à tout le monde jusqu'à la fin de l'événement.\n` +
+        `• Pendant chaque [b]freeleech de tout le site[/b], et pendant les [b]événements[/b] où l'équipe l'a choisi (Admin > Événements), Seeduction TV est [b]ouvert à tous les membres[/b], avec la date de fin affichée.\n` +
+        `• [b]Exception[/b] : un membre dont les téléchargements sont bloqués (ratio sous le minimum, ou trop de hit & run) n'y a pas droit, même pendant un freeleech. La page [url=/player]Seeduction TV[/url] lui dit pourquoi ; une fois la situation réglée, l'accès s'ouvre.\n` +
+        `• À la fin, un [b]délai de 4 heures[/b] permet de finir ce qui était commencé (non compté dans le ratio), sans lancer de nouveau titre.\n` +
+        `• L'application [b]prévient[/b] (version 1.13.0 ou plus) : une notification dit que Seeduction TV est ouvert et jusqu'à quand, puis un rappel dans les dernières heures. Elle reprend aussi ta session, sans rien retaper. Il faut s'y être déjà connecté une fois sur l'appareil (session de moins de 60 jours) ; « Déconnecter » coupe ces avis, tout comme Paramètres > Accès libre. Android peut retarder la notification de quelques heures, et beaucoup de télés ne montrent pas les notifications.\n` +
         `\n` +
         `[b]Lancer un titre depuis le site[/b]\n` +
         `• Seeduction TV est un service de [b]vidéo à la demande (VOD) basé sur BitTorrent[/b] : chaque titre se lit directement depuis les membres qui le partagent. Le contrôle se fait [b]sur l'appareil[/b] et [b]depuis le site[/b].\n` +

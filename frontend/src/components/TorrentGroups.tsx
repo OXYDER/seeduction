@@ -11,6 +11,7 @@ import CopyButton from './CopyButton';
 import MetaChips from './MetaChips';
 import { releaseGroup, teamSlug } from '../lib/releaseGroup';
 import { thumb } from '../lib/thumb';
+import FlTag from './FlTag';
 
 const RES_RANK = (r?: string | null) => (!r ? 0 : /^(4k|2160)/i.test(r) ? 5 : /1080/.test(r) ? 4 : /720/.test(r) ? 3 : /576|480/.test(r) ? 2 : 1);
 
@@ -110,7 +111,7 @@ export function VersionRow({ t, current, standalone, nameLink, star, actions, de
         <div className="vr-chips">
           {standalone && t.category && <CategoryTag category={t.category} />}
           <MetaChips t={t} inline />{/* date, langue, épisode, année, résolution, source, codec vidéo, format, codec audio (en dernier) */}
-          {t.freeleech && <span className="badge freeleech">FL</span>}
+          <FlTag t={t} />
           {t.status === 'DEAD' && <span className="vr-dead" title="Plus aucun seeder">☠️</span>}
           <span className="vr-uploader">{t.uploader && !t.anonymousUpload ? <UserLink user={t.uploader} /> : <span className="muted">Anonyme</span>}</span>
           {standalone && star}

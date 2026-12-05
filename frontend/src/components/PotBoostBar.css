@@ -1,0 +1,46 @@
+/* Barre du pot commun : mince et facile à voir, en haut du site, le temps du freeleech ou du double upload. */
+.pot-bar {
+  position: relative;
+  margin: 0 0 8px;
+  border: 1px solid rgba(232, 184, 75, 0.55);
+  border-radius: 10px;
+  background: linear-gradient(90deg, #14351f, #3a2e0c 55%, #14351f);
+  color: #fdf6e0;
+  font-size: 13px;
+  overflow: hidden;
+}
+.pot-bar::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: #e8b84b; }
+.pot-bar button.pot-bar-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.pot-bar button.pot-bar-line:hover { background: rgba(255, 255, 255, 0.06); transform: none; }
+.pot-bar-ic { font-size: 17px; line-height: 1; }
+.pot-bar-title { color: #ffe9a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pot-bar-left { white-space: nowrap; opacity: 0.85; }
+.pot-bar-more { margin-left: auto; white-space: nowrap; font-weight: 600; color: #ffe9a8; }
+.pot-bar-body { padding: 4px 18px 12px; border-top: 1px solid rgba(232, 184, 75, 0.3); line-height: 1.5; }
+.pot-bar-body p { margin: 8px 0 4px; }
+.pot-bar-body ul { margin: 4px 0; padding-left: 18px; }
+.pot-bar-body li { margin: 4px 0; }
+.pot-bar-body a { color: #ffe9a8; text-decoration: underline; }
+.pot-bar-links { display: flex; flex-wrap: wrap; gap: 16px; }
+@media (max-width: 620px) {
+  .pot-bar button.pot-bar-line { gap: 7px; padding: 6px 10px 6px 12px; font-size: 12.5px; }
+  .pot-bar-more { font-size: 0; }
+  .pot-bar-more span { font-size: 15px; }
+}

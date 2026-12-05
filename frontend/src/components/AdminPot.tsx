@@ -214,7 +214,7 @@ export default function PotAdmin() {
 
       <div className="panel grid" style={{ gap: 14 }}>
         <strong>Communication</strong>
-        {check('announce', 'Annonce et notification à tous quand le pot est plein', 'Publie une nouvelle (type « Événement ») et envoie une notification à chaque membre.')}
+        {check('announce', 'Annonce et notification à tous quand le pot est plein', 'Envoie une notification à chaque membre. Pendant un freeleech ou un double upload, une barre en haut du site le montre ; une nouvelle n’est publiée que pour une récompense sans durée.')}
         {check('milestones', 'Prévenir tout le monde à 50 % et à 90 %', 'Donne envie de finir le pot — mais envoie deux notifications à chaque membre par pot.')}
         <Field label="Message du bandeau freeleech (BBCode, facultatif)" hint="Affiché sous « En savoir plus » pendant la récompense. Vide = message automatique.">
           <textarea rows={3} value={cfg.message} maxLength={2000} onChange={(e) => set('message', e.target.value)} style={{ width: '100%' }} />

@@ -8,6 +8,7 @@ import CategoryTag from './CategoryTag';
 import PosterTags from './PosterTags';
 import SectionArt, { type ArtKind } from './SectionArt';
 import { thumb } from '../lib/thumb';
+import FlTag from './FlTag';
 
 /** Une carte d'affiche (pochette + titre + infos) avec l'infobulle riche au survol ; `reason` = pourquoi on te la propose. */
 export function PosterCard({ t }: { t: any }) {
@@ -24,7 +25,7 @@ export function PosterCard({ t }: { t: any }) {
         </div>
         <div className="poster-badges">
           <CategoryTag category={t.category} />
-          {t.freeleech && <span className="badge freeleech">FL</span>}
+          <FlTag t={t} />
           {t.doubleUpload && <span className="badge double">2x</span>}
         </div>
         <div className="poster-body">

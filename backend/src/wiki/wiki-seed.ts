@@ -168,6 +168,8 @@ export const WIKI_SEED: WikiSeedCategory[] = [
           `• [b]Freeleech global[/b] : un événement pour tout le site, pendant une durée donnée (annoncé dans les Nouvelles et visible dans le [url=/freeleech]calendrier du freeleech[/url] : sur l'accueil, le lien « Voir tout le calendrier » ouvre un vrai calendrier, mois par mois, avec les périodes passées, en cours et à venir).\n` +
           `• [b]Freeleech personnel[/b] : offert à toi seul jusqu'à une date donnée — le cadeau de bienvenue en est un exemple (voir [url=/wiki/cadeau-de-bienvenue]Le cadeau de bienvenue[/url]), le staff peut aussi t'en offrir un en récompense.\n` +
           `• [b]Jeton freeleech[/b] : acheté dans la boutique à points bonus, à dépenser sur UN torrent précis de ton choix — son téléchargement ne comptera pas dans ton ratio pendant 7 jours.\n\n` +
+          `[b]Comment le voir[/b] : la pastille [b]🆓 FL[/b] des listes et la ligne verte de la fiche d'un torrent signalent tout ce qui ne comptera pas dans ton ratio en ce moment (torrent en freeleech, freeleech global ou personnel ; un jeton est indiqué sur la fiche).\n\n` +
+          `[b]Seeduction TV[/b] est aussi ouvert à tous pendant un freeleech global, sauf aux membres dont les téléchargements sont bloqués ([url=/wiki/guide-cinema]détails[/url]).\n\n` +
           `[b]Double upload (2x)[/b] : un torrent marqué ainsi fait compter ton upload en double — se cumule avec le freeleech (tu peux avoir un torrent gratuit en download ET qui rapporte deux fois plus en upload).\n\n` +
           `[b]Le pot commun[/b] : quand les membres remplissent ensemble le pot avec leurs points bonus, un freeleech global (parfois avec un double upload) démarre pour tout le monde — voir [url=/wiki/pot-commun]Le pot commun[/url].`,
       },
@@ -187,7 +189,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
           `[b]Paliers de participation[/b] (si activés)\n` +
           `• Certaines récompenses dépendent du [b]nombre de membres différents[/b] qui ont donné (par exemple 20 donateurs), pas du montant : même un petit don compte. Elles apparaissent dans l'encart « Participation » de la page du pot.\n\n` +
           `[b]Quand le pot est plein[/b]\n` +
-          `• Une annonce prévient tout le monde. Le freeleech démarre tout de suite, ou après un court délai pour laisser le temps de prévenir ; s'il y a déjà un freeleech en cours, celui du pot commence juste après (jamais de superposition).\n` +
+          `• Une notification prévient tout le monde. Tant que la récompense dure, une [b]fine barre en haut du site[/b] la montre avec le temps restant ; un clic détaille ce qu'elle comprend (freeleech, double upload, cadeaux, Seeduction TV). Elle remplace l'ancienne annonce « Événement ». Le freeleech démarre tout de suite, ou après un court délai pour laisser le temps de prévenir ; s'il y a déjà un freeleech en cours, celui du pot commence juste après (jamais de superposition).\n` +
           `• Selon les réglages, la récompense peut aussi comprendre un [b]double upload global[/b] (avec sa propre durée), une [b]pluie de points[/b] pour tous les membres actifs, des [b]jetons freeleech[/b] pour les donateurs, et une durée prolongée si le pot se remplit [b]très vite[/b].\n` +
           `• Une partie des points donnés peut être rendue aux donateurs, et les trois meilleurs peuvent recevoir un bonus.\n` +
           `• Un nouveau pot s'ouvre aussitôt, parfois avec un objectif un peu plus grand.\n\n` +

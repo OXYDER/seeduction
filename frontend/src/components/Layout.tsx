@@ -54,6 +54,7 @@ import { useMailStore } from '../store/mail';
 import { PageLoading } from './Loading';
 import AccountMenu from './AccountMenu';
 import SeedObligations from './SeedObligations';
+import PotBoostBar from './PotBoostBar';
 import { useTheme } from '../lib/theme';
 import { PRESENCE_OPTIONS } from '../lib/presence';
 
@@ -863,6 +864,7 @@ function LayoutInner() {
         )}
 
         <div className="shell-main">
+          <PotBoostBar />
           {topBar && (
             <div className={`top-sticky${compact ? ' compact' : ''}`}>
               {topNavEl}
@@ -915,6 +917,7 @@ function LayoutInner() {
 
   return (
     <div>
+      <PotBoostBar />
       <div className="topbar">
         <Link to="/" className="row" style={{ gap: 8 }}>
           <img src="/logo-icon.png" alt="" width={26} height={26} />
