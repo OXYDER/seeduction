@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.14.2",
+    "date": "2026-12-05",
+    "notes": [
+      "Hockey : les diffusions live enregistrées sont maintenant disponibles dans la section Hockey, avec leur lecture directement dans Seeduction TV.",
+      "Les reprises ne sont pas dans un onglet séparé : elles sont regroupées avec les matchs et les résultats."
+    ]
+  },
+  {
     "version": "1.14.1",
     "date": "2026-12-05",
     "notes": [
