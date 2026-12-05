@@ -2396,6 +2396,15 @@ button.msgr-link-btn.danger { color: #ff8a8a; }
 .av-grid button img { width: 100%; height: 100%; display: block; border-radius: 50%; }
 .av-grid button:hover img, .av-grid button:focus-visible img { transform: scale(1.08); }
 .av-grid button.on { outline: 3px solid var(--accent, #e0b84a); outline-offset: 1px; }
+.wh-list { display: grid; gap: 10px; }
+.wh-row { display: flex; gap: 12px; padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.04); }
+.wh-cover { flex: 0 0 56px; height: 82px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,0.08); }
+.wh-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wh-text { flex: 1; min-width: 0; display: grid; gap: 5px; align-content: center; overflow-wrap: anywhere; }
+.wh-who { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.wh-bar { height: 5px; max-width: 420px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.wh-bar i { display: block; height: 100%; background: var(--accent, #e0b84a); }
+.wh-meta { font-size: 12px; }
 .fam-type { padding: 1px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(255,255,255,0.12); }
 .fam-type.CHILD { background: rgba(245,158,11,0.25); color: #fbbf24; }
 .fam-type.ADULT { background: rgba(59,130,246,0.25); color: #93c5fd; }

@@ -629,6 +629,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
           `[b]Supervision par le profil principal[/b]\n` +
           `• Un [b]journal d'activité[/b] montre qui a fait quoi depuis le site : connexions, NIP erronés, téléchargements, lectures, consultations, recherches, commentaires, messages du forum, favoris, envois, demandes d'ami, signalements. Le seed fait par ton client BitTorrent reste au niveau du compte.\n` +
           `• Les [b]conversations[/b] de chaque profil se lisent (lecture seule) dans l'onglet « Conversations ». Préviens les membres de ta famille.\n` +
+          `• L'onglet [b]Visionnement[/b] liste ce que chaque profil a regardé dans Seeduction TV (titre, épisode, avancement, date), sans le contenu adulte. Les administrateurs du site peuvent aussi consulter l'historique de visionnement des membres.\n` +
           `• Un profil peut être [b]bloqué[/b] (il ne peut plus s'ouvrir, même s'il est déjà connecté) puis débloqué.\n\n` +
           `Un profil n'a pas de mot de passe : on entre toujours par le compte. Si le compte est banni, tous ses profils le sont.`,
       },

@@ -7,7 +7,7 @@ import { clientIp } from '../common/utils/client-ip';
 const ipOf = clientIp;
 
 /** Seul le profil principal (le compte lui-même) gère le compte famille. */
-function assertMaster(req: any) {
+export function assertMaster(req: any) {
   if (!req.user?.isMaster || req.user.scope !== 'profile') throw new ForbiddenException('Réservé au profil principal');
 }
 

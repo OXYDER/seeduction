@@ -488,12 +488,22 @@ export class VodService {
     };
   }
 
+  /** « Parce que tu as regardé… » : d'après le dernier titre regardé, dans ce que cet accueil a le droit de montrer. */
+  private async watchedRail(viewer: VodViewer, scope: Scope): Promise<{ basedId: string; rail: VodRail } | null> {
+    const found = await this.recommendations.afterWatching(viewer.userId).catch(() => null);
+    if (!found?.based) return null;
+    // Côté enfants, le titre de départ doit lui-même être pour enfants : son nom est affiché.
+    if (scope.kids && (await this.idsRail(scope, [found.based.id])).length === 0) return null;
+    const items = await this.idsRail(scope, found.items.map((x: any) => x.id).filter(Boolean));
+    return items.length ? { basedId: found.based.id, rail: { id: 'watched', title: `Parce que tu as regardé ${found.based.title}`, items } } : null;
+  }
+
   /** L'accueil « Enfants » : l'onglet de tout le monde, et tout l'accueil d'un profil pour enfants. */
   async kidsHome(viewer: VodViewer) {
     await this.assertAccess(viewer.accountId);
     const scope = await this.publicScope(true);
     const get = (o: CardOpts) => this.cardsOf(scope, o);
-    const [resume, mine, fresh, top, films, series, genres, sagas] = await Promise.all([
+    const [resume, mine, fresh, top, films, series, genres, sagas, watched, foryou] = await Promise.all([
       this.resumeRail(viewer, false, true),
       this.myList(viewer, scope),
       get({ sort: 'new', limit: 24 }),
@@ -502,7 +512,10 @@ export class VodService {
       get({ kinds: ['SERIE'], sort: 'new', limit: 20 }),
       this.genreIndex(scope, ['FILM', 'SERIE']),
       this.sagaItems(scope, 14),
+      this.watchedRail(viewer, scope),
+      this.recommendations.forUser(viewer.userId, { limit: 40 }).catch(() => [] as any[]),
     ]);
+    const suggested = await this.idsRail(scope, (foryou as any[]).map((x) => x.id).filter(Boolean));
     // « Familial » et « Jeunesse » couvrent tout ici : les autres genres départagent.
     const picked = genres.filter((g) => g.n >= 4 && g.name !== 'Familial' && g.name !== 'Jeunesse').slice(0, 3);
     const genreRails = await Promise.all(picked.map(async (g) => ({ id: `genre-${g.name}`, title: g.name, items: (await get({ genre: g.name, sort: 'seeders', limit: 20 })).items, more: { kind: 'enfants', genre: g.name, sort: 'seeders' } })));
@@ -510,6 +523,8 @@ export class VodService {
     const rails: VodRail[] = [
       { id: 'continue', title: 'Reprendre la lecture', items: resume },
       { id: 'mylist', title: 'Ma liste', items: mine },
+      ...(watched ? [watched.rail] : []),
+      { id: 'foryou', title: 'Recommandé pour toi', items: suggested },
       { id: 'new', title: 'Nouveautés', items: fresh.items, more: { kind: 'enfants', sort: 'new' } },
       { id: 'trending', title: 'Les préférés du moment', items: top.items.slice(0, 10), more: { kind: 'enfants', sort: 'seeders' } },
       { id: 'films-new', title: 'Films', items: films.items, more: { kind: 'enfants-film', sort: 'new' } },
@@ -527,7 +542,7 @@ export class VodService {
     const get = (o: CardOpts) => this.cardsOf(scope, o);
     const idsRail = (ids: string[]) => this.idsRail(scope, ids);
 
-    const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn] = await Promise.all([
+    const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn, watched] = await Promise.all([
       this.resumeRail(viewer, false),
       get({ sort: 'new', limit: 24 }),
       get({ sort: 'seeders', limit: 24 }),
@@ -540,12 +555,13 @@ export class VodService {
       this.live.topRated(14).catch(() => []),
       this.myList(viewer, scope),
       this.gate.enabled(viewer.userId).catch(() => false),
+      this.watchedRail(viewer, scope),
     ]);
 
     // « Parce que tu as aimé… » : jamais à partir d'un titre adulte (son nom serait affiché à l'accueil).
     const basedId = (because as any).based?.id as string | undefined;
     const basedRow = basedId ? await this.prisma.torrent.findUnique({ where: { id: basedId }, select: { categoryId: true } }) : null;
-    const showBecause = !!basedRow && !scope.xxx && !scope.hidden.includes(basedRow.categoryId as string);
+    const showBecause = !!basedRow && !scope.xxx && !scope.hidden.includes(basedRow.categoryId as string) && basedId !== watched?.basedId;
 
     const heroes = this.heroesOf(fresh.rows, false);
     const hero = heroes[0] ?? null;
@@ -558,6 +574,7 @@ export class VodService {
     const rails: VodRail[] = [
       { id: 'continue', title: 'Reprendre la lecture', items: resumeItems },
       { id: 'mylist', title: 'Ma liste', items: mine },
+      ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: await idsRail((foryou as any[]).map((x) => x.id).filter(Boolean)) },
       ...(showBecause && because.based ? [{ id: 'because', title: `Parce que tu as aimé ${because.based.title}`, items: await idsRail((because.items as any[]).map((x) => x.id).filter(Boolean)) }] : []),
       { id: 'new', title: 'Nouveautés', items: fresh.items, more: { sort: 'new' } },

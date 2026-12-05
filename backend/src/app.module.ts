@@ -55,6 +55,7 @@ import { VodModule } from './vod/vod.module';
 import { WikiModule } from './wiki/wiki.module';
 import { MessengerModule } from './messenger/messenger.module';
 import { FamilyModule } from './family/family.module';
+import { WatchHistoryModule } from './watch-history/watch-history.module';
 import { PrismaModule } from './common/prisma.module';
 import { MemberActivityModule } from './member-activity/member-activity.module';
 import { RoadmapModule } from './roadmap/roadmap.module';
@@ -134,6 +135,7 @@ import { WebmailModule } from './webmail/webmail.module';
     WikiModule,
     MessengerModule,
     FamilyModule,
+    WatchHistoryModule,
     MemberActivityModule,
     RoadmapModule,
     SystemModule,

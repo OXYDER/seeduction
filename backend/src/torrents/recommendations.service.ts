@@ -108,6 +108,23 @@ export class RecommendationsService {
     return { based: null, items: [] };
   }
 
+  /**
+   * « Parce que tu as regardé… » : à partir du dernier titre vraiment regardé (plus de 10 minutes) qui donne assez de propositions proches.
+   * Jamais à partir d'un titre adulte : son nom serait affiché à l'accueil.
+   */
+  async afterWatching(userId: string) {
+    const adult = await this.adult.adultCategoryIds();
+    const plays = await this.prisma.playbackPosition.findMany({
+      where: { userId, positionSeconds: { gt: 600 }, ...(adult.length ? { torrent: { categoryId: { notIn: adult } } } : {}) },
+      orderBy: { updatedAt: 'desc' }, take: 3, select: { torrentId: true, torrent: { select: { name: true } } },
+    });
+    for (const p of plays) {
+      const items = (await this.forUser(userId, { basedOn: p.torrentId, limit: 24 })).filter((x: any) => x.reason !== 'Populaire en ce moment');
+      if (items.length >= 4) return { based: { id: p.torrentId, title: cleanTitle(p.torrent.name) }, items };
+    }
+    return { based: null, items: [] as any[] };
+  }
+
   private async compute(userId: string, basedOn: string | undefined, limit: number) {
     const [hidden, snatches, favs, likes, ratings, plays, collItems, peers, follows] = await Promise.all([
       this.adult.hiddenFor(userId),
@@ -115,7 +132,7 @@ export class RecommendationsService {
       this.prisma.favorite.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 60, select: { torrentId: true } }),
       this.prisma.torrentLike.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 60, select: { torrentId: true } }),
       this.prisma.torrentRating.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 60, select: { torrentId: true, score: true } }),
-      this.prisma.playbackPosition.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 40, select: { torrentId: true, positionSeconds: true } }),
+      this.prisma.playbackPosition.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' }, take: 120, select: { torrentId: true, positionSeconds: true } }),
       this.prisma.collectionItem.findMany({ where: { addedById: userId }, orderBy: { addedAt: 'desc' }, take: 40, select: { torrentId: true } }),
       this.prisma.peer.findMany({ where: { userId }, orderBy: { lastAnnounceAt: 'desc' }, take: 30, select: { torrentId: true } }),
       this.prisma.entityFollow.findMany({ where: { userId }, select: { entityId: true } }),

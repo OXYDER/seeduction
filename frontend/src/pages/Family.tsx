@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/auth';
 import { timeAgo } from '../lib/time';
 import Avatar from '../components/Avatar';
 import AvatarGallery from '../components/AvatarGallery';
+import WatchHistoryList from '../components/WatchHistory';
 import { DEFAULT_PERMS, PERM_KEYS, PERM_LABELS, type Perms } from '../store/auth';
 import Loading from '../components/Loading';
 
@@ -37,7 +38,7 @@ export default function Family() {
   const login = useAuthStore((s) => s.login);
   const isMaster = !me?.profile || me.profile.isMaster;
   const [state, setState] = useState<{ enabled: boolean; max: number; profiles: Card[] } | null>(null);
-  const [tab, setTab] = useState<'profiles' | 'activity' | 'chats'>('profiles');
+  const [tab, setTab] = useState<'profiles' | 'watched' | 'activity' | 'chats'>('profiles');
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
 
@@ -67,10 +68,12 @@ export default function Family() {
           <>
             <div className="mod-tabs" role="tablist">
               <button type="button" className={tab === 'profiles' ? 'on' : ''} onClick={() => setTab('profiles')}>Profils ({state.profiles.length}/{state.max})</button>
+              <button type="button" className={tab === 'watched' ? 'on' : ''} onClick={() => setTab('watched')}>Visionnement</button>
               <button type="button" className={tab === 'activity' ? 'on' : ''} onClick={() => setTab('activity')}>Activité</button>
               <button type="button" className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Conversations</button>
             </div>
             {tab === 'profiles' && <ProfilesPanel state={state} reload={load} say={say} setError={setError} />}
+            {tab === 'watched' && <WatchedPanel profiles={state.profiles} />}
             {tab === 'activity' && <ActivityPanel profiles={state.profiles} />}
             {tab === 'chats' && <ChatsPanel profiles={state.profiles.filter((p) => !p.isMaster)} />}
           </>
@@ -263,6 +266,22 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
           <div><button type="submit" disabled={busy || name.length < 2}>Créer le profil</button></div>
         </form>
       )}
+    </div>
+  );
+}
+
+function WatchedPanel({ profiles }: { profiles: Card[] }) {
+  const [profileId, setProfileId] = useState('');
+  return (
+    <div className="panel">
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <select value={profileId} onChange={(e) => setProfileId(e.target.value)} aria-label="Profil">
+          <option value="">Tous les profils</option>
+          {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+      <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>Les films et les épisodes regardés dans Seeduction TV, le plus récent d'abord. Le contenu adulte n'y figure pas.</p>
+      <WatchHistoryList url="/family/watch-history" params={{ profileId: profileId || undefined }} />
     </div>
   );
 }
