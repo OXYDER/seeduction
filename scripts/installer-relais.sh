@@ -492,6 +492,7 @@ def _demarrer_archive(n, archive, generation):
 
 
 def lister_archives():
+    nettoyer_archives()
     items = []
     try: noms = os.listdir(ARCHIVES)
     except OSError: return {"items": []}
