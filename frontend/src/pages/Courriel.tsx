@@ -184,7 +184,7 @@ export default function Courriel() {
 
   function newMessage(extra: Partial<MailDraft> = {}) {
     if (!box) return;
-    setCompose({ key: Date.now(), draft: { from: box.aliases[0]?.address ?? box.address, to: '', cc: '', bcc: '', subject: '', body: box.signature ? `\n\n${plain(box.signature)}` : '', ...extra } });
+    setCompose({ key: Date.now(), draft: { from: box.aliases[0]?.address ?? box.address, to: '', cc: '', bcc: '', subject: '', body: box.signature ? `\n\n${box.signature}` : '', ...extra } });
   }
   async function reply(mode: 'reply' | 'all' | 'forward') {
     if (!msg || !box) return;
@@ -192,7 +192,7 @@ export default function Courriel() {
       const { data } = await api.get(`${base}/reply`, { params: { folder: msg.folder, uid: msg.uid, mode } });
       setCompose({ key: Date.now(), draft: {
         from: data.from || box.aliases[0]?.address || box.address || '', to: data.to, cc: data.cc, bcc: '', subject: data.subject,
-        body: `\n\n${box.signature ? `${plain(box.signature)}\n\n` : ''}${quoteBlock(data.head, data.quote)}`,
+        body: `\n\n${box.signature ? `${box.signature}\n\n` : ''}${quoteBlock(data.head, data.quote)}`,
         inReplyTo: data.inReplyTo, references: data.references, replyFolder: mode === 'forward' ? undefined : msg.folder, replyUid: mode === 'forward' ? undefined : msg.uid,
       } });
     } catch (e) { setError(errorOf(e)); }
@@ -233,7 +233,7 @@ export default function Courriel() {
   useEffect(() => {
     const to = params.get('to');
     if (!to || !box) return;
-    newMessage({ to, subject: params.get('subject') ?? '', body: `\n\n${box.signature ? plain(box.signature) : ''}` });
+    newMessage({ to, subject: params.get('subject') ?? '', body: `\n\n${box.signature}` });
     setParams({}, { replace: true });
   }, [box, params]);
   function move(delta: number) {

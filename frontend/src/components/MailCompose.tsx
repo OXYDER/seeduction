@@ -171,8 +171,7 @@ export default function MailCompose({ box, base, draft, initialFiles, onClose, o
     setTplOpen(false);
   }
   async function saveAsTemplate() {
-    const sig = box.signature ? box.signature.replace(/\[/g, '[​') : '';
-    const body = d.body.replace(/\[quote[^\]]*\][\s\S]*?\[\/quote\]/gi, '').replace(sig, '').trim();
+    const body = d.body.replace(/\[quote[^\]]*\][\s\S]*?\[\/quote\]/gi, '').replace(box.signature, '').trim();
     if (!body) { setError('Écris d’abord le texte du modèle'); return; }
     const name = window.prompt('Nom du modèle (visible par toute l’équipe qui a accès à cette boîte) :', d.subject.replace(/^(re|fwd?)\s*:\s*/i, '').slice(0, 60));
     if (!name?.trim()) return;

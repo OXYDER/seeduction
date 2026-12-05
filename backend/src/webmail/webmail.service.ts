@@ -124,12 +124,15 @@ export class WebmailService {
     }
     const allowed: string[] = Array.isArray(body?.allowedUserIds) ? body.allowedUserIds.map(String).slice(0, 50) : [];
     const valid = allowed.length ? (await this.prisma.user.findMany({ where: { id: { in: allowed }, role: { in: STAFF_ROLES as any }, status: 'ACTIVE' }, select: { id: true } })).map((u) => u.id) : [];
+    // Trop longue : refusée plutôt que coupée au milieu d'une mise en forme.
+    const signature = String(body?.signature ?? '').trim();
+    if (signature.length > 4000) throw new BadRequestException('Signature trop longue (4000 caractères maximum, mise en forme comprise)');
     const pass = String(body?.password ?? '');
     const passwordSealed = pass ? sealText(pass, PURPOSE) : previous?.passwordSealed ?? '';
     if (!passwordSealed) throw new BadRequestException('Mot de passe de la boîte requis');
     return {
       label, imapHost, imapPort: port(body?.imapPort, 993), imapSecure: body?.imapSecure !== false, smtpHost, smtpPort: port(body?.smtpPort, 465), smtpSecure: body?.smtpSecure !== false,
-      username, passwordSealed, aliases: aliases as any, signature: s(body?.signature, 600), allowedUserIds: valid,
+      username, passwordSealed, aliases: aliases as any, signature, allowedUserIds: valid,
     };
   }
 

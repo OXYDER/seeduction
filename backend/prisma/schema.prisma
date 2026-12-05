@@ -2626,7 +2626,8 @@ model Mailbox {
   passwordSealed String         @db.Text
   /// Adresses (alias) qu'on peut choisir comme expéditeur : [{ address, name }]
   aliases        Json           @default("[]")
-  signature      String         @default("") @db.VarChar(600)
+  /// BBCode (éditeur du site), ajoutée à chaque nouveau message.
+  signature      String         @default("") @db.VarChar(4000)
   /// Administrateurs autorisés (le propriétaire a toujours accès à toutes les boîtes).
   allowedUserIds String[]       @default([])
   /// L'administrateur qui a ajouté la boîte : il y a toujours accès et peut la régler (le rôle « propriétaire » du site peut tout régler).

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuthStore } from '../store/auth';
 import Loading from './Loading';
+import WysiwygEditor from './WysiwygEditor';
 
 interface Alias { address: string; name: string }
 interface Box {
@@ -20,6 +21,7 @@ export default function AdminMailboxes() {
   const [boxes, setBoxes] = useState<Box[] | null>(null);
   const [admins, setAdmins] = useState<Admin[]>([]);
   const [edit, setEdit] = useState<Box | null>(null);
+  const [signing, setSigning] = useState<Box | null>(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,7 @@ export default function AdminMailboxes() {
     <div className="panel" style={{ display: 'grid', gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <h2 style={{ margin: 0 }}>✉️ Courriel : boîtes et alias</h2>
-        <div className="row" style={{ gap: 8 }}><Link to="/courriel" className="secondary" style={{ padding: '6px 12px', borderRadius: 8 }}>Ouvrir le courriel →</Link>{!edit && <button type="button" onClick={() => setEdit({ ...EMPTY })}>+ Ajouter une boîte</button>}</div>
+        <div className="row" style={{ gap: 8 }}><Link to="/courriel" className="secondary" style={{ padding: '6px 12px', borderRadius: 8 }}>Ouvrir le courriel →</Link>{!edit && !signing && <button type="button" onClick={() => setEdit({ ...EMPTY })}>+ Ajouter une boîte</button>}</div>
       </div>
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
         Le site lit et envoie les courriels directement chez ton hébergeur (IMAP pour lire, SMTP pour envoyer) : rien n'est copié sur le site. Le mot de passe est chiffré et n'est jamais réaffiché. Les alias que tu ajoutes ici
@@ -59,15 +61,27 @@ export default function AdminMailboxes() {
       {msg && <p style={{ margin: 0, color: 'var(--success)' }}>{msg}</p>}
       {error && <p style={{ margin: 0, color: 'var(--danger)' }}>{error}</p>}
 
-      {!edit && boxes.length === 0 && <p className="muted" style={{ margin: 0 }}>Aucune boîte pour l'instant. Clique sur « Ajouter une boîte » (les valeurs de Purelymail sont déjà remplies : tu n'as qu'à saisir l'adresse et le mot de passe). Les boîtes ajoutées par un autre administrateur n'apparaissent pas ici : seul lui peut les régler.</p>}
-      {!edit && boxes.map((b) => (
+      {!edit && !signing && boxes.length === 0 && <p className="muted" style={{ margin: 0 }}>Aucune boîte pour l'instant. Clique sur « Ajouter une boîte » (les valeurs de Purelymail sont déjà remplies : tu n'as qu'à saisir l'adresse et le mot de passe). Les boîtes ajoutées par un autre administrateur n'apparaissent pas ici : seul lui peut les régler.</p>}
+      {!edit && !signing && boxes.map((b) => (
         <div key={b.id} className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.04)' }}>
           <div><strong>{b.label}</strong> <span className="muted">· {b.username} · {b.aliases.length} alias · {b.allowedUserIds.length} membre{b.allowedUserIds.length > 1 ? 's' : ''} de l'équipe autorisé{b.allowedUserIds.length > 1 ? 's' : ''}</span>{!b.passwordSet && <span style={{ color: 'var(--danger)' }}> · mot de passe à ressaisir</span>}</div>
-          <div className="row" style={{ gap: 6 }}><button type="button" className="secondary" onClick={() => setEdit({ ...b })}>Modifier</button><button type="button" className="secondary" disabled={busy} onClick={() => del(b)}>Retirer</button></div>
+          <div className="row" style={{ gap: 6 }}><button type="button" className="secondary" onClick={() => { setSigning({ ...b }); setMsg(''); setError(''); }}>✍️ Signature</button><button type="button" className="secondary" onClick={() => setEdit({ ...b })}>Modifier</button><button type="button" className="secondary" disabled={busy} onClick={() => del(b)}>Retirer</button></div>
         </div>
       ))}
 
-      {!edit && boxes.length > 0 && admins.length > 0 && (
+      {signing && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <h3 style={{ margin: 0 }}>✍️ Signature de « {signing.label} » <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{signing.username}</span></h3>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>Elle s'ajoute à chaque nouveau message et à chaque réponse écrits depuis cette boîte. Pour un logo ou un avatar, utilise une petite image (environ 200 pixels de large).</p>
+          <WysiwygEditor key={signing.id} value={signing.signature} onChange={(signature) => setSigning((s) => (s ? { ...s, signature } : s))} mentions={false} dropImages minHeight={200} placeholder="Ton nom, ton rôle, un lien, un logo…" />
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" disabled={busy} onClick={() => run(async () => { await api.put(`/webmail/admin/mailboxes/${signing.id}`, signing); setSigning(null); await load(); }, 'Signature enregistrée.')}>Enregistrer la signature</button>
+            <button type="button" className="secondary" onClick={() => { setSigning(null); setError(''); }}>Annuler</button>
+          </div>
+        </div>
+      )}
+
+      {!edit && !signing && boxes.length > 0 && admins.length > 0 && (
         <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
           <h3 style={{ margin: 0 }}>Les boîtes de chaque membre de l'équipe</h3>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>Coche autant de boîtes que tu veux pour une même personne : c'est enregistré tout de suite. Une case grisée est un accès permanent (propriétaire du site, ou personne qui a ajouté la boîte).</p>
@@ -120,7 +134,7 @@ export default function AdminMailboxes() {
               <button type="button" className="secondary" style={{ justifySelf: 'start' }} onClick={() => set({ aliases: [...edit.aliases, { address: '', name: '' }] })}>+ Ajouter un alias</button>
             </div>
           </div>
-          <label style={{ display: 'grid', gap: 3 }}>Signature (ajoutée à chaque nouveau message)<textarea rows={2} value={edit.signature} onChange={(e) => set({ signature: e.target.value })} maxLength={600} /></label>
+          <div style={{ display: 'grid', gap: 3 }}>Signature (ajoutée à chaque nouveau message)<WysiwygEditor key={edit.id ?? 'nouvelle'} value={edit.signature} onChange={(signature) => setEdit((x) => (x ? { ...x, signature } : x))} mentions={false} dropImages minHeight={160} /></div>
           <div>
             <strong>Membres de l'équipe autorisés</strong>
             <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
