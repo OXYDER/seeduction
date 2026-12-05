@@ -39,7 +39,10 @@ function CanadiensCard() {
   const m = mine(show), o = other(show);
   const played = show.state === 'LIVE' || show.state === 'FINAL';
   const lm = last ? mine(last) : null, lo = last ? other(last) : null;
-  const tag = show.state === 'LIVE' ? { text: 'EN DIRECT', cls: 'live' } : show.state === 'FINAL' ? { text: 'FINAL', cls: '' } : { text: new Date(show.startUtc).toDateString() === new Date().toDateString() ? 'CE SOIR' : 'PROCHAIN', cls: 'live' };
+  // « Ce soir » seulement si le match d'aujourd'hui commence à 17 h ou plus tard ; un match en journée dit « Aujourd'hui ».
+  const start = new Date(show.startUtc);
+  const soon = start.toDateString() !== new Date().toDateString() ? 'PROCHAIN' : start.getHours() >= 17 ? 'CE SOIR' : "AUJOURD'HUI";
+  const tag = show.state === 'LIVE' ? { text: 'EN DIRECT', cls: 'live' } : show.state === 'FINAL' ? { text: 'FINAL', cls: '' } : { text: soon, cls: 'live' };
   return (
     <section className="hr-card hr-mtl">
       <SectionArt kind="puck" />
