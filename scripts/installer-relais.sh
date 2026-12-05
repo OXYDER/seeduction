@@ -422,6 +422,31 @@ def arreter_archive():
                 with open(chemin, "w") as f: json.dump(meta, f, ensure_ascii=False)
             except (OSError, ValueError):
                 pass
+        nettoyer_archives()
+
+
+def nettoyer_archives():
+    """Conserve les trois dernières archives terminées; ne touche jamais à un enregistrement en cours."""
+    try: noms = os.listdir(ARCHIVES)
+    except OSError: return
+    terminees = []
+    actif_id = archive_current[0]
+    for ident in noms:
+        if ident == actif_id or not re.fullmatch(r"[a-zA-Z0-9-]{1,100}", ident):
+            continue
+        dossier = os.path.join(ARCHIVES, ident)
+        try:
+            with open(os.path.join(dossier, "metadata.json")) as f: meta = json.load(f)
+            playlist = os.path.join(dossier, "index.m3u8")
+            if meta.get("endedAt") and os.path.isfile(playlist):
+                with open(playlist, errors="replace") as f: termine = "#EXT-X-ENDLIST" in f.read()
+                if termine:
+                    terminees.append((str(meta.get("startedAt") or ""), dossier))
+        except (OSError, ValueError, TypeError):
+            continue
+    terminees.sort(key=lambda x: x[0], reverse=True)
+    for _, dossier in terminees[3:]:
+        shutil.rmtree(dossier, ignore_errors=True)
 
 
 def demarrer_archive(n, archive):
