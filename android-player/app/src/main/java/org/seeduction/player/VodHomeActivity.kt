@@ -396,7 +396,6 @@ class VodHomeActivity : AppCompatActivity() {
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
             if (kidsTabVisible()) Triple("kids", "Enfants", R.drawable.ic_kids) else null,
             if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
-            if (!prefs.kids) Triple("replays", "Reprises", R.drawable.ic_play) else null,
             if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
@@ -461,7 +460,6 @@ class VodHomeActivity : AppCompatActivity() {
             "series" -> BrowseScreen(this, "serie", "Séries")
             "search" -> SearchScreen(this)
             "hockey" -> HockeyScreen(this)
-            "replays" -> ReplaysScreen(this)
             "kids" -> CatalogScreen(this, kids = true)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)
