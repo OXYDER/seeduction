@@ -186,8 +186,9 @@ class VodSettingsActivity : AppCompatActivity() {
                     text = "Proposer mes films sur l'accueil"; setTextColor(Ui.TEXT); textSize = 15f; typeface = Ui.bold; isChecked = prefs.tvHome; setPadding(dp(16), dp(14), dp(16), dp(4))
                     setOnCheckedChangeListener { _, on -> prefs.tvHome = on; if (!on) TvHome.clear(this@VodSettingsActivity) }
                 },
-                label("Ce que tu as commencé apparaît dans « Continuer à regarder », et les nouveautés dans une rangée Seeduction TV, quand ta télé les affiche. Jamais rien de la section XXX. Toute la maison voit cet accueil.", 12.5f, Ui.MUTED)
-                    .apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
+                label("Envoie à ta télé ce que tu as commencé (« Continuer à regarder ») et une rangée de nouveautés Seeduction TV. Ces rangées sont faites pour l'accueil d'Android TV : celui de Google TV ne les affiche pas. Jamais rien de la section XXX. Toute la maison voit cet accueil.", 12.5f, Ui.MUTED)
+                    .apply { setPadding(dp(16), 0, dp(16), dp(if (prefs.tvStatus.isEmpty()) 14 else 6)); setLineSpacing(0f, 1.15f) },
+                label(prefs.tvStatus, 12.5f, Ui.GOLD2).apply { setPadding(dp(16), 0, dp(16), dp(14)); visibility = if (prefs.tvStatus.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE },
             ))
         }
 

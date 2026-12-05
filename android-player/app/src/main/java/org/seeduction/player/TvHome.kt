@@ -63,6 +63,17 @@ fun tvAfterPlayback(positionMs: Long, durationMs: Long): TvAfter = when {
     else -> TvAfter.KEEP
 }
 
+/** La ligne des Paramètres : ce que la télé a gardé après l'envoi, et si elle accepte d'afficher la rangée. */
+fun tvStatusText(fresh: Int, rowAllowed: Boolean, watch: Int): String {
+    if (fresh == 0 && watch == 0) return "La télé n'a rien gardé."
+    val row = when {
+        fresh == 0 -> "aucune nouveauté"
+        rowAllowed -> "$fresh nouveauté(s)"
+        else -> "$fresh nouveauté(s) (rangée non autorisée par la télé)"
+    }
+    return "Reçu par la télé : $row, $watch titre(s) à reprendre."
+}
+
 @SuppressLint("RestrictedApi")
 object TvHome {
     private const val CHANNEL_KEY = "seeduction"
@@ -81,6 +92,7 @@ object TvHome {
         run(app) {
             syncWatch(app, watch)
             syncChannel(app, fresh)
+            report(app)
         }
     }
 
@@ -117,6 +129,7 @@ object TvHome {
             val id = Prefs(app).tvChannelId
             if (id > 0) app.contentResolver.delete(TvContractCompat.buildChannelUri(id), null, null)
             Prefs(app).tvChannelId = 0
+            Prefs(app).tvStatus = ""
         }
     }
 
@@ -127,9 +140,26 @@ object TvHome {
         AppScope.scope.launch(Dispatchers.IO) {
             synchronized(lock) {
                 try { block() }
-                catch (e: Exception) { Journal.log("accueil de la télé : " + e.message) }
+                catch (e: Exception) {
+                    Prefs(app).tvStatus = "La télé a refusé l'envoi : " + e.message
+                    Journal.log("accueil de la télé : " + e.message)
+                }
             }
         }
+    }
+
+    /** Relit ce que la télé a réellement gardé, pour le journal et les Paramètres. */
+    private fun report(app: Context) {
+        val id = Prefs(app).tvChannelId
+        val allowed = id > 0 && app.contentResolver.query(TvContractCompat.buildChannelUri(id), null, null, null, null)
+            ?.use { it.moveToFirst() && Channel.fromCursor(it).isBrowsable } == true
+        var fresh = 0
+        if (id > 0) app.contentResolver.query(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null, null, null)?.use { c ->
+            while (c.moveToNext()) if (PreviewProgram.fromCursor(c).channelId == id) fresh++
+        }
+        val status = tvStatusText(fresh, allowed, watchRows(app).size)
+        Prefs(app).tvStatus = status
+        Journal.log("accueil de la télé : $status")
     }
 
     private fun art(url: String?, maxWidth: Int): Uri? = url?.let { Uri.parse(Images.sized(it, maxWidth)) }

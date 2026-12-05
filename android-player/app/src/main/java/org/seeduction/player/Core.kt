@@ -210,6 +210,10 @@ class Prefs(ctx: Context) {
     var tvHome: Boolean
         get() = p.getBoolean("tvHome", true)
         set(v) { p.edit().putBoolean("tvHome", v).apply() }
+    /** Résultat du dernier envoi à l'accueil de la télé (vide : rien encore). */
+    var tvStatus: String
+        get() = p.getString("tvStatus", "") ?: ""
+        set(v) { p.edit().putString("tvStatus", v).apply() }
     /** La rangée « Seeduction TV » créée sur l'accueil de la télé (0 : aucune). */
     var tvChannelId: Long
         get() = p.getLong("tvChannelId", 0)

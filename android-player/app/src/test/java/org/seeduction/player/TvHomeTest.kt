@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvHomeTest {
+    @Test fun saysWhatTheTvKept() {
+        assertEquals("La télé n'a rien gardé.", tvStatusText(0, false, 0))
+        assertEquals("Reçu par la télé : 12 nouveauté(s), 3 titre(s) à reprendre.", tvStatusText(12, true, 3))
+        assertEquals("Reçu par la télé : 12 nouveauté(s) (rangée non autorisée par la télé), 0 titre(s) à reprendre.", tvStatusText(12, false, 0))
+    }
+
     private fun item(id: String, percent: Int? = null, remaining: Int? = null, adult: Boolean = false, play: String? = id, type: String? = null,
                      cover: String? = "/api/covers/a.jpg", backdrop: String? = null, epLabel: String? = null) =
         VodItem(id, "Titre $id", null, 2024, null, cover, 3, null, null, percent, play, 0, type = type, backdrop = backdrop, remainingMin = remaining, epLabel = epLabel, adult = adult)

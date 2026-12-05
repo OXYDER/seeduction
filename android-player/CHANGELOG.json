@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.12.1",
+    "date": "2026-12-04",
+    "notes": [
+      "Paramètres > Accueil de la télé : précise que l'accueil de Google TV n'affiche pas les rangées Seeduction TV, et indique ce que la télé a reçu au dernier envoi."
+    ]
+  },
+  {
     "version": "1.12.0",
     "date": "2026-12-04",
     "notes": [

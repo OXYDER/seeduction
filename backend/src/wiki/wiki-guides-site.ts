@@ -765,7 +765,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `\n` +
         `[b]Sur l'accueil de la télé[/b]\n` +
         `• Sur une télé ou une box Android (8 ou plus), l'application propose ce que tu as commencé à [b]Continuer à regarder[/b] et les nouveautés dans une rangée [b]Seeduction TV[/b]. Une carte ouvre directement la lecture ou la fiche.\n` +
-        `• C'est la télé qui décide de les montrer : beaucoup d'appareils [b]Google TV[/b] n'affichent pas ces rangées pour une application installée hors du Play Store.\n` +
+        `• L'accueil de [b]Google TV[/b] n'affiche pas ces rangées pour Seeduction TV : elles servent sur un accueil Android TV. Dans Seeduction TV, [b]Paramètres > Accueil de la télé[/b] indique ce que la télé a reçu au dernier envoi.\n` +
         `• Jamais rien de la section XXX. Pour ne rien y mettre : Paramètres > Accueil de la télé.\n` +
         `\n` +
         `[b]Paramètres[/b]\n` +
