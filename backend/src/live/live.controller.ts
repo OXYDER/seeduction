@@ -18,6 +18,10 @@ export class LiveController {
   @Get()
   now() { return this.current.get('now', () => this.live.forMembers()); }
 
+  /** Archives des diffusions enregistrées par le relais. */
+  @Get('archives')
+  archives() { return this.live.archives(); }
+
   /** Jeton pour le lien seeduction://live/<jeton> (lecteur desktop : VLC lit le son et l'image d'origine, sans conversion). */
   @Post('player')
   player() { return this.live.createPlayerToken(); }
