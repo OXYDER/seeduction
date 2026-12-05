@@ -120,7 +120,7 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
             g?.let { "${it.id}:${it.state}:${it.home.score}:${it.away.score}:${it.broadcast}:${it.remindAtMs}:${waitingRoomOpen(it, now)}:${directIsFor(it, d.direct, now)}" },
             d.direct.live, d.direct.title, d.available, d.remindersAllowed, Prefs(act).hockeyReminders,
             d.upcoming.joinToString { "${it.id}:${it.startMs}:${it.broadcast}:${it.state}" }, d.past.joinToString { "${it.id}" },
-            archives.joinToString { "${it.id}:${it.startedAt}:${it.durationSeconds}:${it.sizeBytes}" },
+            archives.joinToString { "${it.id}:${it.startedAt}:${it.durationSeconds}:${it.sizeBytes}" }, archiveError,
         ).joinToString("|")
         cover(null)
         if (next == signature) return
