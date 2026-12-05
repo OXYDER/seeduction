@@ -117,6 +117,8 @@
         </service>
         <!-- Rappel avant un match des Canadiens (alarme posée par l'application) -->
         <receiver android:name=".HockeyAlarmReceiver" android:exported="false" />
+        <!-- Seeduction TV ouvert à tous (freeleech, événement) : regard périodique pour prévenir le membre -->
+        <receiver android:name=".OpeningReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

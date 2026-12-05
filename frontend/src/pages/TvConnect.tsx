@@ -8,7 +8,7 @@ export default function TvConnect() {
   const [code, setCode] = useState((params.get('code') ?? '').toUpperCase());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [st, setSt] = useState<{ eligible: boolean; rule: string } | null>(null);
+  const [st, setSt] = useState<{ eligible: boolean; rule: string; blocked?: string | null } | null>(null);
   useEffect(() => { api.get('/vod/status').then((r) => setSt(r.data)).catch(() => setSt(null)); }, []);
   const clean = code.replace(/[^A-Z0-9]/g, '');
   const submit = async (e: React.FormEvent) => {
@@ -27,7 +27,7 @@ export default function TvConnect() {
         <h1 style={{ margin: 0 }}>📺 Connecter ta télé</h1>
         <p className="muted" style={{ margin: 0 }}>Vérifie que le code ci-dessous est bien celui affiché sur ta télé, puis touche « Connecter ».</p>
         {st && !st.eligible ? (
-          <p style={{ margin: 0 }}>🔒 {st.rule} <a href="/soutenir">Soutenir le site</a></p>
+          <p style={{ margin: 0 }}>🔒 {st.rule}{st.blocked ? <> <a href="/hit-and-run">Voir mes Hit &amp; run</a></> : <> <a href="/soutenir">Soutenir le site</a></>}</p>
         ) : (
           <form onSubmit={submit} style={{ display: 'grid', gap: 10, justifyItems: 'center' }}>
             <input id="tv-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={9} placeholder="Code de la télé" aria-label="Code affiché sur la télé" autoComplete="off" style={{ width: 220, textAlign: 'center', fontSize: 24, letterSpacing: '0.14em', fontFamily: 'ui-monospace, monospace' }} />

@@ -24,6 +24,8 @@ export interface EventConfig {
   events: Record<EventId, EventSchedule>;
   /** Activation immédiate pour tout le monde, hors calendrier (jusqu'à `until`, ou jusqu'à arrêt manuel si null). */
   force: { id: EventId | null; until: string | null };
+  /** Seeduction TV s'ouvre à tous pendant chaque freeleech de tout le site (sauf aux membres dont les téléchargements sont bloqués). */
+  freeleechVod: boolean;
   /** Compte à rebours du Jour de l'An : affiché à partir de `daysBefore` jours avant minuit, avec des confettis à minuit. */
   countdown: { enabled: boolean; daysBefore: number };
 }
@@ -53,7 +55,7 @@ export function isValidTimezone(tz: string): boolean {
 
 export function defaultEventConfig(): EventConfig {
   return {
-    enabled: true, particles: true, timezone: 'America/Toronto',
+    enabled: true, particles: true, timezone: 'America/Toronto', freeleechVod: true,
     events: Object.fromEntries(EVENTS.map((e) => [e.id, { enabled: true, vod: false, ...e.defaults }])) as Record<EventId, EventSchedule>,
     force: { id: null, until: null },
     countdown: { enabled: true, daysBefore: 30 },
@@ -81,6 +83,7 @@ export function normalizeEventConfig(raw: any, previous?: EventConfig): EventCon
   return {
     enabled: r.enabled === undefined ? true : r.enabled === true,
     particles: r.particles === undefined ? true : r.particles === true,
+    freeleechVod: r.freeleechVod === undefined ? previous?.freeleechVod ?? true : r.freeleechVod === true,
     timezone: typeof r.timezone === 'string' && isValidTimezone(r.timezone) ? r.timezone : base.timezone,
     events,
     force: { id: isEventId(r.force?.id) ? r.force.id : null, until: isEventId(r.force?.id) ? until : null },
@@ -150,6 +153,36 @@ export function activeEvent(now: Date, cfg: EventConfig): ActiveEvent | null {
 export function eventOpensVod(now: Date, cfg: EventConfig): EventId | null {
   const a = activeEvent(now, cfg);
   return a && cfg.events[a.id]?.vod ? a.id : null;
+}
+
+/** L'instant où finit un jour civil « AAAA-MM-JJ » dans un fuseau (le minuit qui le suit). */
+export function endOfLocalDay(day: string, timezone: string): Date {
+  const [y, m, d] = day.split('-').map(Number);
+  const target = dayNumber(y, m, d);
+  let lo = Date.UTC(y, m - 1, d, 0) - 15 * 3600_000;
+  let hi = Date.UTC(y, m - 1, d, 0) + 40 * 3600_000;
+  while (hi - lo > 1000) {
+    const mid = Math.floor((lo + hi) / 2 / 1000) * 1000;
+    const l = localDate(new Date(mid), timezone);
+    if (dayNumber(l.y, l.m, l.d) > target) hi = mid; else lo = mid;
+  }
+  return new Date(hi);
+}
+
+/**
+ * Ce qui ouvre Seeduction TV à tous en ce moment : un événement dont l'ouverture est cochée, ou un freeleech de tout le site (lancé à la main ou programmé).
+ * Les deux à la fois : le nom de l'événement, et la fin la plus lointaine. Une fin inconnue reste inconnue.
+ */
+export function vodOpeningNow(now: Date, cfg: EventConfig, freeleech: { until: Date | null; event: { title: string } | null } | null): { name: string; icon: string; kind: 'event' | 'freeleech'; until: string | null } | null {
+  const id = eventOpensVod(now, cfg);
+  const fl = cfg.freeleechVod && freeleech?.until && freeleech.until.getTime() > now.getTime() ? freeleech : null;
+  if (!id) return fl ? { name: fl.event?.title?.trim() || 'Freeleech', icon: '🎁', kind: 'freeleech', until: fl.until!.toISOString() } : null;
+  const info = EVENTS.find((e) => e.id === id)!;
+  const active = activeEvent(now, cfg)!;
+  // activé à la main : sa durée ; sinon la fin de la période du calendrier
+  const eventEnd = active.source === 'forced' ? active.until : endOfLocalDay(nextWindow(id, now, cfg).end, cfg.timezone).toISOString();
+  const until = !eventEnd ? null : fl && fl.until!.getTime() > Date.parse(eventEnd) ? fl.until!.toISOString() : eventEnd;
+  return { name: info.name, icon: info.icon, kind: 'event', until };
 }
 
 /** Prochaine période (ou celle en cours) d'un événement : sert à l'écran d'administration. */

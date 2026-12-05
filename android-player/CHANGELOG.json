@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2026-12-05",
+    "notes": [
+      "Freeleechs et événements spéciaux : une notification annonce que Seeduction TV est ouvert à tous et jusqu'à quand, puis un rappel dans les dernières heures.",
+      "Quand l'accès se rouvre, l'application reprend ta session : rien à retaper (les comptes famille repassent par « Qui regarde ? »).",
+      "Nouveau réglage Paramètres > Accès libre pour couper ces avis."
+    ]
+  },
+  {
     "version": "1.12.1",
     "date": "2026-12-04",
     "notes": [

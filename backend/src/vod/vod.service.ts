@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MetadataService } from '../metadata/metadata.service';
+import { SettingsService } from '../settings/settings.service';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomInt } from 'crypto';
@@ -10,8 +11,10 @@ import { RecommendationsService } from '../torrents/recommendations.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
-import { vodEvent } from '../common/utils/vod-event';
-import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodAccess, vodHealth, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
+import { VOD_GRACE_MS } from '../common/utils/vod-event';
+import { startedDuringOpening, vodDecision, type VodDecision } from '../common/utils/vod-gate';
+import { openingNotice } from '../common/utils/vod-notice';
+import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodHealth, isTemporaryAccess, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
 import { audioLanguageNames, subtitleNames } from '../common/utils/language-names';
 import { EpisodeInfoService } from './episode-info.service';
 import { VodAdultService } from './vod-adult.service';
@@ -150,26 +153,51 @@ export class VodService {
     private episodeInfo: EpisodeInfoService,
     private metadata: MetadataService,
     private gate: VodAdultService,
+    private settings: SettingsService,
   ) {}
 
   private genreMemo = createMemo(60_000, 12);
 
-  /** Le compte a-t-il (encore) droit au catalogue ? Vérifié à chaque appel : un don qui expire coupe l'accès. */
+  /** Le compte a-t-il (encore) droit au catalogue, et pourquoi (ou pourquoi pas) ? Vérifié à chaque appel : un don qui expire coupe l'accès. */
+  private async decision(accountId: string): Promise<VodDecision> {
+    const u = await this.prisma.user.findUnique({ where: { id: accountId }, select: { id: true, role: true, founderAt: true, donorUntil: true, status: true, deletedAt: true, uploaded: true, downloaded: true, minRatio: true } });
+    if (!u || u.status === 'BANNED' || u.deletedAt) return { reason: null, blocked: null, phase: 'closed', opening: null };
+    return vodDecision(this.prisma, u);
+  }
+
   async access(accountId: string): Promise<VodReason | null> {
-    const u = await this.prisma.user.findUnique({ where: { id: accountId }, select: { role: true, founderAt: true, donorUntil: true, status: true, deletedAt: true } });
-    if (!u || u.status === 'BANNED' || u.deletedAt) return null;
-    return vodAccess(u, new Date(), vodEvent.name);
+    return (await this.decision(accountId)).reason;
+  }
+
+  private refusal(d: VodDecision): string {
+    return d.blocked ? `Seeduction TV est ouvert à tous (${d.opening?.name}), mais pas à ton compte pour le moment : ${d.blocked}` : VOD_RULE_TEXT;
   }
 
   async assertAccess(accountId: string): Promise<VodReason> {
-    const reason = await this.access(accountId);
-    if (!reason) throw new ForbiddenException(VOD_RULE_TEXT);
-    return reason;
+    const d = await this.decision(accountId);
+    if (!d.reason) throw new ForbiddenException(this.refusal(d));
+    return d.reason;
+  }
+
+  /** Fin prévue de ce qui donne accès temporairement : la fin de l'ouverture, ou du délai pour finir. */
+  private openingUntil(d: VodDecision): Date | null {
+    if (!d.opening) return null;
+    if (d.phase === 'grace') return new Date(Date.parse((d.opening.closedAt ?? d.opening.until)!) + VOD_GRACE_MS);
+    return d.opening.until ? new Date(d.opening.until) : null;
   }
 
   async status(accountId: string) {
-    const reason = await this.access(accountId);
-    return { eligible: !!reason, reason, label: reason === 'event' ? `Ouvert à tous : ${vodEvent.name}` : reason ? VOD_REASON_LABELS[reason] : null, rule: VOD_RULE_TEXT, promo: await this.promo().catch(() => null) };
+    const d = await this.decision(accountId);
+    const reason = d.reason;
+    const label = !reason ? null : isTemporaryAccess(reason) ? `${VOD_REASON_LABELS[reason]} : ${d.opening!.name}` : VOD_REASON_LABELS[reason];
+    return { eligible: !!reason, reason, label, rule: d.blocked ? this.refusal(d) : VOD_RULE_TEXT, blocked: d.blocked, until: isTemporaryAccess(reason) ? this.openingUntil(d) : null, promo: await this.promo().catch(() => null) };
+  }
+
+  /** Ce que l'application demande, même sans droit au catalogue, pour prévenir quand il s'ouvre à tous. */
+  async openingFor(accountId: string) {
+    const d = await this.decision(accountId);
+    const state = await this.settings.freeleechState().catch(() => null);
+    return openingNotice(d, state?.upcoming?.[0]?.startsAt ?? null);
   }
 
   private promoCache: { at: number; value: { movies: number; series: number; fresh: number; hoursWeek: number; covers: string[] } } | null = null;
@@ -476,13 +504,13 @@ export class VodService {
 
   /** Pour le haut de l'application : le nom et l'avatar du membre (ou du profil), et le statut du COMPTE qui donne accès. */
   async me(userId: string, accountId: string) {
-    const [u, account, reason] = await Promise.all([
+    const [u, account, d] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, avatarUrl: true, profileName: true } }),
       this.prisma.user.findUnique({ where: { id: accountId }, select: { donorUntil: true, familyEnabled: true, username: true } }),
-      this.access(accountId),
+      this.decision(accountId),
     ]);
     return {
-      username: u?.username ?? null, avatarUrl: u?.avatarUrl ?? null, status: vodStatusLine(reason, account?.donorUntil ?? null, vodEvent.name),
+      username: u?.username ?? null, avatarUrl: u?.avatarUrl ?? null, status: vodStatusLine(d.reason, account?.donorUntil ?? null, d.opening?.name ?? null, new Date(), this.openingUntil(d)),
       // Compte famille : l'application demande « Qui regarde ? » à son ouverture.
       family: !!account?.familyEnabled, master: userId === accountId, profileId: userId, profileName: u?.profileName ?? account?.username ?? null, kids: userId !== accountId && (await loadPerms(this.prisma, userId)).kids,
     };
@@ -939,7 +967,8 @@ export class VodService {
 
   /** Jeton de lecture pour l'application : elle l'ouvre comme un lien seeduction://stream/<jeton> ; le .torrent remis porte `vod=1` (téléchargement non compté pour le spectateur). */
   async play(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown) {
-    await this.assertAccess(viewer.accountId);
+    const d = await this.decision(viewer.accountId);
+    if (!d.reason) throw new ForbiddenException(this.refusal(d));
     const t = await this.prisma.torrent.findUnique({ where: { id: String(torrentId ?? '') }, select: { status: true, seeders: true, categoryId: true, fileList: true, genres: true, metadata: true } });
     if (!t || t.status !== 'APPROVED') throw new NotFoundException('Titre introuvable');
     // Profil pour enfants : la lecture elle-même est refusée (un lien, une carte ou une commande envoyée à l'appareil ne passent pas).
@@ -949,6 +978,10 @@ export class VodService {
     if (t.seeders < 1) throw new ConflictException('Plus aucun seeder pour cette version : réessaie plus tard ou choisis-en une autre.');
     const n = Array.isArray(t.fileList) ? t.fileList.length : 1;
     const fileIndex = Math.max(0, Math.min(Math.floor(Number(fileIndexRaw) || 0), Math.max(0, n - 1)));
+    // Fin de l'ouverture à tous : on finit ce qui était commencé, sans lancer de nouveau titre (409, jamais 403 : l'application reste connectée).
+    if (d.reason === 'grace' && !(await startedDuringOpening(this.prisma, viewer.accountId, String(torrentId), d.opening!.since, fileIndex))) {
+      throw new ConflictException("L'accès libre est terminé : tu peux finir ce que tu avais commencé, mais plus lancer de nouveau titre.");
+    }
     const token = this.streams.createPlaySession(viewer.accountId, String(torrentId), fileIndex, viewer.userId, true);
     return { token };
   }

@@ -158,7 +158,42 @@ class Prefs(ctx: Context) {
     /** Session du catalogue « Seeduction TV » (obtenue en saisissant le code d'association affiché sur le site) et son pseudo. */
     var vodToken: String?
         get() = p.getString("vodToken", null)
-        set(v) { p.edit().apply { if (v == null) { listOf("vodToken", "vodAvatar", "vodStatus", "vodStatusDetail", "hockeyEnabled", "hockeyPlan", "hockeyRefreshedAt", "family", "profileId", "profileName", "kids", "kidsSection").forEach { remove(it) } } else putString("vodToken", v) }.apply() }
+        set(v) {
+            val old = p.getString("vodToken", null)
+            p.edit().apply {
+                if (v == null) {
+                    // Accès refermé : on garde de quoi demander au site s'il s'est rouvert (« Déconnecter » l'oublie, voir forgetOpening).
+                    if (old != null) { putString("openingToken", old); putBoolean("openingFamily", p.getBoolean("family", false)) }
+                    listOf("vodToken", "vodAvatar", "vodStatus", "vodStatusDetail", "hockeyEnabled", "hockeyPlan", "hockeyRefreshedAt", "family", "profileId", "profileName", "kids", "kidsSection").forEach { remove(it) }
+                } else { putString("vodToken", v); putString("openingToken", v) }
+            }.apply()
+        }
+
+    /** La dernière session obtenue : sert à savoir quand Seeduction TV s'ouvre à tous. */
+    val openingToken: String? get() = p.getString("openingToken", null) ?: vodToken
+
+    /** Le catalogue s'est rouvert : on reprend la session gardée. Un compte famille repasse par « Qui regarde ? » et le NIP. */
+    fun restoreSession(token: String) {
+        val family = p.getBoolean("openingFamily", false)
+        vodToken = token
+        if (family) this.family = true
+    }
+
+    fun forgetOpening() { p.edit().apply { listOf("openingToken", "openingFamily", "openingAnnounced", "openingLastCalled", "openingCheckedAt").forEach { remove(it) } }.apply() }
+
+    /** « Me prévenir quand Seeduction TV s'ouvre à tous » (Paramètres > Accès libre). */
+    var openingNotify: Boolean
+        get() = p.getBoolean("openingNotify", true)
+        set(v) { p.edit().putBoolean("openingNotify", v).apply() }
+    var openingAnnounced: String?
+        get() = p.getString("openingAnnounced", null)
+        set(v) { p.edit().putString("openingAnnounced", v).apply() }
+    var openingLastCalled: String?
+        get() = p.getString("openingLastCalled", null)
+        set(v) { p.edit().putString("openingLastCalled", v).apply() }
+    var openingCheckedAt: Long
+        get() = p.getLong("openingCheckedAt", 0L)
+        set(v) { p.edit().putLong("openingCheckedAt", v).apply() }
     var vodUser: String?
         get() = p.getString("vodUser", null)
         set(v) { p.edit().apply { if (v == null) remove("vodUser") else putString("vodUser", v) }.apply() }

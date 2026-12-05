@@ -8,11 +8,14 @@
 
 import { languageAtoms } from './language';
 
-export type VodReason = 'staff' | 'uploader' | 'founder' | 'donor' | 'event';
+export type VodReason = 'staff' | 'uploader' | 'founder' | 'donor' | 'event' | 'freeleech' | 'grace';
+
+/** Accès qui ne dure que le temps d'une ouverture à tous (et son délai de fin) : il ne vaut pas pour un membre dont les téléchargements sont bloqués. */
+export const isTemporaryAccess = (r: VodReason | null) => r === 'event' || r === 'freeleech' || r === 'grace';
 
 const STAFF = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'];
 
-export const VOD_RULE_TEXT = 'Réservé aux donateurs, aux membres fondateurs et aux uploaders (ouvert à tous pendant certains événements).';
+export const VOD_RULE_TEXT = 'Réservé aux donateurs, aux membres fondateurs et aux uploaders (ouvert à tous pendant les freeleechs et certains événements, sauf si tes téléchargements sont bloqués).';
 
 export const VOD_REASON_LABELS: Record<VodReason, string> = {
   staff: "Équipe du site",
@@ -20,29 +23,36 @@ export const VOD_REASON_LABELS: Record<VodReason, string> = {
   founder: 'Membre fondateur',
   donor: 'Donateur',
   event: 'Ouvert à tous (événement)',
+  freeleech: 'Ouvert à tous (freeleech)',
+  grace: 'Fin de l\'accès libre',
 };
 
 /** Pourquoi ce compte a accès au catalogue, ou null s'il n'y a pas accès. Se juge sur le COMPTE (pas sur un profil famille). */
-export function vodAccess(u: { role?: string | null; founderAt?: Date | null; donorUntil?: Date | null } | null | undefined, now: Date = new Date(), eventOpen: string | null = null): VodReason | null {
+export function vodAccess(u: { role?: string | null; founderAt?: Date | null; donorUntil?: Date | null } | null | undefined, now: Date = new Date(), eventOpen: string | null = null, via: 'event' | 'freeleech' | 'grace' = 'event'): VodReason | null {
   if (!u) return null;
   if (u.role && STAFF.includes(u.role)) return 'staff';
   if (u.role === 'UPLOADER') return 'uploader';
   if (u.founderAt) return 'founder';
   if (u.donorUntil && u.donorUntil.getTime() > now.getTime()) return 'donor';
-  if (eventOpen) return 'event'; // un événement en cours ouvre le catalogue à tous les membres
+  if (eventOpen) return via; // un événement ou un freeleech en cours ouvre le catalogue à tous les membres
   return null;
 }
 
 /** Ce que l'application affiche en haut de l'écran : le statut qui donne accès, et jusqu'à quand. Seul le don a une fin. */
-export function vodStatusLine(reason: VodReason | null, donorUntil: Date | null, eventName: string | null = null, now: Date = new Date()): { title: string; detail: string } | null {
+export function vodStatusLine(reason: VodReason | null, donorUntil: Date | null, eventName: string | null = null, now: Date = new Date(), until: Date | null = null): { title: string; detail: string } | null {
   if (!reason) return null;
-  if (reason === 'event') return { title: 'Ouvert à tous', detail: eventName ?? 'pendant l\'événement' };
+  if (reason === 'grace') return { title: 'Fin de l\'accès libre', detail: until ? `finis avant ${hourText(until)}` : 'finis tes titres' };
+  if (reason === 'event' || reason === 'freeleech') return { title: 'Ouvert à tous', detail: until ? `jusqu'au ${momentText(until)}` : eventName ?? 'pour le moment' };
   if (reason !== 'donor' || !donorUntil) return { title: VOD_REASON_LABELS[reason], detail: 'sans expiration' };
   const days = Math.max(1, Math.ceil((donorUntil.getTime() - now.getTime()) / 86_400_000));
   const soon = days <= 7; // la dernière semaine : les jours restants prennent la place de l'année (la ligne reste courte)
   const date = new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/Toronto', day: 'numeric', month: 'short', ...(soon ? {} : { year: 'numeric' }) }).format(donorUntil);
   return { title: 'VIP Donateur', detail: `jusqu'au ${date}${soon ? ` · ${days} j` : ''}` };
 }
+
+/** « 23 h 59 » et « 12 déc., 23 h 59 », à l'heure du Québec. */
+export const hourText = (d: Date) => new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/Toronto', hour: 'numeric', minute: '2-digit' }).format(d);
+export const momentText = (d: Date) => `${new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/Toronto', day: 'numeric', month: 'short' }).format(d)}, ${hourText(d)}`;
 
 export type VodHealth = 'instant' | 'ok' | 'slow' | 'none';
 

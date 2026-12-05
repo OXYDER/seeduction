@@ -192,6 +192,7 @@ fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean
 fun AppCompatActivity.sessionLost(e: Exception) {
     Prefs(this).vodToken = null
     HockeyReminders.schedule(this)
+    Opening.schedule(this)
     TvHome.clear(this)
     AdultGate.lock()
     Toast.makeText(this, userMessage(e), Toast.LENGTH_LONG).show()

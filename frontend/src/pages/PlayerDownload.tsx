@@ -26,7 +26,7 @@ function Meta({ r }: { r: Release | undefined }) {
   );
 }
 
-interface VodStatus { eligible: boolean; label: string | null; rule: string }
+interface VodStatus { eligible: boolean; label: string | null; rule: string; blocked?: string | null }
 
 /** « Seeduction TV » : catalogue vidéo de l'application Android, réservé aux donateurs, fondateurs et uploaders. Le code (ou le lien) associe l'application sans jamais lui donner le mot de passe. */
 function VodPanel() {
@@ -71,7 +71,7 @@ function VodPanel() {
         Dans l'application, connecte-toi avec ton <strong>identifiant (ou courriel) et ton mot de passe</strong>. Tu peux aussi utiliser un code : touche « Connecter l'application » ci-dessous. Ce que tu regardes n'est <strong>pas compté dans ton ratio</strong> : seuls ceux qui seedent comptent.
       </p>
       {!st.eligible ? (
-        <p className="muted" style={{ margin: 0 }}>🔒 {st.rule} Pour y accéder, <a href="/soutenir">soutiens le site</a> ou deviens uploader.</p>
+        <p className="muted" style={{ margin: 0 }}>🔒 {st.rule}{st.blocked ? <> <a href="/hit-and-run">Voir mes Hit &amp; run</a></> : <> Pour y accéder, <a href="/soutenir">soutiens le site</a> ou deviens uploader.</>}</p>
       ) : (
         <>
           <p style={{ margin: '0 0 12px', fontSize: 13 }}>✅ Accès ouvert ({st.label}).</p>

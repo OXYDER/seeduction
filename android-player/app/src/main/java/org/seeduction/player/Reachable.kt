@@ -86,6 +86,7 @@ class ReachableService : Service() {
             if (token == null || !Prefs(ctx).alwaysReachable) { stopSelf(); return }
             // Les rappels de match sont aussi vérifiés ici, au cas où Android retarderait l'alarme.
             HockeyReminders.tick(ctx)
+            Opening.tick(ctx)
             // Un écran du catalogue ou une lecture se signale déjà : on ne double pas les messages
             if (Presence.visible || DeviceSync.playedRecently()) { delay(3_000); continue }
             // Télé ou appareil branché : l'appareil reste éveillé le temps de l'écoute. Sur batterie, on laisse le téléphone dormir.
@@ -161,7 +162,7 @@ class ReachableService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.intent.action.QUICKBOOT_POWERON" -> { Journal.init(context); Reachable.sync(context); HockeyReminders.schedule(context) }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.intent.action.QUICKBOOT_POWERON" -> { Journal.init(context); Reachable.sync(context); HockeyReminders.schedule(context); Opening.schedule(context) }
         }
     }
 }

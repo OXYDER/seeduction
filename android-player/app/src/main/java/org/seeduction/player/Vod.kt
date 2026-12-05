@@ -235,6 +235,16 @@ object VodApi {
         prefs.vodUser ?: ""
     }
 
+    /** Seeduction TV est-il ouvert à tous, et à ce compte ? Le site répond même sans droit au catalogue ; une session refusée donne une ApiError 401. */
+    suspend fun opening(token: String, timeoutMs: Int = 10000): OpeningNotice = withContext(Dispatchers.IO) {
+        val c = SiteApi.open(Config.SITE + "/api/vod/opening", "GET", null, timeoutMs, token)
+        val text = SiteApi.readAll(c)
+        if (c.responseCode !in 200..299) throw ApiError(c.responseCode, "Le site a répondu " + c.responseCode + ".")
+        val o = JSONObject(text)
+        OpeningNotice(o.optString("access", "closed"), o.str("key"), o.str("icon"), o.str("name"), parseIso(o.str("until")), o.str("untilText"),
+            o.str("title"), o.str("message"), o.str("lastTitle"), o.str("lastMessage"), parseIso(o.str("nextAt")))
+    }
+
     /** L'avatar réglé dans le compte (ou null), et le statut qui donne accès avec sa fin. */
     /** Parmi ces torrents, ceux qui n'existent plus sur le site (retirés ou rejetés). Appel bloquant. */
     fun gone(token: String, ids: List<String>): Set<String> {

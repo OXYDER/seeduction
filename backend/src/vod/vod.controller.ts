@@ -100,6 +100,13 @@ export class VodController {
     return this.vod.status(viewerOf(req).accountId);
   }
 
+  /** Seeduction TV est-il ouvert à tous en ce moment, et à ce compte ? Répond même sans droit au catalogue : l'application s'en sert pour prévenir le membre. */
+  @UseGuards(JwtAuthGuard)
+  @Get('opening')
+  opening(@Req() req: any) {
+    return this.vod.openingFor(viewerOf(req).accountId);
+  }
+
   /** Code d'association à saisir (ou lien à ouvrir) dans l'application. */
   @UseGuards(JwtAuthGuard)
   @Post('pair')

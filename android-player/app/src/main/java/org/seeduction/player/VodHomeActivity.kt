@@ -132,6 +132,7 @@ class VodHomeActivity : AppCompatActivity() {
         super.onResume()
         // Les partages enregistrés reprennent dès que l'application est rouverte.
         TorrentService.resumeSharing(this)
+        checkOpening()
         // Longue absence : on redemande qui regarde.
         if (ProfileGate.pending(prefs) && !gateShown) { render(); return }
         if (gateShown) return
@@ -147,6 +148,18 @@ class VodHomeActivity : AppCompatActivity() {
         if (current == "hockey" && !hockeyVisible()) select("home")
         drawNav()
         refreshHockey()
+    }
+
+    private var openingJob: Job? = null
+
+    /** Freeleech ou événement : prévient le membre, et rouvre le catalogue sans rien redemander si son accès s'était refermé. */
+    private fun checkOpening() {
+        if (openingJob?.isActive == true) return
+        openingJob = lifecycleScope.launch {
+            try { if (Opening.check(this@VodHomeActivity)) { deviceJob?.cancel(); current = "home"; render() } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Journal.log("accès libre : " + e.message) }
+        }
     }
 
     private var hockeyJob: Job? = null
@@ -338,6 +351,7 @@ class VodHomeActivity : AppCompatActivity() {
         if (current == "xxx" && !AdultGate.isOpen) current = "home"
         select(current)
         refreshHockey() // aussi après un changement de profil, pas seulement au retour à l'écran
+        checkOpening() // juste après la connexion : pose l'alarme du prochain regard
     }
 
     private fun drawNav() {
@@ -574,7 +588,7 @@ class VodHomeActivity : AppCompatActivity() {
         col.addView(label("Connexion", 24f, Ui.TEXT, Ui.black).apply { setPadding(0, dp(40), 0, dp(18)) })
         col.addView(loginForm())
         col.addView(label("Se connecter avec un code", 14f, Ui.GOLD, Ui.bold).apply { setPadding(dp(4), dp(26), dp(4), dp(8)); isClickable = true; tvFocus(6f); setOnClickListener { renderCodeEntry() } })
-        col.addView(label("Réservé aux donateurs ❤️, aux membres fondateurs et aux uploaders. Mot de passe oublié ? Rendez-vous sur le site.", 12f, Ui.MUTED).apply { setPadding(dp(4), dp(16), dp(4), 0); setLineSpacing(0f, 1.2f) })
+        col.addView(label("Réservé aux donateurs ❤️, aux membres fondateurs et aux uploaders, et ouvert à tous pendant les freeleechs et certains événements. Mot de passe oublié ? Rendez-vous sur le site.", 12f, Ui.MUTED).apply { setPadding(dp(4), dp(16), dp(4), 0); setLineSpacing(0f, 1.2f) })
         root.addView(ScrollView(this).apply { addView(col); isFillViewport = true })
     }
 
@@ -585,7 +599,7 @@ class VodHomeActivity : AppCompatActivity() {
         left.addView(logoBlock(true))
         left.addView(label("Connexion", 26f, Ui.TEXT, Ui.black).apply { setPadding(0, dp(14), 0, dp(12)) })
         left.addView(loginForm(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        left.addView(label("Réservé aux donateurs ❤️, aux membres fondateurs et aux uploaders.", 12.5f, Ui.MUTED).apply { setPadding(0, dp(18), 0, 0) })
+        left.addView(label("Réservé aux donateurs ❤️, aux membres fondateurs et aux uploaders. Ouvert à tous pendant les freeleechs et certains événements.", 12.5f, Ui.MUTED).apply { setPadding(0, dp(18), 0, 0) })
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; background = roundRect(Ui.SURFACE, dpf(16f), Ui.LINE, 2); setPadding(dp(30), dp(26), dp(30), dp(26)) }
         right.addView(label("Plus simple : avec ton téléphone", 15f, Ui.TEXT, Ui.black).apply { gravity = Gravity.CENTER })
         val qr = ImageView(this).apply { setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.25f }

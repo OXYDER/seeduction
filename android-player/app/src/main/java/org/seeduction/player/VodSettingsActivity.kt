@@ -216,6 +216,24 @@ class VodSettingsActivity : AppCompatActivity() {
             col.addView(card(*parts.toTypedArray()))
         }
 
+        // --- Accès libre (freeleech, événements)
+        if (prefs.vodToken != null && !prefs.kids) {
+            col.addView(section("Accès libre"))
+            val rows = mutableListOf<View>(
+                Switch(this).apply {
+                    text = "Me prévenir quand c'est ouvert à tous"; setTextColor(Ui.TEXT); textSize = 15f; typeface = Ui.bold; isChecked = prefs.openingNotify; setPadding(dp(16), dp(14), dp(16), dp(4))
+                    setOnCheckedChangeListener { _, on -> prefs.openingNotify = on; if (on) askNotificationPermission(); Opening.schedule(this@VodSettingsActivity); render() }
+                },
+                label("Pendant un freeleech ou un événement spécial : une notification dit jusqu'à quand, puis un rappel dans les dernières heures. Aucune si tu as déjà accès en tout temps.", 12.5f, Ui.MUTED)
+                    .apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
+            )
+            if (prefs.openingNotify && !notificationsAllowed()) {
+                rows.add(divider())
+                rows.add(action("Autoriser les notifications", "Android les bloque pour Seeduction TV : sans elles, aucun avis n'apparaît.") { openNotificationSettings() })
+            }
+            col.addView(card(*rows.toTypedArray()))
+        }
+
         // --- Section XXX (seulement si le contenu pour adultes est activé dans le compte)
         if (prefs.adultEnabled && prefs.vodToken != null) {
             col.addView(section("Section XXX"))
@@ -233,13 +251,13 @@ class VodSettingsActivity : AppCompatActivity() {
                 startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
                 finish()
             })
-        } else accountRows.add(action("Connecté" + (prefs.vodUser?.let { " : $it" } ?: ""), "Le catalogue est réservé aux donateurs (VIP) et ouvert à tous lors de certains événements.") {})
+        } else accountRows.add(action("Connecté" + (prefs.vodUser?.let { " : $it" } ?: ""), "Le catalogue est réservé aux donateurs (VIP) et ouvert à tous pendant les freeleechs et certains événements.") {})
         // Un profil pour enfants ne peut ni déconnecter l'appareil ni ouvrir le site.
         if (!prefs.kids) {
             accountRows.add(divider())
             accountRows.add(action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")
-                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; Reachable.sync(this); HockeyReminders.schedule(this); TvHome.clear(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; prefs.forgetOpening(); Opening.schedule(this); Reachable.sync(this); HockeyReminders.schedule(this); TvHome.clear(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                     .setNegativeButton("Annuler", null).show()
             })
             accountRows.add(divider())

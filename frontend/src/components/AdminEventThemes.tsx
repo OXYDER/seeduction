@@ -6,7 +6,7 @@ import { EventSprite } from './EventDecor';
 import Loading from './Loading';
 
 interface Schedule { enabled: boolean; vod?: boolean; from: string; to: string; easterBefore: number; easterAfter: number }
-interface Config { enabled: boolean; particles: boolean; timezone: string; events: Record<EventId, Schedule>; force: { id: EventId | null; until: string | null }; countdown: { enabled: boolean; daysBefore: number } }
+interface Config { enabled: boolean; particles: boolean; timezone: string; freeleechVod: boolean; events: Record<EventId, Schedule>; force: { id: EventId | null; until: string | null }; countdown: { enabled: boolean; daysBefore: number } }
 interface Info { id: EventId; name: string; icon: string; blurb: string; defaults: Schedule; window: { start: string; end: string; running: boolean } }
 interface Data { config: Config; active: { id: EventId | null; name: string | null; source: 'forced' | 'schedule' | null; until: string | null }; events: Info[] }
 
@@ -79,7 +79,7 @@ export default function AdminEventThemes() {
     if (!cfg) return;
     setBusy(true); setErr('');
     try {
-      const r = (await api.put('/event-themes/admin', { enabled: cfg.enabled, particles: cfg.particles, events: cfg.events, countdown: cfg.countdown })).data as Data;
+      const r = (await api.put('/event-themes/admin', { enabled: cfg.enabled, particles: cfg.particles, freeleechVod: cfg.freeleechVod, events: cfg.events, countdown: cfg.countdown })).data as Data;
       setData(r); setCfg(r.config); setDirty(false); setMsg('✓ Calendrier enregistré.'); reload();
     } catch (e) { setErr(errorOf(e)); } finally { setBusy(false); }
   }
@@ -109,6 +109,7 @@ export default function AdminEventThemes() {
         {act.source === 'forced' && <button type="button" className="secondary" onClick={() => force(null, null)} disabled={busy}>⏹ Arrêter l'activation immédiate</button>}
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={cfg.enabled} onChange={(e) => { setCfg({ ...cfg, enabled: e.target.checked }); setDirty(true); }} /> Thèmes d'événements activés</label>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Chaque membre peut aussi les couper chez lui (🎨 en haut de l'écran)"><input type="checkbox" checked={cfg.particles} onChange={(e) => { setCfg({ ...cfg, particles: e.target.checked }); setDirty(true); }} /> Particules animées</label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Pendant chaque freeleech de tout le site, les membres en règle peuvent utiliser Seeduction TV et l'application les prévient. Ceux dont les téléchargements sont bloqués en sont exclus."><input type="checkbox" checked={cfg.freeleechVod !== false} onChange={(e) => { setCfg({ ...cfg, freeleechVod: e.target.checked }); setDirty(true); }} /> 📺 Ouvrir Seeduction TV pendant les freeleechs</label>
       </div>
 
       <div className="panel" style={{ display: 'grid', gap: 10 }}>

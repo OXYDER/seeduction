@@ -1,10 +1,12 @@
 import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
-import { EVENTS, EVENT_IDS, EventConfig, EventId, activeEvent, eventOpensVod, nextNewYear, nextWindow, normalizeEventConfig } from '../common/utils/event-themes';
-import { vodEvent } from '../common/utils/vod-event';
+import { EVENTS, EVENT_IDS, EventConfig, EventId, activeEvent, nextNewYear, nextWindow, normalizeEventConfig, vodOpeningNow } from '../common/utils/event-themes';
+import { nextOpening, vodEvent, type VodOpening } from '../common/utils/vod-event';
 
 const KEY = 'eventThemes';
+/** L'ouverture à tous en cours ou tout juste finie, gardée en base pour survivre à un redémarrage. */
+const OPENING_KEY = 'vodOpening';
 export interface Actor { userId: string; username: string }
 
 @Injectable()
@@ -12,7 +14,9 @@ export class EventThemesService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   constructor(private settings: SettingsService, private audit: AuditService) {}
 
-  /** Tient à jour « Seeduction TV est ouvert à tous » (événement en cours dont l'ouverture est cochée) : au démarrage, chaque minute et à chaque réglage. */
+  private openingLoaded = false;
+
+  /** Tient à jour « Seeduction TV est ouvert à tous » (freeleech du site, ou événement dont l'ouverture est cochée) : au démarrage, chaque minute et à chaque réglage. */
   onModuleInit() {
     void this.refreshVod();
     this.timer = setInterval(() => void this.refreshVod(), 60_000);
@@ -23,8 +27,12 @@ export class EventThemesService implements OnModuleInit, OnModuleDestroy {
   async refreshVod() {
     try {
       const cfg = await this.config();
-      const id = eventOpensVod(new Date(), cfg);
-      vodEvent.name = id ? EVENTS.find((e) => e.id === id)?.name ?? id : null;
+      const now = new Date();
+      if (!this.openingLoaded) { vodEvent.opening = await this.settings.get<VodOpening>(OPENING_KEY); this.openingLoaded = true; }
+      const freeleech = cfg.freeleechVod ? await this.settings.freeleechState() : null;
+      const next = nextOpening(vodEvent.opening, vodOpeningNow(now, cfg, freeleech), now);
+      if (JSON.stringify(next) !== JSON.stringify(vodEvent.opening)) await this.settings.set(OPENING_KEY, next);
+      vodEvent.opening = next;
     } catch { /* on garde l'état précédent : une base lente ne doit pas fermer le catalogue d'un coup */ }
   }
 
@@ -64,7 +72,7 @@ export class EventThemesService implements OnModuleInit, OnModuleDestroy {
     }, cur);
     await this.settings.set(KEY, merged);
     await this.refreshVod();
-    await this.audit.log(actor.userId, 'EVENT_THEMES_CONFIG', { enabled: merged.enabled, particles: merged.particles, events: Object.fromEntries(EVENT_IDS.map((id) => [id, merged.events[id].enabled])), vod: Object.fromEntries(EVENT_IDS.map((id) => [id, merged.events[id].vod])) }, ip);
+    await this.audit.log(actor.userId, 'EVENT_THEMES_CONFIG', { enabled: merged.enabled, particles: merged.particles, freeleechVod: merged.freeleechVod, events: Object.fromEntries(EVENT_IDS.map((id) => [id, merged.events[id].enabled])), vod: Object.fromEntries(EVENT_IDS.map((id) => [id, merged.events[id].vod])) }, ip);
     return this.admin();
   }
 
