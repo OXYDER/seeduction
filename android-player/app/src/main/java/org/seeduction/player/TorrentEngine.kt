@@ -68,6 +68,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     /** Torrents mis en pause par l'application (partage arrêté ou en retrait pendant une lecture) : on ne les annonce pas comme disponibles. */
     private val muted: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     fun isMuted(hash: String): Boolean = hash in muted
+    /** Fichiers demandés par torrent. Un fichier arrêté avant la fin y reste s'il était le seul : il manque toujours, et le tracker doit le savoir. */
+    private val wantedFiles = java.util.concurrent.ConcurrentHashMap<String, Set<Int>>()
     private val tracker = TrackerClient(this)
     private val announces = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** Nombre de « écritures vidées sur le disque » confirmées par libtorrent, par torrent (voir flushToDisk). */
@@ -136,6 +138,18 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val s = handle.status().state()
         s == TorrentStatus.State.CHECKING_FILES || s == TorrentStatus.State.CHECKING_RESUME_DATA
     } catch (_: Throwable) { false }
+
+    /**
+     * Octets qui manquent aux fichiers demandés, pour l'annonce (« left »). Ne dépend pas des priorités de libtorrent : elles s'appliquent avec un léger retard,
+     * et un fichier arrêté est ignoré, ce qui annonçait « il ne reste rien » et faisait passer un téléchargement partiel pour un partage complet.
+     */
+    fun bytesLeft(handle: TorrentHandle): Long {
+        val files = wantedFiles[handle.infoHash().toHex()]
+        val ti = handle.torrentFile()
+        if (files == null || ti == null) { val st = handle.status(); return (st.totalWanted() - st.totalWantedDone()).coerceAtLeast(0) }
+        val done = handle.fileProgress()
+        return files.sumOf { (ti.files().fileSize(it) - done[it]).coerceAtLeast(0) }
+    }
 
     /** Met le torrent en marche ou en pause, avec une limite d'envoi (octets par seconde, 0 = aucune). */
     fun setRunning(handle: TorrentHandle, run: Boolean, uploadLimit: Int) {
@@ -225,10 +239,12 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             } catch (_: Throwable) { /* pas bloquant */ }
             existing.filePriority(fileIndex, Priority.TOP_PRIORITY)
             existing.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            wantedFiles[existing.infoHash().toHex()] = setOf(fileIndex)
             muted.remove(existing.infoHash().toHex())
             existing.resume()
             return existing
         }
+        wantedFiles[hash.toHex()] = setOf(fileIndex)
         val priorities = Priority.array(Priority.IGNORE, ti.numFiles())
         priorities[fileIndex] = Priority.TOP_PRIORITY
         val resume = resumeFile(hash.toHex())?.takeIf { it.exists() }
@@ -252,12 +268,14 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
 
     /** Arrête de télécharger ce fichier (ce qui est déjà arrivé reste sur l'appareil et reprendra si on le relit). */
     fun stopFile(handle: TorrentHandle, map: FileMap) {
+        try { wantedFiles.computeIfPresent(handle.infoHash().toHex()) { _, files -> if (files.size > 1) files - map.fileIndex else files } } catch (_: Throwable) { /* pas bloquant */ }
         try { handle.clearPieceDeadlines() } catch (_: Throwable) { /* pas bloquant */ }
         try { handle.filePriority(map.fileIndex, Priority.IGNORE) } catch (_: Throwable) { /* pas bloquant */ }
     }
 
     /** Reprend le téléchargement de ce fichier, dans l'ordre (après un arrêt avec stopFile). */
     fun startFile(handle: TorrentHandle, map: FileMap) {
+        try { val hash = handle.infoHash().toHex(); wantedFiles[hash] = wantedFiles[hash].orEmpty() + map.fileIndex } catch (_: Throwable) { /* pas bloquant */ }
         try { handle.filePriority(map.fileIndex, Priority.TOP_PRIORITY); handle.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD) } catch (_: Throwable) { /* pas bloquant */ }
     }
 
@@ -270,6 +288,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val hash = try { handle.infoHash() } catch (_: Throwable) { return }
         try { tracker.stop(handle, announces.remove(hash.toHex())) } catch (_: Throwable) { /* déjà parti */ }
         muted.remove(hash.toHex())
+        wantedFiles.remove(hash.toHex())
         try { sm.remove(handle) } catch (e: Exception) { Journal.log("retrait : " + e.message) }
         for (i in 0 until 30) { if (sm.find(hash)?.isValid != true) break; Thread.sleep(100) }
     }

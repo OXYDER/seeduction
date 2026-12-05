@@ -340,6 +340,8 @@ class TorrentService : Service(), StreamSource {
         s.stopped = false
         val e = try { activate(s) } catch (ex: Exception) { Journal.log("reprise impossible : " + ex.message); return }
         engine.startFile(e.handle, e.map)
+        // Comme au premier lancement : le début et la fin du fichier d'abord (l'arrêt a effacé cette priorité), pour que la lecture reparte vite.
+        if (s.completedAt == 0L) engine.primePrebuffer(e.handle, e.map)
         saveAll()
         applyPolicy()
         // Reprise : sans attendre, on se reconnecte aux partageurs et on redemande la liste au tracker.

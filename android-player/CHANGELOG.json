@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.14.1",
+    "date": "2026-12-05",
+    "notes": [
+      "Reprise : un film ou un épisode arrêté avant la fin n'est plus annoncé au site comme complet.",
+      "Reprise : le début et la fin du fichier redeviennent prioritaires, pour que la lecture reparte plus vite.",
+      "Une demande de partageurs de trop au site après une reprise est supprimée."
+    ]
+  },
+  {
     "version": "1.14.0",
     "date": "2026-12-05",
     "notes": [

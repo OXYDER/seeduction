@@ -129,13 +129,13 @@ class TrackerClient(private val engine: TorrentEngine) {
     }
 
     /** Demande une annonce sans attendre l'intervalle du tracker, mais jamais à moins de deux minutes de la précédente : le site n'est pas sollicité pour rien. */
-    fun refresh(hash: String) { refreshes.add(hash) }
+    fun refresh(hash: String) { if (System.currentTimeMillis() - (lastSuccess[hash] ?: 0L) >= 125_000) refreshes.add(hash) }
 
     private fun url(h: org.libtorrent4j.TorrentHandle, hash: String, base: String, event: String?): String {
         val st = h.status()
         val from = bases[hash] ?: (st.allTimeUpload() to st.allTimeDownload())
         return TrackerWire.announceUrl(base, hash, peerId, engine.listenPort(), (st.allTimeUpload() - from.first).coerceAtLeast(0), (st.allTimeDownload() - from.second).coerceAtLeast(0),
-            (st.totalWanted() - st.totalWantedDone()).coerceAtLeast(0), event)
+            engine.bytesLeft(h), event)
     }
 
     fun start(h: org.libtorrent4j.TorrentHandle, base: String) {
@@ -166,6 +166,7 @@ class TrackerClient(private val engine: TorrentEngine) {
                     event = null
                     lastPeers[hash] = reply.peers
                     lastSuccess[hash] = System.currentTimeMillis()
+                    refreshes.remove(hash) // une demande en attente est satisfaite par cette annonce
                     for ((ip, port) in reply.peers) engine.connectPeer(h, ip, port)
                     status[hash] = "annonce OK : " + reply.peers.size + " pair(s) reçu(s), " + reply.complete + " seeder(s) / " + reply.incomplete + " leecher(s) selon le tracker"
                     Journal.log("tracker : " + status[hash])
@@ -179,7 +180,7 @@ class TrackerClient(private val engine: TorrentEngine) {
                     wait = minOf(300, 30 * failures)
                 }
                 var waited = 0
-                fun asked() = waited >= 20 && hash in refreshes && System.currentTimeMillis() - (lastSuccess[hash] ?: 0L) >= 125_000
+                fun asked() = waited >= 20 && hash in refreshes
                 while (waited < wait && !engine.isMuted(hash) && !asked()) { delay(1000); waited++ }
                 refreshes.remove(hash)
             }
