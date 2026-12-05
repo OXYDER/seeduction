@@ -181,6 +181,9 @@ function episodeOf(text: string): { season?: string; episode?: string } {
   if (se) return { season: String(Number(se[1])), episode: String(Number(se[2])) };
   const sOnly = text.match(/\bS(\d{1,2})\b(?![ ._-]?E\d)/i) ?? text.match(/\b(?:saison|season)[ ._-]?(\d{1,2})\b/i);
   if (sOnly) return { season: String(Number(sOnly[1])), episode: 'Saison complète' };
+  // « Titre.1989.E47.FRENCH.1080p… » : numéro d'épisode seul. Jusqu'à 99, c'est la première saison ; au-delà (numérotation continue), la saison reste inconnue.
+  const bare = text.match(/[. _-]E(\d{2,4})(?=[. _-]|$)/i);
+  if (bare) { const n = Number(bare[1]); return { ...(n <= 99 ? { season: '1' } : {}), episode: String(n) }; }
   if (/\b(int[eé]grale|complete[ ._-]series|s[eé]rie[ ._-]compl[eè]te)\b/i.test(text)) return { season: 'Intégrale', episode: 'Saison complète' };
   return {};
 }

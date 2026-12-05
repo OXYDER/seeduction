@@ -14,7 +14,7 @@ import { MetadataService, titleKey } from '../metadata/metadata.service';
 import { SupportBotService } from '../support/support-bot.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { choiceHashOf, memoryKeyOf, pickLearned } from './import-memory';
-import { cleanTitle, ContentType, feedLabelOf, guessType, isFilmLike, isSeriesLike, leafKey, refineWithGenres, resolveCandidate, typeFromFeedLabel } from './category-guess';
+import { cleanTitle, ContentType, feedLabelOf, guessType, isFilmLike, isSeriesLike, isVideoRelease, leafKey, refineWithGenres, resolveCandidate, typeFromFeedLabel } from './category-guess';
 
 /** Ce que la détection a compris d'une release (rempli par chooseCategory) : sert à la mise en vérification manuelle. */
 /** Catégorie choisie pour une release, avec la fiche à rattacher ; `noMeta` : le staff a déjà dit « sans fiche » pour ce genre de release. */
@@ -62,6 +62,56 @@ export class ImporterService {
   private repeatedFailures = new Map<string, number>();
 
   constructor(private prisma: PrismaService, private torrents: TorrentsService, private admin: AdminService, private metadata: MetadataService, private bot: SupportBotService, private notifications: NotificationsService) {}
+
+  // ------------------------------------------------------------------ réparation : vidéos rangées dans les livres ou la musique
+
+  onApplicationBootstrap() {
+    setTimeout(() => void this.repairMisfiledVideos().catch((e: any) => this.logger.warn(`Réparation des vidéos mal rangées : ${e?.message ?? e}`)), 90_000).unref?.();
+  }
+
+  /**
+   * Les vidéos que l'import automatique a publiées dans les livres ou la musique (le titre contenait « Livre »...) : bonne catégorie, saison et épisode,
+   * puis la fiche TMDB et son affiche. Seulement les envois du robot ; une fois rangées, elles ne sont plus concernées.
+   */
+  async repairMisfiledVideos(limit = 300): Promise<number> {
+    const robot = await this.bot.ensureBot();
+    const kinds = ['LIVRE', 'MUSIQUE'] as any[];
+    const rows = (await this.prisma.torrent.findMany({
+      where: { uploaderId: robot.id, category: { OR: [{ contentKind: { in: kinds } }, { contentKind: null, parent: { contentKind: { in: kinds } } }] } },
+      select: { id: true, name: true, metaSource: true }, orderBy: { name: 'asc' }, take: 2000,
+    })).filter((t) => isVideoRelease(t.name)).slice(0, limit);
+    let fixed = 0;
+    for (const t of rows) {
+      try {
+        let type: ContentType = guessType(t.name) ?? 'FILM';
+        if (!isFilmLike(type) && !isSeriesLike(type)) continue;
+        const series = isSeriesLike(type);
+        const { title, year } = cleanTitle(t.name);
+        let ficheId: string | undefined;
+        let categoryId: string | undefined;
+        if (!t.metaSource && this.ficheKindOf(type)) {
+          const known = await this.knownFiche(series, title, year);
+          if (known) { ficheId = known.id; categoryId = known.categoryId ?? undefined; }
+          else {
+            const match = await this.metadata.tmdbMatch(series ? 'tv' : 'movie', title, year);
+            if (match) { ficheId = match.id; if (type === 'FILM' || type === 'SERIE') type = refineWithGenres(type, match.genreIds); }
+          }
+        }
+        const leaves = await this.leaves();
+        const sibling = categoryId ? [...leaves.ids.entries()].find(([, id]) => id === categoryId) : undefined;
+        if (!sibling) { const name = resolveCandidate(type, leaves.names); categoryId = name ? leaves.ids.get(leafKey(name)) : undefined; }
+        if (!categoryId) continue;
+        const meta = detectReleaseMeta(t.name);
+        await this.admin.updateTorrent(t.id, { categoryId, attrs: {}, ...(meta.season ? { season: meta.season } : {}), ...(meta.episode ? { episode: meta.episode } : {}) });
+        if (ficheId) await this.metadata.replaceFiche(t.id, series ? 'SERIE' : 'FILM', ficheId, true);
+        fixed++;
+      } catch (e: any) {
+        this.logger.warn(`Réparation de « ${t.name} » : ${e?.message ?? e}`);
+      }
+    }
+    if (rows.length) this.logger.log(`Vidéos mal rangées : ${fixed} sur ${rows.length} remise(s) à leur place.`);
+    return fixed;
+  }
 
   // ------------------------------------------------------------------ configuration
 
@@ -425,7 +475,7 @@ export class ImporterService {
     const leaves = await this.leaves();
     // Type de contenu : la catégorie du flux RSS (si claire) prime sur le nom ; sinon le nom.
     const byName = guessType(t.name);
-    const byFeed = cfg.readFeedCategory !== false && feedLabel ? typeFromFeedLabel(feedLabel, byName) : undefined;
+    const byFeed = cfg.readFeedCategory !== false && feedLabel ? typeFromFeedLabel(feedLabel, byName, t.name) : undefined;
     let type = byFeed ?? byName;
     let how = byFeed ? 'flux RSS' : 'détection';
     const parsed = cleanTitle(t.name);
@@ -437,7 +487,9 @@ export class ImporterService {
     const wantsTmdb = cfg.attachMetadata !== false || cfg.autoCategory !== false;
     // Mémoire du staff : une release qui ressemble à une release déjà vérifiée à la main (même série, même film, même site) reprend ses choix.
     const recalled = await this.recall(t.name, type, leaves);
-    const mem = recalled && recalled.level === 'auto' ? recalled : null;
+    // Un choix appris qui rangerait une vidéo dans les livres ou la musique est ignoré.
+    const unfit = !!recalled && isVideoRelease(t.name) && /^(livres?|bds?|comics|manga|presse|musique)$/.test(leafKey(recalled.categoryName));
+    const mem = recalled && recalled.level === 'auto' && !unfit ? recalled : null;
     if (recalled && recalled.level === 'suggest') info.suggestion = { categoryId: recalled.categoryId, categoryName: recalled.categoryName, noMeta: recalled.noMeta, metaKind: recalled.meta?.kind ?? null, metaId: recalled.meta?.id ?? null, metaTitle: recalled.meta?.title ?? null, weight: recalled.weight };
     const memHow = mem ? (mem.source === 'staff' ? 'mémorisé' : `appris de ${mem.weight} releases acceptées`) : '';
     if (mem?.meta) { meta = mem.meta; how = memHow; }

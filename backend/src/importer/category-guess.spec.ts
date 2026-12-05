@@ -1,4 +1,5 @@
-import { cleanTitle, guessType, leafKey, refineWithGenres, resolveCandidate } from './category-guess';
+import { cleanTitle, guessType, leafKey, refineWithGenres, resolveCandidate, typeFromFeedLabel, isVideoRelease } from './category-guess';
+import { detectReleaseMeta } from './release-meta';
 
 const recommended = new Map(['Film', 'Série TV', 'Animation', 'Animation Série', 'Documentaire', 'Série Documentaire', 'Émission TV', 'Sport', 'Concert', 'Musique', 'Livres'].map((n) => [leafKey(n), n]));
 const basic = new Map(['Films', 'Séries TV', 'Musique', 'Animes'].map((n) => [leafKey(n), n]));
@@ -86,7 +87,7 @@ describe('correspondance avec les sous-categories reelles du site', () => {
   });
 });
 
-import { feedLabelOf, typeFromFeedLabel } from './category-guess';
+import { feedLabelOf } from './category-guess';
 
 describe('categorie lue dans le flux RSS (libelles de la liste Saloon)', () => {
   it('series, emissions, animation, sport, films', () => {
@@ -122,5 +123,23 @@ describe('categorie lue dans le flux RSS (libelles de la liste Saloon)', () => {
     expect(feedLabelOf({ title: '[Films] [x265] Fall.2.Deadpoint.2026.MULTi.1080p' })).toBe('Films x265');
     expect(feedLabelOf({ title: 'Sans.Crochets.S01E01', description: '<b>Catégorie :</b> Séries Animées &amp; plus' })).toContain('Séries Animées');
     expect(feedLabelOf({ title: 'Sans.Rien.2025.1080p' })).toBe('');
+  });
+});
+
+describe('vidéo dont le titre contient « livre »', () => {
+  const name = 'Le.Livre.De.La.Jungle.1989.E47.FRENCH.1080p.WEB.x264-D4KiD';
+  it('reste une série, même si la description du flux reprend le titre', () => {
+    expect(guessType(name)).toBe('SERIE');
+    expect(typeFromFeedLabel('Le Livre De La Jungle 1989 épisode 47', 'SERIE', name)).not.toBe('LIVRE');
+    expect(typeFromFeedLabel('Livres', 'SERIE', name)).toBeUndefined();
+    expect(typeFromFeedLabel('Séries Animées', 'SERIE', name)).toBe('ANIMATION_SERIE');
+  });
+  it('un vrai livre reste un livre', () => {
+    expect(isVideoRelease('Un.Livre.2020.EPUB')).toBe(false);
+    expect(typeFromFeedLabel('Ebooks', 'LIVRE', 'Un.Livre.2020.EPUB')).toBe('LIVRE');
+  });
+  it('numéro d’épisode seul : saison 1', () => {
+    expect(detectReleaseMeta(name)).toMatchObject({ season: '1', episode: '47' });
+    expect(detectReleaseMeta('One.Piece.E1090.VOSTFR.1080p.WEB-GRP').season).toBeUndefined();
   });
 });

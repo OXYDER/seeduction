@@ -48,6 +48,9 @@ export function cleanTitle(name: string): { title: string; year?: number } {
   return { title: kept.join(' ').trim(), year };
 }
 
+/** Le nom annonce une vidéo (résolution, codec ou source) : ce ne peut être ni un livre ni de la musique. */
+export const isVideoRelease = (name: string) => /(?:^|[. _\[(-])(?:\d{3,4}[pi]|x26[45]|h[ .]?26[45]|hevc|web-?dl|web-?rip|web|blu-?ray|bdrip|hdtv|dvdrip|hdlight|remux)(?=[. _\])-]|$)/i.test(name);
+
 /** Type de contenu déduit du nom seul ; undefined si le nom ne permet pas de trancher. */
 export function guessType(name: string): ContentType | undefined {
   // Étiquette « XXX » d'une release adulte (jamais en premier mot : « xXx.Return.of.Xander.Cage » est un film ordinaire).
@@ -85,9 +88,17 @@ export function refineWithGenres(type: ContentType, genreIds: number[]): Content
 /**
  * Type de contenu d'après le libellé de catégorie d'un flux RSS (« Séries-Télé --> Émissions TV HD », « Séries Animées », « Films --> x265 »...).
  * `base` : le type déduit du nom, qui départage « animé / documentaire seul » entre film et série.
+ * `name` : le nom de la release. Le libellé vient parfois de la description, qui reprend le titre (« Le Livre de la jungle ») : le titre ne compte pas,
+ * et une vidéo n'est jamais classée en livre ou en musique.
  */
-export function typeFromFeedLabel(label: string, base?: ContentType): ContentType | undefined {
-  const l = norm(label);
+export function typeFromFeedLabel(label: string, base?: ContentType, name?: string): ContentType | undefined {
+  const title = name ? norm(cleanTitle(name).title) : '';
+  const l = title ? ` ${norm(label)} `.split(` ${title} `).join(' ').trim() : norm(label);
+  const found = typeOfLabel(l, base);
+  return name && isVideoRelease(name) && (found === 'LIVRE' || found === 'MUSIQUE') ? undefined : found;
+}
+
+function typeOfLabel(l: string, base?: ContentType): ContentType | undefined {
   if (!l) return undefined;
   if (/\b(xxx|adulte|adultes|adult|porn|porno|hentai)\b/.test(l)) return 'XXX';
   const isSeries = /\b(serie|series|tele|saison|episode|tv pack)\b/.test(l) || base === 'SERIE';

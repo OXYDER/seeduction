@@ -455,13 +455,14 @@ export class VodService {
     if (all.length === 0) return [];
     const [adultIds, rows] = await Promise.all([
       this.adult.adultCategoryIds(),
-      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true } }),
+      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } }),
     ]);
     const rowOf = new Map(rows.map((r) => [r.id, r]));
     const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && adultIds.includes(row.categoryId as string) === xxx && (!kids || isKidRelease(row.genres, row.metadata)); };
     // Image large du titre (la fiche) pour des cartes en largeur, avec ce qu'il reste à voir.
     const backdropOf = (id: string) => { const m: any = rowOf.get(id)?.metadata; return typeof m?.backdrop === 'string' ? (m.backdrop as string) : null; };
-    const titleFor = (r: any) => (xxx ? adultTitle(rowOf.get(r.torrentId)?.name ?? r.title) : r.title);
+    // Le titre du catalogue (celui de la fiche) : jamais le nom de la release, que le lecteur afficherait à la reprise.
+    const titleFor = (r: any) => { const row = rowOf.get(r.torrentId); return xxx && !metaOf(row ?? {})?.titles?.[0]?.title ? adultTitle(row?.name ?? r.title) : row ? titleOf(row) : r.title; };
     return [
       ...(cont.resume ?? []).filter(keep).map((r: any) => ({
         id: r.torrentId, title: titleFor(r), subtitle: [r.season != null && r.episode != null ? episodeLabel(r.season, r.episode) : '', r.percent != null ? `${r.percent} %` : ''].filter(Boolean).join(' · ') || undefined,
