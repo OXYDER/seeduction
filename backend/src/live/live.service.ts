@@ -364,9 +364,18 @@ export class LiveService {
     }
     this.busy = true;
     try {
-      const { cfg, stream } = await this.current();
+      const { cfg, stream, occ } = await this.current();
       if (!cfg.controlUrl || !cfg.secret) return;
-      const want = cfg.enabled && stream ? { url: stream.url, onDemand: cfg.onDemand, transcode: cfg.transcode } : { url: null as string | null, onDemand: cfg.onDemand, transcode: cfg.transcode };
+      // Chaque occurrence planifiée possède sa propre archive, même si personne ne regarde le direct.
+      const archive = cfg.enabled && stream && occ ? {
+        id: `${occ.slot.id}-${occ.start.getTime()}`,
+        title: occ.slot.title ?? stream.name,
+        startedAt: occ.start.toISOString(),
+        endsAt: occ.end.toISOString(),
+      } : null;
+      const want = cfg.enabled && stream
+        ? { url: stream.url, onDemand: archive ? false : cfg.onDemand, transcode: cfg.transcode, archive }
+        : { url: null as string | null, onDemand: cfg.onDemand, transcode: cfg.transcode, archive: null };
       const key = JSON.stringify(want);
       if (!force && key === this.lastKey && Date.now() - this.lastPushAt < PUSH_EVERY_MS) return;
       // Sans rien à diffuser et sans avoir jamais rien envoyé : pas la peine de déranger le relais.
@@ -394,7 +403,29 @@ export class LiveService {
     try { return JSON.parse(text); } catch { return {}; }
   }
 
-  private pushToRelay(cfg: LiveConfig, want: { url: string | null; onDemand: boolean; transcode: string }) { return this.relay(cfg, 'PUT', '/source', want); }
+  private pushToRelay(cfg: LiveConfig, want: { url: string | null; onDemand: boolean; transcode: string; archive?: { id: string; title: string; startedAt: string; endsAt: string } | null }) { return this.relay(cfg, 'PUT', '/source', want); }
+
+  /** Archives du relais : l'URL source Dispatcharr n'est jamais renvoyée au navigateur. */
+  async archives() {
+    const cfg = await this.config();
+    if (!cfg.enabled || !cfg.controlUrl || !cfg.secret || !cfg.playbackUrl) return { items: [] };
+    const result = await this.relay(cfg, 'GET', '/archives');
+    let base: URL;
+    try { base = new URL(cfg.playbackUrl); } catch { return { items: [] }; }
+    const items = Array.isArray(result?.items) ? result.items : [];
+    return {
+      items: items.map((item: any) => ({
+        id: String(item.id ?? ''),
+        title: String(item.title ?? 'Diffusion enregistrée'),
+        startedAt: item.startedAt ?? null,
+        endedAt: item.endedAt ?? null,
+        durationSeconds: Number(item.durationSeconds) || 0,
+        sizeBytes: Number(item.sizeBytes) || 0,
+        ready: !!item.ready,
+        playbackUrl: (() => { const u = new URL(base.toString()); u.pathname = `/archives/${encodeURIComponent(String(item.id ?? ''))}/index.m3u8`; u.search = ''; return u.toString(); })(),
+      })).filter((x: any) => /^[a-zA-Z0-9-]{1,100}$/.test(x.id)),
+    };
+  }
 
   /**
    * Logo incrusté dans la vidéo : seulement en mode « tout convertir » (le relais réencode alors l'image) et pendant une diffusion. Renvoie le retard du pointage, ou null.
