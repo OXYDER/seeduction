@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type Hls from 'hls.js';
+import Hls from 'hls.js';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -172,6 +172,30 @@ function OffAir({ s, now }: { s: LiveState; now: number }) {
   );
 }
 
+interface LiveArchive {
+  id: string; title: string; startedAt: string | null; endedAt: string | null;
+  durationSeconds: number; sizeBytes: number; ready: boolean; playbackUrl: string;
+}
+
+/** Lecteur HLS d'une archive terminée (lecture à la demande, avec barre de progression). */
+function ArchivePlayer({ url }: { url: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = url;
+      return () => { video.pause(); video.removeAttribute('src'); video.load(); };
+    }
+    if (!Hls.isSupported()) return;
+    const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    return () => { hls.destroy(); video.pause(); };
+  }, [url]);
+  return <video ref={ref} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: '65vh', background: '#000', borderRadius: 10 }} />;
+}
+
 /** Ouvre le direct dans Seeduction TV : son et image d'origine, sans conversion sur le relais. */
 function OpenInPlayer() {
   const [state, setState] = useState<'idle' | 'opening' | 'hint'>('idle');
@@ -206,6 +230,13 @@ export default function Live() {
   const [s, setS] = useState<LiveState | null>(null);
   const [err, setErr] = useState(false);
   const [skew, setSkew] = useState(0);
+  const [archives, setArchives] = useState<LiveArchive[]>([]);
+  const [selectedArchive, setSelectedArchive] = useState<LiveArchive | null>(null);
+  const loadArchives = useCallback(() => api.get('/live/archives').then((r) => {
+    const items = Array.isArray(r.data?.items) ? r.data.items as LiveArchive[] : [];
+    setArchives(items.filter((x) => x.ready));
+    setSelectedArchive((current) => current ? items.find((x) => x.id === current.id && x.ready) ?? null : null);
+  }).catch(() => undefined), []);
   const load = useCallback(() => api.get('/live').then((r) => {
     setS(r.data);
     setSyncOffset(r.data.syncOffset); // calage du chrono et du score réglé par le staff
@@ -215,9 +246,10 @@ export default function Live() {
 
   useEffect(() => {
     void load();
-    const t = setInterval(() => { if (!document.hidden) void load(); }, 30_000);
+    void loadArchives();
+    const t = setInterval(() => { if (!document.hidden) { void load(); void loadArchives(); } }, 30_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, loadArchives]);
 
   const now = useNow(skew);
 
@@ -325,6 +357,43 @@ export default function Live() {
           </ul>
         </div>
       )}
+
+      <section className="panel" style={{ display: 'grid', gap: 10 }}>
+        <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <strong>📼 Matchs et diffusions enregistrés</strong>
+          <button type="button" className="secondary" onClick={() => void loadArchives()}>↻ Actualiser</button>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          Les diffusions programmées sont enregistrées automatiquement, même lorsqu'aucun membre ne regarde le direct.
+        </p>
+        {archives.length === 0 ? (
+          <span className="muted">Aucune archive terminée pour le moment.</span>
+        ) : (
+          <div style={{ display: 'grid', gap: 8 }}>
+            {archives.map((a) => (
+              <div key={a.id} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--border)' }}>
+                <div style={{ display: 'grid', gap: 3, minWidth: 0 }}>
+                  <strong>{a.title}</strong>
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {a.startedAt ? longDate(a.startedAt, tz) + ' · ' + hm(a.startedAt, tz) : 'Date inconnue'}
+                    {' · '}{Math.floor(a.durationSeconds / 60)} min
+                    {' · '}{(a.sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} Go
+                  </span>
+                </div>
+                <button type="button" className={selectedArchive?.id === a.id ? 'secondary' : ''} onClick={() => setSelectedArchive(selectedArchive?.id === a.id ? null : a)}>
+                  {selectedArchive?.id === a.id ? 'Fermer' : '▶ Revoir'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {selectedArchive && (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <strong>{selectedArchive.title}</strong>
+            <ArchivePlayer url={selectedArchive.playbackUrl} />
+          </div>
+        )}
+      </section>
     </div>
   );
 }
