@@ -31,3 +31,27 @@ export function potBoost(freeleech: BoostWindow[], doubleUpload: BoostWindow[], 
   const lines = gifts.filter((g) => new Date(g.startsAt).getTime() <= t && new Date(g.endsAt).getTime() > t).flatMap((g) => g.lines);
   return { freeleechUntil, doubleUploadUntil, gifts: [...new Set(lines)] };
 }
+
+export interface FreeleechRow extends BoostWindow { title: string; message: string | null; createdById: string | null }
+
+export interface SiteBoost extends PotBoost { name: string; icon: string; fromPot: boolean; message: string | null }
+
+/**
+ * La barre vaut pour tout freeleech du site (lancé par le pot, programmé ou lancé à la main par l'équipe) et pour le double upload du pot.
+ * `manualUntil` : le freeleech lancé à la main, sans événement au calendrier.
+ */
+export function siteBoost(
+  events: FreeleechRow[], manualUntil: string | null, doubleUpload: BoostWindow[], gifts: BoostGifts[], pot: { name: string; icon: string }, now: Date,
+): SiteBoost | null {
+  const t = now.getTime();
+  const manual = manualUntil && new Date(manualUntil).getTime() > t ? [{ startsAt: new Date(0), endsAt: manualUntil }] : [];
+  const found = potBoost([...events, ...manual], doubleUpload, gifts, now);
+  if (!found) return null;
+  const running = events.filter((e) => new Date(e.startsAt).getTime() <= t && new Date(e.endsAt).getTime() > t)
+    .sort((a, b) => new Date(b.endsAt).getTime() - new Date(a.endsAt).getTime());
+  // Le pot crée ses événements sans auteur, avec son nom en titre ; un double upload seul ne peut venir que de lui.
+  const fromPot = !found.freeleechUntil || running.some((e) => !e.createdById && e.title.startsWith(`${pot.icon} ${pot.name}`));
+  if (fromPot) return { ...found, name: pot.name, icon: pot.icon, fromPot, message: null };
+  const event = running[0];
+  return { ...found, name: event?.title ?? 'Freeleech sur tout le site', icon: '🎁', fromPot, message: event?.message ?? null };
+}

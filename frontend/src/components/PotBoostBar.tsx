@@ -5,11 +5,11 @@ import { useVodStatus } from '../lib/vodLive';
 import { useCountdown } from './FreeleechCalendar';
 import './PotBoostBar.css';
 
-interface Boost { name: string; icon: string; freeleechUntil: string | null; doubleUploadUntil: string | null; gifts: string[] }
+interface Boost { name: string; icon: string; fromPot: boolean; message: string | null; freeleechUntil: string | null; doubleUploadUntil: string | null; gifts: string[] }
 
 const when = (iso: string) => new Date(iso).toLocaleString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
-/** Fine barre en haut du site pendant un freeleech ou un double upload lancé par le pot commun : elle reste tant que ça dure ; un clic en donne le détail. */
+/** Fine barre en haut du site pendant un freeleech de tout le site (pot ou équipe) ou un double upload du pot : elle reste tant que ça dure ; un clic en donne le détail. */
 export default function PotBoostBar() {
   const [boost, setBoost] = useState<Boost | null>(null);
   const [open, setOpen] = useState(false);
@@ -46,7 +46,9 @@ export default function PotBoostBar() {
       </button>
       {open && (
         <div className="pot-bar-body">
-          <p>C'est la récompense du pot commun (<b>{boost.name}</b>), grâce aux membres qui y ont mis des points. Voici ce qu'elle comprend :</p>
+          {boost.fromPot
+            ? <p>C'est la récompense du pot commun (<b>{boost.name}</b>), grâce aux membres qui y ont mis des points. Voici ce qu'elle comprend :</p>
+            : <p><b>{boost.name}</b>{boost.message ? <> : {boost.message}</> : null}<br />Voici ce que ça comprend :</p>}
           <ul>
             {fl && <li><b>🎁 Freeleech global</b> jusqu'au {when(fl)} : ce que tu télécharges ne compte pas dans ton ratio, et le ratio minimum ne bloque pas tes téléchargements. Ce que tu envoies compte toujours. Les règles de seed (hit &amp; run) restent les mêmes.</li>}
             {du && <li><b>⏫ Double upload</b> jusqu'au {when(du)} : tout ce que tu envoies compte en double.</li>}
@@ -54,7 +56,7 @@ export default function PotBoostBar() {
             {vod?.blocked && <li><b>📺 Seeduction TV</b> est ouvert pendant ce temps, mais pas à ton compte pour le moment. <Link to="/hit-and-run">Voir mes Hit &amp; run</Link></li>}
             {boost.gifts.map((g) => <li key={g}><b>✨ Cadeau</b> : {g}.</li>)}
           </ul>
-          <p className="pot-bar-links"><Link to="/pot">Voir le pot commun</Link><Link to="/freeleech">Calendrier freeleech</Link></p>
+          <p className="pot-bar-links">{boost.fromPot && <Link to="/pot">Voir le pot commun</Link>}<Link to="/freeleech">Calendrier freeleech</Link></p>
         </div>
       )}
     </section>

@@ -193,7 +193,7 @@ function ClassicDashboard() {
                       <span>
                         <TorrentLink torrent={t} thumb={false} />{' '}
                         {timeAgo(t.createdAt) === "à l'instant" && <span className="badge new">NEW</span>}{' '}
-                        <FlTag t={t} long />
+                        <FlTag t={t} />
                       </span>
                     </div>
                   </td>

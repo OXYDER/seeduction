@@ -29,10 +29,10 @@ function freeReason(t: { freeleech?: boolean }, now: FreeNow | null): string | n
 }
 
 /** La petite pastille des listes. */
-export default function FlTag({ t, long }: { t: { freeleech?: boolean }; long?: boolean }) {
+export default function FlTag({ t }: { t: { freeleech?: boolean } }) {
   const why = freeReason(t, useFreeNow());
   if (!why) return null;
-  return <span className="badge freeleech fl-tag" title={`${why} : le télécharger ne compte pas dans ton ratio.`}>🆓 {long ? 'FREELEECH' : 'FL'}</span>;
+  return <span className="badge freeleech fl-tag" title={`${why} : le télécharger ne compte pas dans ton ratio.`}>FREELEECH</span>;
 }
 
 /** La ligne explicite de la fiche d'un torrent. `tokenUntil` : un jeton freeleech posé sur ce torrent. */
@@ -43,7 +43,7 @@ export function FlNotice({ t, tokenUntil }: { t: { freeleech?: boolean }; tokenU
   if (!why) return null;
   return (
     <div className="fl-notice" role="note">
-      <span aria-hidden="true">🆓</span>
+      <span className="badge freeleech fl-tag" aria-hidden="true">FREELEECH</span>
       <span><b>{why}.</b> Le télécharger ne compte pas dans ton ratio ; ce que tu envoies compte toujours, et les règles de seed restent les mêmes.</span>
     </div>
   );

@@ -4,7 +4,7 @@ import { spendDonatedFirst } from '../common/utils/points';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DEFAULT_POT, MAX_REWARD_HOURS, PotConfig, nextAtHour, normalizePotConfig } from './pot.config';
-import { potBoost, type BoostGifts, type PotBoost } from './pot.boost';
+import { siteBoost, type BoostGifts, type SiteBoost } from './pot.boost';
 
 const DAY = 86400_000;
 const fmtDate = (d: Date) => d.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Toronto' });
@@ -204,20 +204,20 @@ export class PotService {
     await this.settings.set('potGifts', kept);
   }
 
-  private boostCache: { at: number; value: PotBoost & { name: string; icon: string } | null } | null = null;
+  private boostCache: { at: number; value: SiteBoost | null } | null = null;
 
-  /** La barre du haut du site : freeleech global ou double upload du pot en cours (null sinon). Gardé 30 secondes. */
+  /** La barre du haut du site : freeleech de tout le site (pot ou équipe) ou double upload du pot en cours (null sinon). Gardé 30 secondes. */
   async boost() {
     if (this.boostCache && Date.now() - this.boostCache.at < 30_000) return this.boostCache.value;
     const cfg = await this.config();
     const now = new Date();
-    const [events, rawDouble, gifts] = await Promise.all([
-      this.prisma.freeleechEvent.findMany({ where: { createdById: null, title: { startsWith: `${cfg.icon} ${cfg.name}` }, endsAt: { gt: now } }, select: { startsAt: true, endsAt: true } }),
+    const [events, manualUntil, rawDouble, gifts] = await Promise.all([
+      this.prisma.freeleechEvent.findMany({ where: { endsAt: { gt: now } }, select: { title: true, message: true, createdById: true, startsAt: true, endsAt: true } }),
+      this.settings.get<string>('freeleechUntil'),
       this.settings.get<any>('potDoubleUpload'),
       this.settings.get<BoostGifts[]>('potGifts'),
     ]);
-    const found = potBoost(events, Array.isArray(rawDouble) ? rawDouble : rawDouble ? [rawDouble] : [], gifts ?? [], now);
-    const value = found ? { ...found, name: cfg.name, icon: cfg.icon } : null;
+    const value = siteBoost(events, manualUntil, Array.isArray(rawDouble) ? rawDouble : rawDouble ? [rawDouble] : [], gifts ?? [], cfg, now);
     this.boostCache = { at: Date.now(), value };
     return value;
   }

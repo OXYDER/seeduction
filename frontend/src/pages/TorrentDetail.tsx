@@ -45,7 +45,7 @@ import { useCrumbTitle } from '../store/crumbs';
 import Loading from '../components/Loading';
 import TorrentGallery from '../components/TorrentGallery';
 import { thumb } from '../lib/thumb';
-import FlTag, { FlNotice } from '../components/FlTag';
+import { FlNotice } from '../components/FlTag';
 
 // Types de contenu pour lesquels « Ouvrir dans le lecteur Seeduction » a un sens (vidéo à regarder).
 const VIDEO_KINDS = new Set(['FILM', 'SERIE', 'XXX', 'DOCUMENT']);
@@ -252,7 +252,6 @@ export default function TorrentDetail() {
             {torrent.infoHash && <div className="detail-hash" title="Empreinte (info-hash) du torrent"><span className="muted">Hash :</span> <code>{torrent.infoHash}</code> <CopyButton text={torrent.infoHash} title="Copier le hash" /></div>}
             <ReleaseTags torrent={torrent} />
             <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-              <FlTag t={torrent} long />
               {torrent.doubleUpload && <span className="badge double">DOUBLE UPLOAD</span>}
               {ageBadge}
               {torrent.metadata?.tagline && <span className="muted" style={{ fontStyle: 'italic' }}>« {torrent.metadata.tagline} »</span>}
@@ -373,7 +372,6 @@ export default function TorrentDetail() {
             {torrent.name}
           </h1>
           <div className="row" style={{ flexWrap: 'wrap' }}>
-            <FlTag t={torrent} long />
             {torrent.doubleUpload && <span className="badge double">DOUBLE UPLOAD</span>}
             {ageBadge}
           </div>
