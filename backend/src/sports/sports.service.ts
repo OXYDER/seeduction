@@ -1,4 +1,4 @@
-import { BugPayload, bugPayload, pickDelayed } from '../common/utils/live-bug';
+import { BugPayload, LOGO_B64_MAX, bugBody, bugPayload, pickDelayed } from '../common/utils/live-bug';
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { BadRequestException } from '@nestjs/common';
@@ -319,7 +319,7 @@ export class SportsService {
   private bugHistory: { at: number; p: BugPayload }[] = [];
   private logoPngs = new Map<string, { at: number; b64: string }>();
 
-  /** Logo d'une équipe en PNG (144 × 96, fond transparent) encodé en base64, pour l'incrustation dans la vidéo. Gardé en mémoire une semaine. */
+  /** Logo d'une équipe en PNG (fond transparent) encodé en base64, pour l'incrustation dans la vidéo, assez léger pour la limite du relais. Gardé en mémoire une semaine. */
   async logoPng(abbrev: string): Promise<string | null> {
     const hit = this.logoPngs.get(abbrev);
     if (hit && Date.now() - hit.at < 7 * 86400_000) return hit.b64;
@@ -328,8 +328,13 @@ export class SportsService {
       if (!svg) return hit?.b64 ?? null;
       const m: any = await import('sharp');
       const sharp = m.default ?? m;
-      const png: Buffer = await sharp(Buffer.from(svg), { density: 300 }).resize(144, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, palette: true }).toBuffer();
-      const b64 = png.toString('base64');
+      // Le relais l'affiche en 86 × 58 : on part de 96 × 64 et on réduit les couleurs, puis la taille, tant que le logo est trop lourd.
+      let b64 = '';
+      for (const [w, h, colours] of [[96, 64, 128], [96, 64, 48], [96, 64, 16], [72, 48, 16], [48, 32, 8]]) {
+        const png: Buffer = await sharp(Buffer.from(svg), { density: 300 }).resize(w, h, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9, palette: true, colours }).toBuffer();
+        b64 = png.toString('base64');
+        if (b64.length <= LOGO_B64_MAX) break;
+      }
       if (this.logoPngs.size > 80) this.logoPngs.clear();
       this.logoPngs.set(abbrev, { at: Date.now(), b64 });
       return b64;
@@ -350,10 +355,10 @@ export class SportsService {
       if (!target) { this.bugHistory = []; return; }
       const test = this.live.bugTest();
       if (test) {
-        await this.live.sendBug({
-          state: 'live', score: '2 – 1', mine: 'MTL', opp: 'BOS', period: '2e', remaining: Math.max(0, 754 - test.elapsed), running: true, intermission: false, cheer: true, outcome: '', age: 0,
-          mineLogo: await this.logoPng('MTL'), oppLogo: await this.logoPng('BOS'),
-        });
+        await this.live.sendBug(bugBody(
+          { state: 'live', score: '2 – 1', mine: 'MTL', opp: 'BOS', period: '2e', remaining: Math.max(0, 754 - test.elapsed), running: true, intermission: false, cheer: true, outcome: '', age: 0 },
+          { mineLogo: await this.logoPng('MTL'), oppLogo: await this.logoPng('BOS') },
+        ));
         return;
       }
       const c: any = await this.canadiens();
@@ -364,7 +369,7 @@ export class SportsService {
       if (!pick) return;
       // Les logos des deux équipes (PNG) accompagnent chaque envoi : le relais ne réécrit que ceux qui changent.
       const logos = pick.p.state === 'none' ? {} : { mineLogo: await this.logoPng(pick.p.mine), oppLogo: await this.logoPng(pick.p.opp) };
-      await this.live.sendBug({ ...pick.p, ...logos, age: pick.p.age + (now - pick.at) / 1000 });
+      await this.live.sendBug(bugBody({ ...pick.p, age: pick.p.age + (now - pick.at) / 1000 }, logos));
     } catch (e) { this.logger.debug(`Logo du direct : ${(e as Error).message}`); }
   }
 

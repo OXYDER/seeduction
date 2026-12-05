@@ -48,6 +48,22 @@ export function bugPayload(g: Game | null | undefined, ageSeconds = 0): BugPaylo
   };
 }
 
+/** Le nginx du relais refuse (erreur 413) tout envoi de plus de 8 ko : au-delà, le pointage et le chrono seraient perdus avec les logos. */
+export const RELAY_BODY_MAX = 8000;
+/** Taille visée pour un logo encodé en base64 : les deux et le pointage tiennent alors sous la limite. */
+export const LOGO_B64_MAX = 3600;
+
+/** Joint les logos au pointage seulement si l'envoi reste accepté par le relais : le pointage passe toujours, les logos quand il y a la place. */
+export function bugBody<T extends object>(payload: T, logos: { mineLogo?: string | null; oppLogo?: string | null }): T & { mineLogo?: string; oppLogo?: string } {
+  const fits = (b: object) => Buffer.byteLength(JSON.stringify(b)) <= RELAY_BODY_MAX;
+  let body: T & { mineLogo?: string; oppLogo?: string } = { ...payload };
+  for (const key of ['mineLogo', 'oppLogo'] as const) {
+    const logo = logos[key];
+    if (logo && fits({ ...body, [key]: logo })) body = { ...body, [key]: logo };
+  }
+  return body;
+}
+
 /**
  * Lecture à envoyer pour que l'image et le pointage correspondent : la plus récente d'avant « maintenant moins le retard » (le score de la LNH et l'image de la télé
  * n'ont pas le même retard, réglable dans Admin > Direct). Null tant que l'historique est plus court que le retard.

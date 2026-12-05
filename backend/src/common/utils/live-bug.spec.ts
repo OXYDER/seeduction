@@ -1,4 +1,4 @@
-import { NO_GAME, bugPayload, pickDelayed } from './live-bug';
+import { LOGO_B64_MAX, NO_GAME, bugBody, bugPayload, pickDelayed } from './live-bug';
 import type { Game } from './nhl';
 
 const game = (over: Partial<Game> = {}): Game => ({
@@ -44,4 +44,22 @@ describe('retard du pointage dans la vidéo', () => {
   it('sans retard : la plus récente', () => expect(pickDelayed(h, 12000, 0)).toEqual({ at: 11000 }));
   it('avec un retard : la plus récente assez ancienne', () => expect(pickDelayed(h, 12000, 10000)).toEqual({ at: 1000 }));
   it('historique plus court que le retard : rien', () => expect(pickDelayed(h, 12000, 60000)).toBeNull());
+});
+
+describe('limite de taille du relais (nginx : 8 ko)', () => {
+  const size = (b: object) => Buffer.byteLength(JSON.stringify(b));
+  const p = bugPayload(game({ state: 'FINAL', outcome: 'Final (tirs de barrage)', clock: null }), 600);
+  it('deux logos à la taille visée passent avec le pointage', () => {
+    const b = bugBody(p, { mineLogo: 'a'.repeat(LOGO_B64_MAX), oppLogo: 'b'.repeat(LOGO_B64_MAX) });
+    expect(b.mineLogo).toBeDefined();
+    expect(b.oppLogo).toBeDefined();
+    expect(size(b)).toBeLessThanOrEqual(8192);
+  });
+  it('des logos trop lourds sont laissés de côté, jamais le pointage', () => {
+    const b = bugBody(p, { mineLogo: 'a'.repeat(4736), oppLogo: 'b'.repeat(3420) });
+    expect(b).toMatchObject({ score: '2 – 1', state: 'final' });
+    expect(b.oppLogo).toBeUndefined();
+    expect(size(b)).toBeLessThanOrEqual(8192);
+    expect(bugBody(p, { mineLogo: 'a'.repeat(9000), oppLogo: null })).toEqual(p);
+  });
 });

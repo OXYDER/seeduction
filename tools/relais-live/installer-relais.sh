@@ -1140,6 +1140,11 @@ case "${1:-}" in
     ecrire_unite
     systemctl daemon-reload
     ecrire_service_demande   # redémarre le service du relais : il remet à jour la configuration du flux en cours avec les réglages de cette version
+    # Ancienne limite de 8 ko sur /controle/ : trop petite pour le pointage avec les logos des équipes.
+    if [ -f "$CONF_NGINX" ] && grep -q 'client_max_body_size 8k;' "$CONF_NGINX"; then
+      sed -i 's/client_max_body_size 8k;/client_max_body_size 128k;/' "$CONF_NGINX"
+      nginx -t >/dev/null 2>&1 && systemctl reload nginx || true
+    fi
     sleep 2
     systemctl try-restart "relais-live@*" 2>/dev/null || true   # un direct en cours reprend avec une courte coupure
     echo "Relais mis à jour."; exit 0 ;;
@@ -1285,7 +1290,7 @@ server {
 
     location /controle/ {
         proxy_pass http://127.0.0.1:8099;
-        client_max_body_size 8k;
+        client_max_body_size 128k;
         proxy_read_timeout 20s;
     }
 
