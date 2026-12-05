@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.1",
+    "date": "2026-12-05",
+    "notes": [
+      "Avis d'accès libre : si le site ne répond pas au moment de regarder, l'application réessaie une heure plus tard au lieu d'abandonner."
+    ]
+  },
+  {
     "version": "1.13.0",
     "date": "2026-12-05",
     "notes": [

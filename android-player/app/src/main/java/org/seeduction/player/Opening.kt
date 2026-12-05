@@ -81,6 +81,8 @@ object Opening {
         // Sans session, on regarde à chaque fois : l'écran de connexion attend la réponse.
         if (!force && prefs.vodToken != null && now - prefs.openingCheckedAt < MIN_GAP_MS) return false
         prefs.openingCheckedAt = now
+        // Posé d'avance : si le site ou le réseau ne répond pas, on réessaie dans une heure (remplacé quand la réponse arrive).
+        schedule(app, now + 3_600_000L)
         val notice = try {
             VodApi.opening(token, timeoutMs)
         } catch (e: ApiError) {
@@ -224,11 +226,8 @@ class OpeningReceiver : BroadcastReceiver() {
         AppScope.scope.launch {
             try { Opening.check(app, force = true, timeoutMs = 6000) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                Journal.log("accès libre : " + e.message)
-                // Pas de réseau : on réessaie dans une heure.
-                Opening.schedule(app, System.currentTimeMillis() + 3_600_000L)
-            } finally { pending.finish() }
+            catch (e: Exception) { Journal.log("accès libre : " + e.message) }
+            finally { pending.finish() }
         }
     }
 }
