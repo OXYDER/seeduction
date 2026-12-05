@@ -1,0 +1,66 @@
+/* Téléphone et tablette : un site plus léger à regarder et plus doux à faire défiler. Chargé en dernier. */
+
+/* ───── Défilement en douceur : chaque section arrive en fondu à mesure qu'on descend ───── */
+/* Rien d'appliqué une fois la section entrée (« backwards ») : les menus et les fiches au survol ne sont pas touchés. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* remplace l'arrivée avec flou, jouée au chargement sur toutes les sections à la fois */
+    :root[data-theme="prestige"] .home-col > .hblock:not(.editing), .dc-grid > .dc-cell {
+      animation: soft-in linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 140px;
+    }
+  }
+}
+@keyframes soft-in { from { opacity: 0.15; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+/* ───── Fluidité : les effets recalculés à chaque image pendant le défilement sont retirés ───── */
+@media (max-width: 980px) {
+  :root[data-theme="prestige"] :is(.panel, .side-topbar, .tabbar, .home-tabbar, .chip, button.secondary, .icon-btn, .poster-fav) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* sans flou, les barres fixes deviennent presque opaques pour rester lisibles */
+  :root[data-theme="prestige"] .side-topbar { background: color-mix(in srgb, var(--bg) 96%, transparent); }
+  :root[data-theme="prestige"] .tabbar { background: color-mix(in srgb, var(--bg) 97%, transparent); }
+  :root[data-theme="prestige"] .panel { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22); }
+  :root[data-theme="prestige"] .shell::before { filter: none; }
+  :root[data-theme="prestige"] .hero-frame-bg { animation: none; }
+  :root[data-theme="prestige"] :is(.s-art, .s-art.page-art, .panel-title .title-icon) { filter: none; }
+}
+
+/* ───── Téléphone ───── */
+@media (max-width: 760px) {
+  /* En-tête d'une rangée : le nom et « Tout voir » en haut, les filtres sur une seule bande qu'on glisse du doigt. */
+  .rail-section > .panel-title { flex-wrap: wrap; align-items: center; row-gap: 8px; margin-bottom: 6px; }
+  .rail-section > .panel-title > .rail-name { flex: 1 1 0; min-width: 0; line-height: 1.25; }
+  .rail-section > .panel-title > .row { flex: none; }
+  .rail-section .rail-all { margin: 0; white-space: nowrap; font-size: 12.5px; }
+  /* les flèches ‹ › : on glisse du doigt */
+  :root[data-theme="prestige"] .rail-section .rail-btn { display: none; }
+  .rail-toolbar { flex: 0 0 100%; min-width: 0; margin: 0; }
+  .rail-toolbar .home-catlinks { flex-wrap: nowrap; overflow-x: auto; gap: 6px; margin: 0; padding: 2px 0; scrollbar-width: none; }
+  .rail-toolbar .home-catlinks::-webkit-scrollbar { display: none; }
+  .rail-toolbar .hs-cat { flex: none; white-space: nowrap; padding: 4px 12px; font-size: 12.5px; }
+  .rail-section > .s-art { display: none; }
+  .home-plex .rail-plex.panel { padding: 12px 12px 6px; }
+
+  /* « Tendances » : une colonne, les titres se lisent */
+  .top5 { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .h2row { flex-wrap: wrap; }
+  .h2row a { white-space: nowrap; }
+
+  /* Les petits « − » ne couvrent plus les titres : ils reviennent avec « Organiser ». */
+  .home-plex:not(.organizing) .hs:not(.collapsed) > .hs-min { display: none; }
+  :root[data-theme="prestige"] .home-plex:not(.organizing) .hs-body :is(.fy-card h3, .st-board h3, .panel-title, .sc-head, .hr-card h4) { padding-right: 0; }
+  :root[data-theme="prestige"] .home-plex.organizing .h2row { padding-right: 34px; }
+
+  /* Mise en page de l'accueil : trois boutons sur une ligne */
+  .hs-controls { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .home-cust > button .cust-more { display: none; }
+
+  /* Barre du haut : les pastilles (Jour de l'An, Canadiens) restent petites et ne chassent plus les icônes. */
+  :root[data-theme="prestige"] .side-topbar .row > :is(.mtl-pill, .ev-ny-pill) { order: 0; flex: 0 0 auto; padding: 0 8px; }
+  .side-topbar .ev-ny-lbl { display: none; }
+  .side-topbar .ss-kbd { display: none; }
+
+  /* Bloc Seeduction TV : la liste de tes appareils reste sur la page « Mes appareils » */
+  .idle-more { display: none; }
+}

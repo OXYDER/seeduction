@@ -16,6 +16,7 @@ import './ambiances.css';
 import './glow.css';
 import './sharp.css';
 import './app.css';
+import './mobile.css'; // en dernier : allège le site sur téléphone et tablette
 import './store/sessionCleanup';
 import { applyRadii, readRadii, watchSystemMode } from './lib/theme';
 import { watchErrors } from './lib/errorReport';

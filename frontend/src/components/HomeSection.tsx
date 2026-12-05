@@ -90,7 +90,7 @@ export function HomeBlock({ id, label, icon, order, visible, collapsible = true,
 }
 
 /** Petit bandeau au-dessus de l'accueil : tout réduire / tout afficher, et le mode « organiser ». */
-export function HomeSectionsControls() {
+export function HomeSectionsControls({ children }: { children?: ReactNode }) {
   const collapsedCount = useHomeLayout((s) => s.layout.collapsed.length);
   const known = useHomeSections((s) => s.known);
   const collapseAll = useHomeLayout((s) => s.collapseAll);
@@ -102,6 +102,7 @@ export function HomeSectionsControls() {
       <button type="button" onClick={() => collapseAll(known)} title="Réduire toutes les sections de l'accueil">− Tout réduire</button>
       {collapsedCount > 0 && <button type="button" onClick={expandAll} title="Afficher toutes les sections">＋ Tout afficher ({collapsedCount})</button>}
       <button type="button" className={editing ? '' : 'secondary'} onClick={() => setEditing(!editing)} title="Monter, descendre ou cacher les sections directement sur l'accueil">{editing ? '✓ Terminer' : '↕ Organiser'}</button>
+      {children}
     </div>
   );
 }

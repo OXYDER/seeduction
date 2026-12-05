@@ -1199,7 +1199,7 @@ a.pill:hover { background: rgba(var(--acc-rgb),0.12); color: var(--gold-bright);
   background: var(--danger); color: #fff; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center;
   box-shadow: 0 0 0 2px var(--bg);
 }
-.side-burger, .shell-overlay, .tabbar { display: none; }
+.shell-overlay, .tabbar { display: none; }
 .page-enter { animation: pageEnter .45s cubic-bezier(.2, .7, .2, 1) backwards; }
 @keyframes pageEnter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1258,7 +1258,6 @@ a.pill:hover { background: rgba(var(--acc-rgb),0.12); color: var(--gold-bright);
   }
   .side-nav.open { transform: none; box-shadow: 0 0 80px rgba(0,0,0,0.7); }
   .shell-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.62); z-index: 90; animation: tipIn .2s ease both; }
-  .side-burger { display: inline-flex; padding: 8px 12px; }
   .stat-pills { display: none; }
   .side-topbar { padding: 10px 14px; gap: 10px; }
   .shell .container { padding: 18px 14px 96px; }

@@ -27,6 +27,7 @@ import { HealthDot } from './TorrentBits';
 import CategoryTag from './CategoryTag';
 import SectionArt from './SectionArt';
 import { thumb } from '../lib/thumb';
+import { usePhone } from '../lib/usePhone';
 
 const PERIODS: { value: 'day' | 'week' | 'month'; label: string }[] = [
   { value: 'day', label: '24 heures' },
@@ -384,16 +385,19 @@ export default function HomeStreaming() {
   const visible = order.filter((id) => shown.some((b) => b.id === id));
   const meta = (id: string) => HOME_SECTIONS.find((x) => x.id === id)!;
   const showRail = !layout.hidden.includes('rail');
+  const organizing = useHomeLayout((st) => st.editing);
+  // Sur téléphone, les trois boutons de mise en page tiennent sur une seule ligne.
+  const phone = usePhone();
 
   return (
-    <div className="home-plex">
-      <HomeSectionsControls />
+    <div className={`home-plex${organizing ? ' organizing' : ''}`}>
+      <HomeSectionsControls>{phone && <HomeCustomize />}</HomeSectionsControls>
       <div className={`home-layout${showRail ? ' with-rail' : ''}`}>
         <div className="home-col">
         {/* Un profil famille (non principal) garde la salutation : la publication sur le mur est réservée au compte principal. */}
         <div className="home-greet">
           {user?.profile && !user.profile.isMaster ? <h1>{greeting} {user?.profile?.name ?? user?.username} 👋</h1> : layout.hidden.includes('composer') ? <span style={{ flex: 1 }} /> : <HomeComposer />}
-          <HomeCustomize />
+          {!phone && <HomeCustomize />}
         </div>
         {order.map((id) => {
           const b = shown.find((x) => x.id === id);

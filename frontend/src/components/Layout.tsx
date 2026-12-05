@@ -725,11 +725,10 @@ function LayoutInner() {
     );
     const headerEl = (
           <header className="side-topbar">
-            <button type="button" className="secondary side-burger" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu">☰</button>
             <form className="side-search" onSubmit={submitSearch}>
               <Ic n="search" className="ss-lead" />
               <SearchBox
-                placeholder="Rechercher un torrent, un acteur, un producteur, un genre, un membre..."
+                placeholder={wide ? 'Rechercher un torrent, un acteur, un producteur, un genre, un membre...' : 'Rechercher…'}
                 value={search}
                 onChange={setSearch}
                 onSubmit={goSearch}
@@ -983,7 +982,7 @@ function LayoutInner() {
 
         <form className="search-row" onSubmit={submitSearch}>
           <SearchBox
-            placeholder="Rechercher un torrent, un acteur, un producteur, un genre, un membre..."
+            placeholder={wide ? 'Rechercher un torrent, un acteur, un producteur, un genre, un membre...' : 'Rechercher…'}
             value={search}
             onChange={setSearch}
             onSubmit={goSearch}

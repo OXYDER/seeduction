@@ -53,7 +53,7 @@ export function Rail({ title, to, items, loading, icon = '🎞️', toolbar }: {
     <section className="panel ornate rail-section rail-plex">
       <SectionArt kind={RAIL_ART[icon] ?? 'film'} top />
       <div className="panel-title">
-        <span className="title-icon">{icon}</span>{title}
+        <span className="title-icon">{icon}</span><span className="rail-name">{title}</span>
         <div className="row" style={{ gap: 6, marginLeft: 'auto' }}>
           <Link to={to} className="rail-all">Tout voir →</Link>
           <button type="button" className="secondary rail-btn" onClick={() => scroll(-1)} aria-label="Précédent">‹</button>

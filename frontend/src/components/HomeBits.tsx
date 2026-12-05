@@ -36,7 +36,7 @@ export function HomeCustomize() {
   const visible = order.filter((id) => !layout.hidden.includes(id));
   return (
     <div className="home-cust" ref={ref}>
-      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen((v) => !v)}>⚙️ Personnaliser l'accueil</button>
+      <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen((v) => !v)}>⚙️ Personnaliser<span className="cust-more"> l'accueil</span></button>
       {open && (
         <div className="home-cust-panel" role="dialog" aria-label="Personnaliser l'accueil">
           <strong>Mon accueil</strong>

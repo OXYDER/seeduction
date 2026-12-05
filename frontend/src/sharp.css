@@ -230,7 +230,6 @@
   .sticky-dl-title { display: grid; }
   /* téléphone : dans la barre du haut, le ratio seul (le reste est dans le menu du compte), sauf si les pastilles ont été demandées */
   :root[data-theme="prestige"] .hb-wrap:not(.all-stats) .stat-pills > :not(.ratio):not(:has(.ratio)) { display: none; }
-  :root[data-theme="prestige"] .side-topbar .side-burger { line-height: 1; text-align: center; }
 }
 
 /* Onglets au repos : aucune ombre (la règle générale des boutons en posait une sous chacun) */

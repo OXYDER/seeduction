@@ -92,7 +92,7 @@ export default function AppHome() {
         {playing.length === 0 && (
           <div className="ctl-idle" style={{ gridColumn: '1 / -1' }}>
             {items && items.length > 0
-              ? <>Ouvre l'application sur un de tes appareils ({items.slice(0, 3).map((d) => `${KIND_ICON[d.kind] ?? '📱'} ${deviceLabel(d)}`).join(', ')}) : ce qui joue apparaît ici en direct, et tu peux le piloter depuis le site. Ou <Link to="/appareils">lance un titre à distance</Link>.</>
+              ? <>Ouvre l'application sur un de tes appareils<span className="idle-more"> ({items.slice(0, 3).map((d) => `${KIND_ICON[d.kind] ?? '📱'} ${deviceLabel(d)}`).join(', ')})</span> : ce qui joue apparaît ici<span className="idle-more"> en direct, et tu peux le piloter depuis le site</span>. Ou <Link to="/appareils">lance un titre à distance</Link>.</>
               : <>Installe Seeduction TV sur ton téléphone ou ta télé : ce que tu regardes s'affichera ici, en direct. <Link to="/application">Comment l'installer →</Link></>}
           </div>
         )}

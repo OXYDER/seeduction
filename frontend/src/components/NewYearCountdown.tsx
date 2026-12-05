@@ -47,7 +47,7 @@ export default function NewYearCountdown() {
   const label = d >= 1 ? `${d} j ${pad(h)} h ${pad(m)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
   return (
     <>
-      <span className="ev-ny-pill" title={`Minuit : bonne année ${ny.year} !`}>🎆 {ny.year} dans <strong>{label}</strong></span>
+      <span className="ev-ny-pill" title={`Minuit : bonne année ${ny.year} !`}>🎆 <span className="ev-ny-lbl">{ny.year} dans </span><strong>{label}</strong></span>
       {animated && secs <= 10 && <div key={secs} className="ev-count-big" aria-hidden="true">{secs}</div>}
     </>
   );
