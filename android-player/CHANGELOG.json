@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-12-05",
+    "notes": [
+      "Reprise d'un film ou d'un épisode : l'application se reconnecte tout de suite aux partageurs et se relance seule si rien n'arrive.",
+      "En reprenant, un choix : continuer où tu étais ou recommencer du début.",
+      "Télécommande : le choix reste sur la pochette sélectionnée en montant, en descendant et de côté.",
+      "Test de connexion au premier démarrage (liaison, temps de réponse, débit) et recommandation de qualité adaptée à ton écran.",
+      "La mesure du débit ne passe plus par Seeduction.",
+      "Correction : une réouverture ne recompte plus les données déjà comptées dans ton ratio."
+    ]
+  },
+  {
     "version": "1.13.1",
     "date": "2026-12-05",
     "notes": [

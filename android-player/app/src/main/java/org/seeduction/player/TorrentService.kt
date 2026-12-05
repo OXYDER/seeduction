@@ -177,14 +177,18 @@ class TorrentService : Service(), StreamSource {
 
     // ------------------------------------------------------------------ lecture
 
+    /** Quel écran de lecture tient quel fichier : un ancien écran qui se ferme en retard ne doit pas arrêter la lecture qu'un nouveau vient de reprendre. */
+    private val owners = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private fun heldByAnother(id: String, owner: Int?): Boolean = owner != null && owners[id]?.let { it != owner } == true
+
     /** Ajoute (ou retrouve) le torrent d'une lecture et commence à télécharger le fichier choisi. À appeler hors du fil principal. */
-    fun addSession(play: PlaySession): SessionInfo = synchronized(lock) {
+    fun addSession(play: PlaySession, owner: Int = 0): SessionInfo = synchronized(lock) {
         keepAlive()
         val ti = TorrentInfo(play.torrent)
         val newHash = ti.infoHash().toHex()
         val existing = known.values.firstOrNull { it.infoHash == newHash && it.fileIndex == play.fileIndex }
         val id = existing?.id ?: UUID.randomUUID().toString()
-        playingId = id; playerVisible = true
+        playingId = id; playerVisible = true; owners[id] = owner
         // Un seul film ou épisode se télécharge à la fois : ce qui n'est pas fini et qu'on ne lit plus s'arrête (sauf ce qui est regardé en entier, qui reste partagé).
         for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false)
         applyPolicy()
@@ -216,10 +220,10 @@ class TorrentService : Service(), StreamSource {
     }
 
     /** Relit un élément de « Mes téléchargements » (chargé au besoin). À appeler hors du fil principal. */
-    fun open(id: String): SessionInfo? {
+    fun open(id: String, owner: Int = 0): SessionInfo? {
         val s = known[id] ?: return null
         keepAlive()
-        playingId = id; playerVisible = true
+        playingId = id; playerVisible = true; owners[id] = owner
         for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false)
         applyPolicy()
         if (!entries.containsKey(id)) {
@@ -240,8 +244,8 @@ class TorrentService : Service(), StreamSource {
     }
 
     /** Le lecteur est fermé : les partages reprennent. */
-    fun playerClosed(id: String) {
-        if (playingId != id) return
+    fun playerClosed(id: String, owner: Int? = null) {
+        if (playingId != id || heldByAnother(id, owner)) return
         playingId = null; playerVisible = false
         scope.launch { applyPolicy() }
     }
@@ -268,7 +272,8 @@ class TorrentService : Service(), StreamSource {
      * La lecture s'arrête : si le fichier n'est pas fini et n'a pas été regardé jusqu'au bout, on arrête de le télécharger (le prochain film ou épisode a toute la bande passante).
      * Ce qui est arrivé reste sur l'appareil. Un fichier terminé, ou regardé en entier, continue d'être partagé comme avant.
      */
-    fun endPlayback(id: String, watchedToEnd: Boolean) {
+    fun endPlayback(id: String, watchedToEnd: Boolean, owner: Int? = null) {
+        if (heldByAnother(id, owner)) return
         val e = entries[id] ?: return
         if (e.closed || e.info.stopped) return
         val st = engine.stats(e.handle, e.map, e.paused)
@@ -337,6 +342,8 @@ class TorrentService : Service(), StreamSource {
         engine.startFile(e.handle, e.map)
         saveAll()
         applyPolicy()
+        // Reprise : sans attendre, on se reconnecte aux partageurs et on redemande la liste au tracker.
+        if (!e.info.stopped) engine.wake(e.handle)
     }
 
     /**
@@ -440,6 +447,7 @@ class TorrentService : Service(), StreamSource {
 
     private suspend fun loop() {
         var tick = 0
+        val starved = HashMap<String, Int>() // tours d'affilée sans rien recevoir, par lecture
         while (true) {
             delay(3000)
             tick++
@@ -453,6 +461,13 @@ class TorrentService : Service(), StreamSource {
                         Journal.log("téléchargement terminé : " + shown(e.info))
                     }
                     if (!e.paused) { down += st.downRate; up += st.upRate; active++ }
+                    // Un téléchargement attendu mais muet est relancé tout seul (reconnexion, nouvelle annonce, puis redémarrage).
+                    if (!e.paused && !e.info.stopped && !st.finished && st.downRate == 0 && !st.state.startsWith("CHECKING")) {
+                        val n = (starved[e.info.id] ?: 0) + 1
+                        starved[e.info.id] = n
+                        val step = rescueAt(n, e.info.id == playingId && playbackActive())
+                        if (step != Rescue.NONE) { Journal.log("rien ne se télécharge (" + st.peers + " pairs) : " + step.name + " pour " + shown(e.info)); engine.rescue(e.handle, e.map, step) }
+                    } else starved.remove(e.info.id)
                     // Toutes les 2 minutes : compteurs et données de reprise, au cas où l'appareil s'éteindrait sans prévenir.
                     if (tick % 40 == 0) { remember(e.info, st); changed = true; engine.saveResume(e.handle) }
                 }

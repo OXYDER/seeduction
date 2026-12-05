@@ -23,7 +23,7 @@ class VodSettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private lateinit var col: LinearLayout
-    /** Un réglage d'Android vient d'être ouvert : on redessine au retour pour montrer ce qui a changé. */
+    /** Un autre écran (réglage d'Android, test de connexion) vient d'être ouvert : on redessine au retour pour montrer ce qui a changé. */
     private var leftForSystem = false
 
     override fun onResume() { super.onResume(); if (backToProfileGate()) return; if (leftForSystem) { leftForSystem = false; render() } }
@@ -128,8 +128,8 @@ class VodSettingsActivity : AppCompatActivity() {
             divider(),
             choice("Version originale", "Les releases en version originale (avec ou sans sous-titres) passent avant les autres.", prefs.audioPref == "vo") { setLang("vo") },
         ))
-        val speedLine = if (prefs.speedMbps > 0f) "Mesurée : " + speedText(prefs.speedMbps) + " (" + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(prefs.speedAt)) + ")" else "Pas encore mesurée"
-        col.addView(card(action("Tester ma connexion", speedLine + ". Sert à recommander la qualité qui démarre vite chez toi ; mesurée automatiquement de temps en temps.") { measureNow() }).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+        val speedLine = linkText(linkInfo(this)) + "\n" + (if (prefs.speedMbps > 0f) "Mesurée : " + speedText(prefs.speedMbps) + (if (prefs.pingMs > 0) " · réponse en " + prefs.pingMs + " ms" else "") + " (" + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(prefs.speedAt)) + ")" else "Pas encore mesurée")
+        col.addView(card(action("Tester ma connexion", speedLine + ". Sert à recommander la qualité qui démarre vite chez toi ; mesurée de temps en temps avec un test de vitesse Internet, sans rien demander à Seeduction.") { leftForSystem = true; startActivity(Intent(this, NetworkActivity::class.java)) }).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
 
         // --- Affichage
         col.addView(section("Affichage"))
@@ -293,16 +293,6 @@ class VodSettingsActivity : AppCompatActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 26) openSystem(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName),
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         else openSystem(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-    }
-
-    private fun measureNow() {
-        val token = prefs.vodToken ?: return
-        Toast.makeText(this, "Mesure en cours…", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            val v = ConnectionSpeed.ensure(prefs, token, force = true)
-            Toast.makeText(this@VodSettingsActivity, if (v > 0f) "Ta connexion : " + speedText(v) else "Mesure impossible pour l'instant.", Toast.LENGTH_LONG).show()
-            render()
-        }
     }
 
     private fun checkUpdate() {

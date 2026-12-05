@@ -86,11 +86,13 @@ class PlayerActivity : AppCompatActivity() {
     private var watchedToEnd = false
     /** La lecture est confiée à une autre application vidéo : elle lit encore le flux, on ne coupe rien. */
     private var external = false
+    /** Ce qui distingue cet écran de lecture des autres auprès du service. */
+    private val owner = System.identityHashCode(this)
 
     /** Fin de la lecture en cours (sortie, épisode suivant) : arrête le téléchargement de ce qui n'a pas été regardé en entier. */
     private fun closeCurrent() {
         val id = lastEntryId ?: return
-        if (!external) { service?.endPlayback(id, watchedToEnd); service?.playerClosed(id) }
+        if (!external) { service?.endPlayback(id, watchedToEnd, owner); service?.playerClosed(id, owner) }
         watchedToEnd = false
         lastEntryId = null
     }
@@ -253,6 +255,8 @@ class PlayerActivity : AppCompatActivity() {
         showSub = i.getStringExtra(EXTRA_SUB) ?: ""
         curSeason = i.getIntExtra(EXTRA_SEASON, -1).takeIf { it >= 0 }
         pendingNext = null
+        // Épisode enchaîné ou lecture lancée depuis le site : on ne demande rien, on continue.
+        val ask = i.getBooleanExtra(EXTRA_ASK, true)
         findViewById<View>(R.id.next).visibility = if (series) View.VISIBLE else View.GONE
         findViewById<View>(R.id.nextBanner).visibility = View.GONE; nextJob?.cancel()
         if (token == null && existing == null) { showError("Aucune lecture à ouvrir : clique sur « Ouvrir dans le lecteur Seeduction » depuis le site."); return }
@@ -266,8 +270,8 @@ class PlayerActivity : AppCompatActivity() {
                 val entryInfo: SessionInfo = if (token != null) {
                     val play = SiteApi.session(token)
                     setLoading("Préparation du téléchargement…", showTitle)
-                    withContext(Dispatchers.IO) { svc.addSession(play) }
-                } else withContext(Dispatchers.IO) { svc.open(existing!!) } ?: throw IllegalStateException("Cette lecture n'existe plus : relance-la depuis Seeduction.")
+                    withContext(Dispatchers.IO) { svc.addSession(play, owner) }
+                } else withContext(Dispatchers.IO) { svc.open(existing!!, owner) } ?: throw IllegalStateException("Cette lecture n'existe plus : relance-la depuis Seeduction.")
                 info = entryInfo
                 lastEntryId = entryInfo.id
                 // Jamais le nom de la release : le titre du catalogue (et « Saison 1 · Épisode 5 »), sinon un nom nettoyé.
@@ -275,10 +279,17 @@ class PlayerActivity : AppCompatActivity() {
                 titleText.text = pretty; loadTitle.text = pretty
                 Images.load(bgCover, entryInfo.coverImage, 900)
                 withContext(Dispatchers.IO) { svc.resume(entryInfo.id) }
+                // Une lecture déjà commencée : continuer, ou revoir du début (le téléchargement, lui, continue pendant qu'on choisit).
+                var start = startPosition(entryInfo)
+                if (ask && start > 30) {
+                    val choice = askResume(pretty, start)
+                    if (choice == null) { finish(); return@launch }
+                    if (choice == 0) Prefs(this@PlayerActivity).savePosition(entryInfo.torrentId, entryInfo.fileIndex, 0)
+                    start = choice
+                }
                 waitForBuffer(svc, entryInfo)
                 // Réglage « Lecteur externe » : on confie la lecture à une autre application vidéo installée (le flux est prêt) ; sans application, on lit ici.
                 if (Prefs(this@PlayerActivity).playerMode == PlayerMode.EXTERNAL && launchExternal(svc, entryInfo)) return@launch
-                val start = startPosition(entryInfo)
                 startPlayback(svc, entryInfo, start)
             } catch (e: CancellationException) {
                 throw e
@@ -345,6 +356,29 @@ class PlayerActivity : AppCompatActivity() {
         val local = Prefs(this).position(info.torrentId, info.fileIndex)
         val remote = if (info.passkey != null && info.torrentId != null) SiteApi.serverPosition(info.passkey, info.torrentId, info.fileIndex, Prefs(this).profileId) else 0
         return maxOf(local, remote)
+    }
+
+    /** « Continuer à 23:10 » ou « Recommencer du début ». Renvoie la position de départ (0 : début), ou null si on renonce (Retour). */
+    private suspend fun askResume(title: String, seconds: Int): Int? = suspendCancellableCoroutine { cont ->
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
+        fun answer(v: Int?) { if (cont.isActive) cont.resume(v); dialog.dismiss() }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(26), dp(22), dp(26), dp(24)); clipChildren = false; clipToPadding = false
+            background = roundRect(Ui.SURFACE, dpf(14f), Ui.LINE, dp(1))
+        }
+        box.addView(TextView(this).apply { text = "Reprendre la lecture ?"; textSize = 20f; setTextColor(Ui.TEXT); typeface = Ui.black })
+        box.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(Ui.MUTED); maxLines = 2; setPadding(0, dp(4), 0, dp(18)) })
+        val resume = pillButton("Continuer à " + formatClock(seconds.toLong()), R.drawable.ic_play, true) { answer(seconds) }
+        val restart = pillButton("Recommencer du début", R.drawable.ic_replay, false) { answer(0) }
+        box.addView(resume, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(restart, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#D906080F")); clipChildren = false }
+        root.addView(box, android.widget.FrameLayout.LayoutParams(dp(380), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER))
+        dialog.setContentView(root)
+        dialog.setOnCancelListener { answer(null) }
+        cont.invokeOnCancellation { runOnUiThread { dialog.dismiss() } }
+        dialog.show()
+        resume.post { resume.requestFocus() }
     }
 
     /** Ouvre le flux local dans une autre application vidéo (VLC, MX Player...). Renvoie faux s'il n'y en a aucune : on lit alors dans l'application. */
@@ -430,7 +464,7 @@ class PlayerActivity : AppCompatActivity() {
             shootChapter(pos)
             if (controls.visibility == View.VISIBLE) {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
-                if (st != null) statsText.text = "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs · " + (st.progress * 100).toInt() + " %"
+                if (st != null) statsText.text = (if (st.peers == 0 && !st.finished) "Reconnexion aux partageurs…" else "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs") + " · " + (st.progress * 100).toInt() + " %"
             }
             // Lecteur quitté (Accueil, autre application) : la lecture est en pause, plus rien à signaler au site.
             if (n % 3 == 0 && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -760,7 +794,7 @@ class PlayerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val play = VodApi.play(token, n.torrentId, n.fileIndex)
-                handleIntent(Intent().putExtra(EXTRA_TOKEN, play).putExtra(EXTRA_SERIES, true).putExtra(EXTRA_SCOPE, scope).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SUB, sub).putExtra(EXTRA_SEASON, n.season))
+                handleIntent(Intent().putExtra(EXTRA_TOKEN, play).putExtra(EXTRA_SERIES, true).putExtra(EXTRA_SCOPE, scope).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SUB, sub).putExtra(EXTRA_SEASON, n.season).putExtra(EXTRA_ASK, false))
             } catch (e: CancellationException) { throw e }
             catch (e: AdultLockedException) { askAdultPin(onCancel = { finish() }) { playNextRef(r) } }
             catch (e: Exception) { showError(userMessage(e)) }
@@ -943,5 +977,7 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_TITLE = "showTitle"
         const val EXTRA_SUB = "showSub"
         const val EXTRA_SEASON = "season"
+        /** Faux : ne pas demander « continuer ou recommencer » (épisode enchaîné, lecture lancée depuis le site). */
+        const val EXTRA_ASK = "ask"
     }
 }

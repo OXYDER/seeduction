@@ -87,6 +87,9 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val sp = SettingsPack()
         sp.setString(settings_pack.string_types.user_agent.swigValue(), "Seeduction-Android/" + Config.APP_VERSION)
         sp.connectionsLimit(150)
+        // Souvent un seul partageur : on le recontacte vite après une coupure et on ne l'abandonne pas au bout de trois essais.
+        sp.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 5)
+        sp.setInteger(settings_pack.int_types.max_failcount.swigValue(), 20)
         // Alertes utiles : erreurs, tracker, connexions, état (pour expliquer à l'écran pourquoi aucun pair n'arrive).
         sp.setInteger(settings_pack.int_types.alert_mask.swigValue(), 1 or 8 or 16 or 32 or 64)
         sm.addListener(object : AlertListener {
@@ -141,6 +144,31 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             handle.uploadLimit = uploadLimit
             if (run) { muted.remove(hash); handle.resume() } else { muted.add(hash); handle.pause() }
         } catch (e: Throwable) { Journal.log("partage : " + e.message) }
+    }
+
+    /** Reprise : se reconnecte aux partageurs connus et redemande la liste au tracker, sans attendre son intervalle. Sans effet sur un torrent en pause. */
+    fun wake(handle: TorrentHandle) {
+        try {
+            val hash = handle.infoHash().toHex()
+            if (hash in muted) return
+            handle.resume()
+            tracker.reconnect(handle)
+            tracker.refresh(hash)
+        } catch (e: Throwable) { Journal.log("relance : " + e.message) }
+    }
+
+    /** Un téléchargement attendu ne reçoit rien : on tente de le débloquer. Le fichier voulu est aussi remis en priorité s'il l'avait perdue. */
+    fun rescue(handle: TorrentHandle, map: FileMap, step: Rescue) {
+        if (step == Rescue.NONE) return
+        try {
+            val hash = handle.infoHash().toHex()
+            if (hash in muted) return
+            if (handle.filePriority(map.fileIndex) == Priority.IGNORE) startFile(handle, map)
+            if (step == Rescue.RESTART) handle.pause()
+            handle.resume()
+            tracker.reconnect(handle)
+            if (step == Rescue.ANNOUNCE) tracker.refresh(hash)
+        } catch (e: Throwable) { Journal.log("relance : " + e.message) }
     }
 
     /** État de chaque tracker du torrent (adresse sans la passkey) : fonctionne, en cours, ou échec avec le message du serveur. Sert au diagnostic quand aucun pair n'arrive. */

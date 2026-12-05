@@ -96,7 +96,7 @@ object Presence {
     fun handle(ctx: Context, cmds: List<RemoteCommand>) {
         val start = cmds.lastOrNull { it.type == "start" && it.torrentId != null } ?: return
         val act = top?.get()
-        if (count > 0 && act != null) { act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "") }; return }
+        if (count > 0 && act != null) { act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "", ask = false) }; return }
         // Application en arrière-plan : ouverture directe si Android l'autorise, sinon notification
         val token = Prefs(ctx).vodToken ?: return
         AppScope.scope.launch { try { RemotePlay.fromBackground(ctx, token, start) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* hors ligne ou session expirée : rien à faire */ } }

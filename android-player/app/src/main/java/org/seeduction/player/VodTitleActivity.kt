@@ -77,7 +77,7 @@ class VodTitleActivity : AppCompatActivity() {
             try {
                 // La connexion se mesure en arrière-plan (la fiche s'affiche sans attendre) : la mesure sert à la prochaine ouverture.
                 val mbps = prefs.speedMbps
-                lifecycleScope.launch { ConnectionSpeed.ensure(prefs, token) }
+                lifecycleScope.launch { ConnectionSpeed.ensure(this@VodTitleActivity, prefs) }
                 val t = VodApi.title(token, id, mbps, prefs.audioPref)
                 val first = data == null
                 data = t
@@ -156,11 +156,17 @@ class VodTitleActivity : AppCompatActivity() {
         return col
     }
 
+    private val screen4k by lazy { screenIs4k(this) }
+
+    /** La version recommandée pour CET appareil : celle du serveur (débit, taille, partageurs), ajustée à ce que l'écran affiche. */
+    private fun recommendedOf(options: List<VodOption>): VodOption? =
+        options.getOrNull(recommendedIndex(options.map { it.quality }, options.map { it.fit }, options.map { it.recommended }, screen4k))
+
     /** Les étiquettes d'une release : recommandée (dorée), la plus rapide (verte), HDR, déjà commencée. */
-    private fun releaseBadges(o: VodOption, many: Boolean): LinearLayout {
+    private fun releaseBadges(o: VodOption, recommended: Boolean): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         fun add(v: View) { box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }) }
-        if (o.recommended && many) add(badge("★ RECOMMANDÉ", Ui.GOLD))
+        if (recommended) add(badge("★ RECOMMANDÉ", Ui.GOLD))
         if (o.fastest) add(badge("⚡ LE PLUS RAPIDE", Color.parseColor("#34D399")))
         if (o.hdr) add(badge("HDR", Ui.GOLD2))
         return box
@@ -173,13 +179,17 @@ class VodTitleActivity : AppCompatActivity() {
      */
     private fun chooseQuality(sub: String, options: List<VodOption>, onPick: (VodOption?) -> Unit) {
         if (options.size <= 1) { onPick(options.firstOrNull()); return }
-        val rec = options.firstOrNull { it.recommended } ?: options.first()
+        val rec = recommendedOf(options) ?: options.first()
         val prefs = Prefs(this)
         if (!prefs.askQuality) { onPick(rec); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(8)); setBackgroundColor(Ui.SURFACE) }
         lateinit var dialog: androidx.appcompat.app.AlertDialog
         root.addView(label("Choisir la qualité", 19f, Ui.TEXT, Ui.black))
-        root.addView(label(sub, 12.5f, Ui.MUTED).apply { setPadding(0, dp(2), 0, dp(10)) })
+        root.addView(label(sub, 12.5f, Ui.MUTED).apply { setPadding(0, dp(2), 0, dp(8)) })
+        // Ta liaison, ta mesure et la qualité qui convient : le choix se fait en connaissance de cause.
+        val ideal = if (prefs.speedMbps > 0f) idealQuality(prefs.speedMbps, screen4k).let { "idéal : " + (if (it == "SD") "les petites versions" else it) } else null
+        val connection = listOfNotNull(linkText(linkInfo(this)), if (prefs.speedMbps > 0f) speedText(prefs.speedMbps) else "débit pas encore mesuré", prefs.pingMs.takeIf { it > 0 }?.let { "$it ms" }, ideal).joinToString("  ·  ")
+        root.addView(label(connection, 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, 0, 0, dp(10)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (o in options) {
             val isRec = o === rec
@@ -191,12 +201,11 @@ class VodTitleActivity : AppCompatActivity() {
             }
             rowBox.addView(label(o.quality.ifEmpty { "?" }, 21f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
             rowBox.addView(releaseDetails(o), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            rowBox.addView(releaseBadges(o, true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+            rowBox.addView(releaseBadges(o, isRec), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
             list.addView(rowBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
         root.addView(android.widget.ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val link = if (prefs.speedMbps > 0f) "Ta connexion : " + speedText(prefs.speedMbps) else "Ta connexion n'est pas encore mesurée"
-        root.addView(label("$link. Recommandé : la plus belle qualité qui démarre vite et se lit sans coupure, d'après la taille du fichier, les partageurs et ta connexion.", 11.5f, Ui.MUTED).apply { setPadding(0, dp(4), 0, dp(2)); setLineSpacing(0f, 1.15f) })
+        root.addView(label("Recommandé : la plus belle qualité qui démarre vite et se lit sans coupure sur cet appareil, d'après la taille du fichier, les partageurs, ta connexion et ton écran.", 11.5f, Ui.MUTED).apply { setPadding(0, dp(4), 0, dp(2)); setLineSpacing(0f, 1.15f) })
         dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(root).setNegativeButton("Annuler", null).create()
         dialog.show()
         // à la télécommande, le focus part sur le choix recommandé
@@ -501,24 +510,26 @@ class VodTitleActivity : AppCompatActivity() {
     private fun renderVersions(t: VodTitle) {
         if (t.versions.isEmpty()) { content.addView(label("Aucune version disponible pour l'instant.", 14f, Ui.MUTED).apply { setPadding(side(), dp(20), side(), 0) }); return }
         content.addView(section(if (t.versions.size > 1) "Versions" else "Version"))
-        val many = t.versions.size > 1
-        for ((i, o) in versionOptions(t).withIndex()) {
+        val options = versionOptions(t)
+        val rec = if (options.size > 1) recommendedOf(options) else null
+        for ((i, o) in options.withIndex()) {
             val v = t.versions[i]
+            val isRec = o === rec
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = roundRect(if (o.recommended && many) Color.parseColor("#1F1B0C") else Ui.SURFACE, dpf(12f), if (o.recommended && many) Ui.GOLD else Ui.LINE, 1)
+                background = roundRect(if (isRec) Color.parseColor("#1F1B0C") else Ui.SURFACE, dpf(12f), if (isRec) Ui.GOLD else Ui.LINE, 1)
                 setPadding(dp(14), dp(12), dp(12), dp(12))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(4), side(), dp(4)) }
                 isClickable = true; isFocusable = true; setOnClickListener { play(v.id, v.fileIndex) }; tvFocus(12f, 1.02f)
             }
-            box.addView(label(o.quality.ifEmpty { "?" }, 21f, if (o.recommended && many) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
+            box.addView(label(o.quality.ifEmpty { "?" }, 21f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
             val mid = releaseDetails(o)
             if (o.percent != null && o.percent > 0) {
                 if (o.percent in 1..91) mid.addView(label(progressLine(o.percent, o.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(4), 0, 0) })
                 mid.addView(progressStrip(o.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5) })
             }
             box.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(releaseBadges(o, many), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+            box.addView(releaseBadges(o, isRec), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
             box.addView(playCircle(o.percent), LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(6) })
             content.addView(box)
         }

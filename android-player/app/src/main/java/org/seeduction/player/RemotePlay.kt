@@ -47,7 +47,7 @@ object RemotePlay {
         val intent = Intent(ctx, PlayerActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(PlayerActivity.EXTRA_TOKEN, play).putExtra(PlayerActivity.EXTRA_SERIES, false)
-            .putExtra(PlayerActivity.EXTRA_SCOPE, "").putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, "")
+            .putExtra(PlayerActivity.EXTRA_SCOPE, "").putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, "").putExtra(PlayerActivity.EXTRA_ASK, false)
         notify(ctx, intent, title)
         // Ouverture directe : sans effet (et sans erreur) quand Android la refuse ; la notification prend alors le relais
         try { ctx.startActivity(intent) } catch (_: Exception) { /* la notification suffit */ }

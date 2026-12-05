@@ -152,10 +152,13 @@ fun Context.chip(text: String, selected: Boolean, withArrow: Boolean = false, on
 fun AppCompatActivity.openItem(item: VodItem) {
     when {
         item.type == "saga" -> startActivity(Intent(this, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, item.title).putExtra(VodListActivity.EXTRA_SAGA, item.id))
-        item.playTorrentId != null -> playVod(item.playTorrentId, item.playFileIndex, series = item.kind == "serie", title = item.title, sub = item.subtitle ?: "")
+        item.playTorrentId != null -> playVod(item.playTorrentId, item.playFileIndex, series = item.kind == "serie", title = item.title, sub = playerSubtitle(item.subtitle))
         else -> startActivity(Intent(this, VodTitleActivity::class.java).putExtra(VodTitleActivity.EXTRA_ID, item.id))
     }
 }
+
+/** Sous le titre du lecteur : le repère d'épisode seulement, sans le pourcentage vu ni « Suite » écrits sur la carte. */
+fun playerSubtitle(cardLine: String?): String = (cardLine ?: "").removePrefix("Suite · ").replace(Regex("(^|\\s*·\\s*)\\d{1,3} %$"), "")
 
 fun AppCompatActivity.openMore(title: String, more: VodMore) {
     startActivity(Intent(this, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, title)
@@ -168,20 +171,20 @@ fun AppCompatActivity.openMore(title: String, more: VodMore) {
  * `series` : un épisode de série (le lecteur propose le bon épisode suivant) ; `scope` : « all » ou « season » pour enchaîner ; `title` et `sub` : ce qui s'affiche (jamais le nom de la release).
  * Un titre de la section XXX demande d'abord le NIP, puis la lecture démarre.
  */
-fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean = false, scope: String = "", title: String = "", sub: String = "", busy: (Boolean) -> Unit = {}) {
+fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean = false, scope: String = "", title: String = "", sub: String = "", ask: Boolean = true, busy: (Boolean) -> Unit = {}) {
     val token = Prefs(this).vodToken ?: return
     busy(true)
     lifecycleScope.launch {
         try {
             val play = VodApi.play(token, torrentId, fileIndex)
             startActivity(Intent(this@playVod, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, play).putExtra(PlayerActivity.EXTRA_SERIES, series)
-                .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub))
+                .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask))
         } catch (e: CancellationException) {
             throw e
         } catch (e: VodAuthException) {
             sessionLost(e)
         } catch (e: AdultLockedException) {
-            askAdultPin { playVod(torrentId, fileIndex, series, scope, title, sub, busy) }
+            askAdultPin { playVod(torrentId, fileIndex, series, scope, title, sub, ask, busy) }
         } catch (e: Exception) {
             Toast.makeText(this@playVod, userMessage(e), Toast.LENGTH_LONG).show()
         } finally { busy(false) }
@@ -216,10 +219,13 @@ private class Entrance {
  */
 class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
     private val entrance = Entrance()
-    var items: List<VodItem> = emptyList()
-        set(v) { field = v; entrance.reset(); notifyDataSetChanged() }
+    private var list: List<VodItem> = emptyList()
+    var items: List<VodItem>
+        get() = list
+        set(v) { list = v; entrance.reset(); notifyDataSetChanged() }
 
-    fun append(more: List<VodItem>) { val start = items.size; items = items + more; notifyItemRangeInserted(start, more.size) }
+    /** La page suivante s'ajoute à la suite : rien n'est reconstruit, la sélection reste sur son affiche. */
+    fun append(more: List<VodItem>) { val start = list.size; list = list + more; notifyItemRangeInserted(start, more.size) }
 
     class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val seen: TextView, val sagaTag: TextView, val title: TextView, val info: TextView) : RecyclerView.ViewHolder(box)
 
@@ -246,7 +252,10 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         val title = c.label("", 12f, Ui.TEXT, Ui.bold).apply { maxLines = 2; setPadding(0, c.dp(6), 0, 0); visibility = if (caption) View.VISIBLE else View.GONE }
         val info = c.label("", 11f, Ui.MUTED).apply { maxLines = 1; visibility = if (caption) View.VISIBLE else View.GONE }
         box.addView(title); box.addView(info)
-        return Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info)
+        val holder = Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info)
+        // Posé une seule fois : le refaire à chaque affichage laisserait une affiche réutilisée grossie comme si elle était choisie.
+        box.tvFocus(6f, 1.09f, frame) { has -> if (has) items.getOrNull(holder.bindingAdapterPosition)?.let { onFocus?.invoke(it, box) } }
+        return holder
     }
 
     override fun getItemCount() = items.size
@@ -273,7 +282,6 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         h.info.text = if (saga) (it.subtitle ?: "") else listOfNotNull(it.year?.toString(), it.quality).joinToString(" · ")
         h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
-        h.box.tvFocus(6f, 1.09f, h.frame) { has -> if (has) onFocus?.invoke(it, h.box) }
         entrance.play(h.box, position)
     }
 
@@ -308,7 +316,9 @@ class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, Vi
         box.addView(frame)
         val title = c.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.dp(2), c.dp(7), 0, 0) }
         box.addView(title)
-        return Holder(box, frame, img, note, bar, title)
+        val holder = Holder(box, frame, img, note, bar, title)
+        box.tvFocus(10f, 1.07f, frame) { has -> if (has) items.getOrNull(holder.bindingAdapterPosition)?.let { onFocus?.invoke(it, box) } }
+        return holder
     }
 
     override fun getItemCount() = items.size
@@ -323,7 +333,6 @@ class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, Vi
         h.title.text = it.title
         h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
-        h.box.tvFocus(10f, 1.07f, h.frame) { has -> if (has) onFocus?.invoke(it, h.box) }
         if (position < 8) h.box.riseIn(45L * position, 14)
     }
 }
@@ -337,7 +346,8 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
     val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(18), 0, 0); clipChildren = false; clipToPadding = false }
     val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, 0, c.dp(10), 0) }
     head.addView(c.sectionTitle(rail.title, 14.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    if (rail.more != null) {
+    // Sur télé, « Voir tout » est la dernière case de la rangée : en haut à droite, la sélection y sautait en montant ou en descendant.
+    if (rail.more != null && !tv) {
         val more = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true; setPadding(c.dp(12), c.dp(6), c.dp(6), c.dp(6)); background = c.sharpGlass(Ui.GOLD, 3f, 0.10f, false); setOnClickListener { openMore(rail.title, rail.more) }; tvFocus(3f) }
         more.addView(c.label("Voir tout", 12.5f, Ui.TEXT, Ui.bold)); more.addView(c.icon(R.drawable.ic_chevron, 18, Ui.GOLD))
         head.addView(more)
@@ -346,12 +356,14 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
     val w = (c.screenW() * (if (c.wide()) 0.125f else 0.3f)).toInt()
     val wideCard = (c.screenW() * (if (c.wide()) 0.27f else 0.62f)).toInt()
     val focus: ((VodItem, View) -> Unit)? = if (onFocus == null) null else { item, _ -> onFocus(item, col) }
-    col.addView(RecyclerView(c).apply {
+    col.addView(RailView(c).apply {
         clipChildren = false
         layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
-        adapter = if (rail.style == "top10") TopAdapter(w, focus) { openItem(it) }.also { a -> a.items = rail.items }
-            else if (rail.id == "continue" || rail.id == "featured") ResumeAdapter(wideCard, focus) { openItem(it) }.also { a -> a.items = rail.items }
+        val wideCards = rail.style != "top10" && (rail.id == "continue" || rail.id == "featured")
+        val cards: RecyclerView.Adapter<*> = if (rail.style == "top10") TopAdapter(w, focus) { openItem(it) }.also { a -> a.items = rail.items }
+            else if (wideCards) ResumeAdapter(wideCard, focus) { openItem(it) }.also { a -> a.items = rail.items }
             else PosterAdapter(w, captions, focus) { openItem(it) }.also { a -> a.items = rail.items }
+        adapter = if (tv && rail.more != null) androidx.recyclerview.widget.ConcatAdapter(cards, MoreAdapter(w, if (wideCards) (wideCard * 0.5625f).toInt() else (w * 1.5f).toInt()) { openMore(rail.title, rail.more) }) else cards
         setPadding(side, c.dp(14), c.dp(14), c.dp(14)); clipToPadding = false
         addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.right = c.dp(if (tv) 12 else 8) } })
         isNestedScrollingEnabled = false
@@ -377,8 +389,11 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
     private var job: Job? = null
     private val message = act.label("", 14f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(act.dp(24), act.dp(40), act.dp(24), 0); visibility = View.GONE }
     private val loaderBox = FrameLayout(act)
-    val recycler = RecyclerView(act).apply {
-        val lm = GridLayoutManager(act, cols)
+    val recycler: RecyclerView = PosterGrid(act, cols).apply {
+        // Une rangée d'avance en haut et en bas : la case voisine existe toujours quand la flèche l'appelle.
+        val lm = object : GridLayoutManager(act, cols) {
+            override fun calculateExtraLayoutSpace(state: RecyclerView.State, extra: IntArray) { extra[0] = act.screenH() / 2; extra[1] = act.screenH() / 2 }
+        }
         clipChildren = false
         layoutManager = lm
         adapter = this@PagedGrid.adapter
@@ -467,7 +482,9 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
             clipToOutline = true; elevation = c.dpf(4f)
         }
         root.addView(img, LinearLayout.LayoutParams(posterW, (posterW * 1.5f).toInt()))
-        return Holder(root, num, img)
+        val holder = Holder(root, num, img)
+        root.tvFocus(8f, 1.08f) { has -> if (has) items.getOrNull(holder.bindingAdapterPosition)?.let { onFocus?.invoke(it, root) } }
+        return holder
     }
 
     override fun getItemCount() = items.size
@@ -478,7 +495,6 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
         Images.load(h.img, it.cover, posterW * 2)
         h.root.contentDescription = it.title
         h.root.setOnClickListener { _ -> onClick(it) }
-        h.root.tvFocus(8f, 1.08f) { has -> if (has) onFocus?.invoke(it, h.root) }
     }
 }
 

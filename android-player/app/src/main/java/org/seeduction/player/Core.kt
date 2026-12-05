@@ -116,6 +116,17 @@ class Prefs(ctx: Context) {
         get() = p.getLong("speedAt", 0L)
         set(v) { p.edit().putLong("speedAt", v).apply() }
 
+    /** Test de connexion : déjà proposé sur cet appareil ? Par quoi il était relié lors de la dernière mesure, et le temps de réponse mesuré. */
+    var networkTested: Boolean
+        get() = p.getBoolean("networkTested", false)
+        set(v) { p.edit().putBoolean("networkTested", v).apply() }
+    var speedLink: String
+        get() = p.getString("speedLink", "") ?: ""
+        set(v) { p.edit().putString("speedLink", v).apply() }
+    var pingMs: Int
+        get() = p.getInt("pingMs", 0)
+        set(v) { p.edit().putInt("pingMs", v).apply() }
+
     /** Langue préférée à la lecture : « auto » (la plus rapide), « vff » (Français France), « vfq » (Français Québec), « vfi » (Français International), « vo » (version originale). */
     var audioPref: String
         get() = p.getString("audioPref", "auto") ?: "auto"

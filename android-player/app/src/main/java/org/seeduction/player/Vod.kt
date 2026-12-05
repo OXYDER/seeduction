@@ -1,5 +1,6 @@
 package org.seeduction.player
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -16,7 +17,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import kotlin.coroutines.cancellation.CancellationException
 
 /** « Seeduction TV » : le catalogue vidéo (réservé aux donateurs, fondateurs et uploaders). Les modèles ci-dessous reflètent les réponses de /api/vod. */
 
@@ -320,20 +320,6 @@ object VodApi {
         VodSaga(o.optString("id"), o.optString("name"), itemsOf(o.optJSONArray("items")))
     }
 
-    /** Mesure la connexion de l'appareil : télécharge quelques Mo du site et renvoie le débit en Mbit/s (0 si la mesure échoue). */
-    suspend fun measureSpeed(token: String): Float = withContext(Dispatchers.IO) {
-        try {
-            val c = SiteApi.open(Config.SITE + "/api/vod/speedtest", "GET", null, 20000, token)
-            if (c.responseCode !in 200..299) return@withContext 0f
-            val buf = ByteArray(64 * 1024)
-            var total = 0L
-            val t0 = System.nanoTime()
-            c.inputStream.use { ins -> while (true) { val n = ins.read(buf); if (n < 0) break; total += n } }
-            val secs = (System.nanoTime() - t0) / 1e9
-            if (secs <= 0.05 || total < 500_000) 0f else (total * 8 / secs / 1e6).toFloat()
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { 0f }
-    }
-
     suspend fun title(token: String, id: String, mbps: Float = 0f, lang: String? = null): VodTitle = withContext(Dispatchers.IO) {
         val q = listOfNotNull(if (mbps > 0f) "mbps=" + String.format(java.util.Locale.US, "%.1f", mbps) else null, lang?.takeIf { it != "auto" }?.let { "lang=$it" }).joinToString("&")
         val o = call("/title/" + SiteApi.enc(id) + (if (q.isNotEmpty()) "?$q" else ""), token)
@@ -481,22 +467,22 @@ fun healthColor(health: String?): Int = when (health) {
     else -> Color.parseColor("#FB923C")
 }
 
-/** La connexion de l'appareil, mesurée sur le site (quelques Mo) : sert au serveur à recommander la qualité qui démarre vite. */
+/** La connexion de l'appareil : son débit sert au site à recommander la qualité qui démarre vite (mesuré hors de Seeduction, voir NetworkCheck). */
 object ConnectionSpeed {
-    private const val FRESH_MS = 20 * 60_000L
+    private const val FRESH_MS = 3 * 3_600_000L
     @Volatile private var running = false
 
-    /** Mesure si aucune mesure ne date de moins de vingt minutes (ou si `force`). Renvoie le débit connu en Mbit/s, 0 si inconnu. */
-    suspend fun ensure(prefs: Prefs, token: String, force: Boolean = false): Float {
-        if (!force && prefs.speedMbps > 0f && System.currentTimeMillis() - prefs.speedAt < FRESH_MS) return prefs.speedMbps
+    /** Mesure discrète si la dernière date de plus de trois heures. Renvoie le débit connu en Mbit/s, 0 si inconnu. */
+    suspend fun ensure(ctx: Context, prefs: Prefs): Float {
+        if (prefs.speedMbps > 0f && System.currentTimeMillis() - prefs.speedAt < FRESH_MS) return prefs.speedMbps
         if (running) return prefs.speedMbps
         running = true
         try {
-            val v = VodApi.measureSpeed(token)
+            val v = measureSpeed(speedBudget(full = false, mobile = linkInfo(ctx).kind == LinkKind.MOBILE))
             if (v > 0f) {
-                // Une mesure isolée peut être trop basse (démarrage lent de la connexion) : on garde un peu de la précédente si elle est récente.
+                // Une mesure courte peut être trop basse (démarrage lent de la connexion) : on garde un peu de la précédente si elle est récente.
                 val old = prefs.speedMbps
-                prefs.speedMbps = if (!force && old > 0f && System.currentTimeMillis() - prefs.speedAt < 6 * 3_600_000L) v * 0.6f + old * 0.4f else v
+                prefs.speedMbps = if (old > 0f && System.currentTimeMillis() - prefs.speedAt < 12 * 3_600_000L) v * 0.6f + old * 0.4f else v
                 prefs.speedAt = System.currentTimeMillis()
             }
         } finally { running = false }

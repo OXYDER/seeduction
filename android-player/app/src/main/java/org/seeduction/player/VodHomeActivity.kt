@@ -49,14 +49,31 @@ class VodHomeActivity : AppCompatActivity() {
     private var loginButton: View? = null
     private var intro: IntroView? = null
 
-    private val permissions = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { checkUpdateAtStart() }
+    private val permissions = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { askingPermissions = false; checkUpdateAtStart(); checkConnection() }
+    /** La liste des autorisations est devant : le test de connexion attend son retour. */
+    private var askingPermissions = false
+
+    /**
+     * Une fois connecté, au premier démarrage : le test de connexion. Ensuite, si l'appareil change de liaison (câble, Wi-Fi), l'ancienne mesure ne vaut
+     * plus : elle est refaite en arrière-plan.
+     */
+    private fun checkConnection() {
+        if (prefs.vodToken == null) return
+        if (gateShown || intro != null || askingPermissions || isFinishing) return
+        // Marqué tout de suite : un second passage ici avant l'ouverture de l'écran ne le lance pas deux fois.
+        if (!prefs.networkTested && !arrivedToPlay && !prefs.kids) { prefs.networkTested = true; startActivity(Intent(this, NetworkActivity::class.java)); return }
+        val kind = linkInfo(this).kind
+        if (kind != LinkKind.NONE && prefs.speedLink != kind.name) { prefs.speedLink = kind.name; prefs.speedMbps = 0f }
+        lifecycleScope.launch { ConnectionSpeed.ensure(this@VodHomeActivity, prefs) }
+    }
+    private var arrivedToPlay = false
 
     /**
      * À chaque ouverture, tant qu'il manque une autorisation, la liste est proposée (puis la recherche de mise à jour).
      * Pas avec un profil pour enfants (et l'appelant la saute quand on arrive pour lire un titre).
      */
     private fun askPermissionsThenUpdate() {
-        if (!prefs.kids && Permissions.missing(this).isNotEmpty()) permissions.launch(Intent(this, PermissionsActivity::class.java))
+        if (!prefs.kids && Permissions.missing(this).isNotEmpty()) { askingPermissions = true; permissions.launch(Intent(this, PermissionsActivity::class.java)) }
         else checkUpdateAtStart()
     }
 
@@ -64,6 +81,7 @@ class VodHomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Journal.init(this)
         prefs = Prefs(this)
+        askingPermissions = savedInstanceState?.getBoolean("askingPermissions") ?: false
         root = FrameLayout(this).apply { background = AmbientDrawable() }
         val outer = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         setContentView(outer)
@@ -74,16 +92,22 @@ class VodHomeActivity : AppCompatActivity() {
         // Noté avant le traitement du lien, qui retire ses indications une fois lues.
         val opening = savedInstanceState == null
         val toPlay = intent?.action?.startsWith("org.seeduction.player.TV_") == true || intent?.hasExtra(EXTRA_PLAY_TORRENT) == true || intent?.hasExtra(EXTRA_OPEN_TITLE) == true
+        arrivedToPlay = toPlay
         handleLink(intent)
         // L'intro joue une fois par lancement ; le catalogue se charge derrière elle.
         // Arrivé depuis une carte de l'accueil de la télé : droit au film, sans l'intro.
         if (intent?.action?.startsWith("org.seeduction.player.TV_") == true) IntroView.shown = true
         if (!IntroView.shown && savedInstanceState == null) {
             IntroView.shown = true
-            val view = IntroView(this) { intro = null; if (isTv()) { if (gateShown) gateFirst?.requestFocus() else holder?.requestFocus() }; if (opening && !toPlay) askPermissionsThenUpdate() else checkUpdateAtStart() }
+            val view = IntroView(this) { intro = null; if (isTv()) { if (gateShown) gateFirst?.requestFocus() else holder?.requestFocus() }; if (opening && !toPlay) askPermissionsThenUpdate() else checkUpdateAtStart(); checkConnection() }
             intro = view
             outer.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         } else if (opening && !toPlay) askPermissionsThenUpdate() else checkUpdateAtStart()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("askingPermissions", askingPermissions)
     }
 
     /** Pendant l'intro, une touche de la télécommande la passe (sans agir sur l'écran caché derrière). */
@@ -142,7 +166,8 @@ class VodHomeActivity : AppCompatActivity() {
             if (current == "xxx" && !AdultGate.isOpen) adultLocked() else screens[current]?.onShow()
             if (!AdultGate.isOpen) screens.remove("xxx")
         }
-        prefs.vodToken?.let { tk -> lifecycleScope.launch { ConnectionSpeed.ensure(prefs, tk) } }
+        // Pas tant que la liste des autorisations est devant : le test viendra au retour.
+        checkConnection()
         refreshAvatar()
         // La section a pu être masquée ou réaffichée dans les Paramètres.
         if (current == "hockey" && !hockeyVisible()) select("home")
@@ -316,6 +341,8 @@ class VodHomeActivity : AppCompatActivity() {
         current = "home"
         render()
         handleLink(intent)
+        // Compte famille : le test de connexion vient une fois le profil choisi (sauf si on attend une autorisation).
+        checkConnection()
     }
 
     private fun render() {
@@ -532,6 +559,7 @@ class VodHomeActivity : AppCompatActivity() {
         catch (e: Exception) { Journal.log("compte : " + e.message) }
         Toast.makeText(this, "Bienvenue" + (if (name.isNotEmpty()) " $name" else ""), Toast.LENGTH_SHORT).show()
         current = "home"; render()
+        checkConnection()
     }
 
     private fun askTotp(identifier: String, password: String) {

@@ -38,3 +38,16 @@ fun pickForCleanup(free: Long, needed: Long, candidates: List<CleanupCandidate>)
     }
     return null
 }
+
+/** Ce qu'on tente quand un téléchargement attendu ne reçoit plus rien. */
+enum class Rescue { NONE, RECONNECT, ANNOUNCE, RESTART }
+
+/**
+ * `ticks` : nombre de tours de surveillance (3 s) d'affilée sans rien recevoir. La lecture en cours est relancée vite (se reconnecter aux partageurs, redemander la liste
+ * au tracker, puis redémarrer le torrent), les téléchargements de fond plus calmement. Le cycle recommence tant que rien n'arrive.
+ */
+fun rescueAt(ticks: Int, played: Boolean): Rescue {
+    if (ticks <= 0) return Rescue.NONE
+    return if (played) when (ticks % 20) { 2, 8 -> Rescue.RECONNECT; 4 -> Rescue.ANNOUNCE; 12 -> Rescue.RESTART; else -> Rescue.NONE }
+    else when (ticks % 200) { 10 -> Rescue.RECONNECT; 30 -> Rescue.ANNOUNCE; 60 -> Rescue.RESTART; else -> Rescue.NONE }
+}

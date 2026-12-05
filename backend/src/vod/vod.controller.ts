@@ -200,7 +200,7 @@ export class VodController {
     return this.vod.title(viewerOf(req), id, { mbps: Number.isFinite(speed) && speed > 0 ? Math.min(speed, 10_000) : null, lang: /^(vff|vfq|vfi|vo)$/i.test(lang ?? '') ? lang.toLowerCase() : null });
   }
 
-  /** Mesure de la connexion : l'appareil télécharge quelques Mo et calcule son débit (sert à recommander la qualité qui démarre vite). */
+  /** Anciennes versions de l'application seulement (les récentes mesurent hors du site) : l'appareil télécharge quelques Mo et calcule son débit (sert à recommander la qualité qui démarre vite). */
   @UseGuards(JwtAuthGuard)
   @Get('speedtest')
   speedtest(@Res() res: any) {
