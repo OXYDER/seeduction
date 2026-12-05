@@ -1261,8 +1261,31 @@ case "${1:-}" in
     [ -n "$(domaine)" ] || { echo "Le relais n'est pas encore installé : lance d'abord « sudo bash $0 »."; exit 1; }
     apt-get update -y >/dev/null 2>&1 || true
     installer_incrustation
+    mkdir -p "$BUG_DIR/archives"
+    chmod 755 "$BUG_DIR" "$BUG_DIR/archives"
     ecrire_unite
     systemctl daemon-reload
+    # Ajoute la route publique des fichiers d'archives aux installations déjà existantes.
+    if [ -f "$CONF_NGINX" ] && ! grep -q 'location /archives/' "$CONF_NGINX"; then
+      python3 - "$CONF_NGINX" <<'PYTHON'
+import sys
+p = sys.argv[1]
+with open(p) as f: s = f.read()
+i = s.rfind("\\n}")
+if i >= 0:
+    bloc = """
+    location /archives/ {
+        alias /var/lib/relais-live/archives/;
+        add_header Cache-Control "no-cache";
+        add_header Access-Control-Allow-Origin "*";
+        types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; }
+    }
+"""
+    s = s[:i] + "\\n" + bloc + s[i:]
+    with open(p, "w") as f: f.write(s)
+PYTHON
+      nginx -t >/dev/null 2>&1 && systemctl reload nginx || echo "!! Vérifie la configuration Nginx : la route des archives n'a pas pu être activée."
+    fi
     ecrire_service_demande   # redémarre le service du relais : il remet à jour la configuration du flux en cours avec les réglages de cette version
     # Ancienne limite de 8 ko sur /controle/ : trop petite pour le pointage avec les logos des équipes.
     if [ -f "$CONF_NGINX" ] && grep -q 'client_max_body_size 8k;' "$CONF_NGINX"; then
