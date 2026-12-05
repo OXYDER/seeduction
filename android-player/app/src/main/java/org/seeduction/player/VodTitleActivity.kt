@@ -125,7 +125,7 @@ class VodTitleActivity : AppCompatActivity() {
 
     private fun versionOptions(t: VodTitle) = t.versions.map {
         VodOption(it.id, it.fileIndex, it.size, it.seeders, it.health, it.quality.ifEmpty { it.label }, it.language, it.fit, it.recommended, it.percent, it.hdr,
-            it.audioLanguages, it.subtitleNames, it.tech, it.startSeconds, it.fastest)
+            it.audioLanguages, it.subtitleNames, it.tech, it.startSeconds, it.fastest, it.remainingMin)
     }
 
     /** « Lecture » : le premier épisode à voir (série) ou le film, avec le choix de la qualité quand il y en a plusieurs. */
@@ -358,10 +358,16 @@ class VodTitleActivity : AppCompatActivity() {
         val w = screenW()
         val big = isTv() || wide()
 
-        val main = if (t.kind == "serie") t.episodes.firstOrNull { it.percent != null && it.percent in 1..91 } else null
         val v0 = t.versions.firstOrNull()
-        val resumePct = main?.percent ?: v0?.percent?.takeIf { it in 1..91 }
-        val btnLabel = if (resumePct != null && resumePct in 1..91) "Reprendre ($resumePct %)" else "Lecture"
+        // Ce qui est commencé : l'épisode (série) ou la version (film) entre 1 et 91 %.
+        val resume: Pair<Int, Int?>? = if (t.kind == "serie") t.episodes.firstOrNull { it.percent != null && it.percent in 1..91 }?.let { it.percent!! to it.remainingMin }
+            else t.versions.firstOrNull { it.percent != null && it.percent in 1..91 }?.let { it.percent!! to it.remainingMin }
+        /** Sur la bannière : la barre de progression, le pourcentage et le temps restant. */
+        fun bannerProgress(into: LinearLayout) {
+            val (pct, left) = resume ?: return
+            into.addView(label(progressLine(pct, left), 12.5f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(10), 0, dp(3)); setShadowLayer(8f, 0f, 1f, Color.BLACK) })
+            into.addView(progressStrip(pct), LinearLayout.LayoutParams(if (big) dp(360) else ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
+        }
 
         // boutons : en ligne sur un écran large, empilés au doigt
         val actions = LinearLayout(this).apply { orientation = if (big) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
@@ -369,7 +375,7 @@ class VodTitleActivity : AppCompatActivity() {
             actions.addView(v, LinearLayout.LayoutParams(if (big) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { if (big) rightMargin = dp(10) else topMargin = dp(8) })
         }
-        val btn = pillButton(btnLabel, R.drawable.ic_play, true) { playMain(t) }
+        val btn = if (resume != null) resumeButton(resume.first, resume.second) { playMain(t) } else pillButton("Lecture", R.drawable.ic_play, true) { playMain(t) }
         add(btn)
         // « Tout lire » : toute la série à la suite, depuis le premier épisode (ou celui qu'on avait commencé)
         if (t.kind == "serie" && t.episodes.size > 1) add(pillButton("Tout lire", R.drawable.ic_play, false) { playAll(t, "all") })
@@ -417,6 +423,7 @@ class VodTitleActivity : AppCompatActivity() {
             }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
             headTexts(col, t, 32f)
+            bannerProgress(col)
             col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
             row.addView(col, LinearLayout.LayoutParams(if (backdrop != null) (w * 0.6f).toInt() else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (backdrop != null) 0f else 1f))
             hero.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -436,6 +443,7 @@ class VodTitleActivity : AppCompatActivity() {
             hero.addView(backButton())
             val head = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), dp(6)) }
             headTexts(head, t, 31f)
+            bannerProgress(head)
             hero.addView(head, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
             content.addView(hero)
             cta.setPadding(dp(18), dp(4), dp(18), 0)
@@ -460,7 +468,7 @@ class VodTitleActivity : AppCompatActivity() {
     private fun renderClips(t: VodTitle) {
         content.addView(section("Vidéos (${t.clips.size})"))
         for ((i, c) in t.clips.withIndex()) {
-            val info = listOfNotNull(formatSize(c.size), c.percent?.takeIf { it > 0 }?.let { if (it >= 92) "déjà vue" else "$it %" }).joinToString("  ·  ")
+            val info = listOfNotNull(formatSize(c.size), c.percent?.takeIf { it > 0 }?.let { if (it >= 92) "déjà vue" else progressLine(it, c.remainingMin) }).joinToString("  ·  ")
             content.addView(row(c.name, info, Ui.MUTED, c.percent, (i + 1).toString()) { play(c.torrentId, c.fileIndex, sub = c.name) })
         }
     }
@@ -484,7 +492,7 @@ class VodTitleActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(label(title, 14.5f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
         col.addView(label(info, 12f, infoColor, Ui.medium).apply { setPadding(0, dp(2), 0, 0) })
-        if (percent != null && percent > 0) col.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = percent; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(7) })
+        if (percent != null && percent > 0) col.addView(progressStrip(percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(7) })
         box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(icon(R.drawable.ic_play, 26, Ui.GOLD))
         return box
@@ -505,7 +513,10 @@ class VodTitleActivity : AppCompatActivity() {
             }
             box.addView(label(o.quality.ifEmpty { "?" }, 21f, if (o.recommended && many) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
             val mid = releaseDetails(o)
-            if (o.percent != null && o.percent > 0) mid.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = o.percent; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(7) })
+            if (o.percent != null && o.percent > 0) {
+                if (o.percent in 1..91) mid.addView(label(progressLine(o.percent, o.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(4), 0, 0) })
+                mid.addView(progressStrip(o.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5) })
+            }
             box.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(releaseBadges(o, many), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
             box.addView(playCircle(o.percent), LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(6) })
@@ -547,7 +558,7 @@ class VodTitleActivity : AppCompatActivity() {
             val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             Images.load(img, e.still, tw * 2)
             thumb.addView(img, FrameLayout.LayoutParams(tw, (tw * 0.5625f).toInt()))
-            if (e.percent != null && e.percent > 0) thumb.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = e.percent; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }, FrameLayout.LayoutParams(tw, dp(3), Gravity.BOTTOM))
+            if (e.percent != null && e.percent > 0) thumb.addView(progressStrip(e.percent), FrameLayout.LayoutParams(tw, dp(6), Gravity.BOTTOM))
             box.addView(thumb, LinearLayout.LayoutParams(tw, (tw * 0.5625f).toInt()).apply { rightMargin = dp(12) })
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -557,7 +568,8 @@ class VodTitleActivity : AppCompatActivity() {
         col.addView(label(listOfNotNull(quality.ifEmpty { null }, languagesText(e.audioLanguages, e.language), formatSize(e.size)).joinToString("  ·  "), 12f, Ui.MUTED, Ui.medium).apply { setPadding(0, dp(2), 0, 0); maxLines = 2 })
         val fit = e.fit ?: "good"
         col.addView(label(listOfNotNull(fitText(fit, e.seeders), startText(e.startSeconds)).joinToString("  ·  ") + (if (e.options.size > 1) "  ·  ${e.options.size} versions" else ""), 12f, fitColor(fit), Ui.bold).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
-        if (e.still == null && e.percent != null && e.percent > 0) col.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = e.percent; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(7) })
+        if (started) col.addView(label(progressLine(e.percent!!, e.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(3), 0, 0) })
+        if (e.still == null && e.percent != null && e.percent > 0) col.addView(progressStrip(e.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5) })
         box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(playCircle(e.percent), LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(8) })
         return box

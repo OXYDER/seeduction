@@ -220,7 +220,7 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
 
     fun append(more: List<VodItem>) { val start = items.size; items = items + more; notifyItemRangeInserted(start, more.size) }
 
-    class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val sagaTag: TextView, val title: TextView, val info: TextView) : RecyclerView.ViewHolder(box)
+    class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val seen: TextView, val sagaTag: TextView, val title: TextView, val info: TextView) : RecyclerView.ViewHolder(box)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
@@ -237,13 +237,15 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         frame.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(5), c.dp(5), 0, 0) })
         val sagaTag = c.label("", 11f, Ui.INK, Ui.bold).apply { setPadding(c.dp(8), c.dp(3), c.dp(8), c.dp(3)); gravity = Gravity.CENTER; visibility = View.GONE; background = c.sharpGlass(Ui.GOLD, 3f, 0.34f); setTextColor(Ui.GOLD2) }
         frame.addView(sagaTag, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { setMargins(c.dp(5), 0, 0, c.dp(6)) })
-        val bar = ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }
-        frame.addView(bar, FrameLayout.LayoutParams(widthPx, c.dp(3), Gravity.BOTTOM))
+        val bar = c.progressStrip(0).apply { visibility = View.GONE }
+        val seen = c.label("", 10f, Ui.TEXT, Ui.bold).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(c.dp(4), c.dp(2), c.dp(4), c.dp(2)); setBackgroundColor(Color.parseColor("#CC06080F")); visibility = View.GONE }
+        frame.addView(seen, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = c.dp(5) })
+        frame.addView(bar, FrameLayout.LayoutParams(widthPx, c.dp(5), Gravity.BOTTOM))
         box.addView(frame)
         val title = c.label("", 12f, Ui.TEXT, Ui.bold).apply { maxLines = 2; setPadding(0, c.dp(6), 0, 0); visibility = if (caption) View.VISIBLE else View.GONE }
         val info = c.label("", 11f, Ui.MUTED).apply { maxLines = 1; visibility = if (caption) View.VISIBLE else View.GONE }
         box.addView(title); box.addView(info)
-        return Holder(box, frame, img, fallback, pill, bar, sagaTag, title, info)
+        return Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info)
     }
 
     override fun getItemCount() = items.size
@@ -264,6 +266,8 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         }
         h.bar.visibility = if (it.percent != null) View.VISIBLE else View.GONE
         h.bar.progress = it.percent ?: 0
+        h.seen.visibility = if (it.percent != null && it.percent > 0) View.VISIBLE else View.GONE
+        h.seen.text = listOfNotNull(it.percent?.let { p -> "$p %" }, it.remainingMin?.let { m -> if (m >= 60) "${m / 60} h ${String.format(java.util.Locale.US, "%02d", m % 60)}" else "$m min" }).joinToString(" · ")
         h.title.text = it.title
         h.info.text = if (saga) (it.subtitle ?: "") else listOfNotNull(it.year?.toString(), it.quality).joinToString(" · ")
         h.box.contentDescription = it.title
@@ -298,8 +302,8 @@ class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, Vi
         frame.addView(View(c).apply { background = vGradient(Color.TRANSPARENT, Color.parseColor("#E606080F")) }, FrameLayout.LayoutParams(widthPx, (h * 0.55f).toInt(), Gravity.BOTTOM))
         val note = c.label("", 11.5f, Ui.TEXT, Ui.bold).apply { gravity = Gravity.END; setShadowLayer(6f, 0f, 1f, Color.BLACK) }
         frame.addView(note, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(c.dp(10), 0, c.dp(10), c.dp(10)) })
-        val bar = ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD) }
-        frame.addView(bar, FrameLayout.LayoutParams(widthPx - c.dp(20), c.dp(4), Gravity.BOTTOM).apply { setMargins(c.dp(10), 0, c.dp(10), c.dp(4)) })
+        val bar = c.progressStrip(0)
+        frame.addView(bar, FrameLayout.LayoutParams(widthPx - c.dp(20), c.dp(6), Gravity.BOTTOM).apply { setMargins(c.dp(10), 0, c.dp(10), c.dp(4)) })
         box.addView(frame)
         val title = c.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.dp(2), c.dp(7), 0, 0) }
         box.addView(title)
@@ -314,7 +318,7 @@ class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, Vi
         Images.load(h.img, it.backdrop ?: it.cover, widthPx * 2)
         h.bar.progress = it.percent ?: 0
         h.bar.visibility = if (it.percent != null) View.VISIBLE else View.GONE
-        h.note.text = listOfNotNull(it.epLabel, it.remainingMin?.let { m -> if (m >= 60) "${m / 60} h ${String.format("%02d", m % 60)} restantes" else "$m min restantes" }).joinToString(" • ").ifEmpty { it.subtitle ?: "" }
+        h.note.text = listOfNotNull(it.epLabel, it.percent?.let { p -> "$p %" }, it.remainingMin?.let { m -> remainingText(m) }).joinToString(" • ").ifEmpty { it.subtitle ?: "" }
         h.title.text = it.title
         h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
@@ -592,4 +596,38 @@ fun qrBitmap(text: String, sizePx: Int): Bitmap {
     val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, sizePx, sizePx, mapOf(EncodeHintType.MARGIN to 1))
     val px = IntArray(sizePx * sizePx) { if (m.get(it % sizePx, it / sizePx)) Color.BLACK else Color.WHITE }
     return Bitmap.createBitmap(px, sizePx, sizePx, Bitmap.Config.ARGB_8888)
+}
+
+/** « 32 min restantes », « 1 h 05 restantes ». */
+fun remainingText(minutes: Int): String = if (minutes >= 60) "${minutes / 60} h ${String.format(java.util.Locale.US, "%02d", minutes % 60)} restantes" else "$minutes min restantes"
+
+/** « 45 % · 32 min restantes » : ce qui est vu et ce qui reste. */
+fun progressLine(percent: Int, remainingMin: Int?): String = listOfNotNull("$percent %", remainingMin?.let { remainingText(it) }).joinToString(" · ")
+
+fun Context.progressStrip(percent: Int): ProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+    max = 100; progress = percent
+    progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD)
+    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#99FFFFFF"))
+}
+
+/** « Reprendre » : le bouton or, avec ce qui reste écrit et la barre de progression sous le texte. */
+fun Context.resumeButton(percent: Int, remainingMin: Int?, onClick: () -> Unit): View {
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(22), dp(9), dp(24), dp(9))
+        background = GoldShineDrawable(dpf(3f), resources.displayMetrics.density)
+        isClickable = true; isFocusable = true; setOnClickListener { onClick() }
+        tvFocus()
+    }
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+    row.addView(icon(R.drawable.ic_play, 22, Ui.INK))
+    row.addView(label("Reprendre", 14.5f, Ui.INK, Ui.bold).apply { setPadding(dp(6), 0, 0, 0); letterSpacing = 0.03f })
+    box.addView(row)
+    box.addView(label(progressLine(percent, remainingMin), 11.5f, Ui.INK, Ui.bold).apply { gravity = Gravity.CENTER })
+    val bar = progressStrip(percent).apply {
+        progressTintList = android.content.res.ColorStateList.valueOf(Ui.INK)
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#801C1404"))
+    }
+    box.addView(bar, LinearLayout.LayoutParams(dp(190), dp(5)).apply { topMargin = dp(3) })
+    box.contentDescription = "Reprendre, " + progressLine(percent, remainingMin)
+    return box
 }

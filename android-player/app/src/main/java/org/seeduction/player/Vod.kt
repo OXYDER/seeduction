@@ -42,7 +42,7 @@ class VodRail(val id: String, val title: String, val items: List<VodItem>, val m
 class VodHome(val heroes: List<VodItem>, val rails: List<VodRail>, val adultEnabled: Boolean = false)
 
 /** Une vidéo d'un pack (section XXX). */
-class VodClip(val torrentId: String, val fileIndex: Int, val name: String, val size: Long, val percent: Int?)
+class VodClip(val torrentId: String, val fileIndex: Int, val name: String, val size: Long, val percent: Int?, val remainingMin: Int? = null)
 
 /** Erreur du site avec son code HTTP et son message en français. */
 class ApiError(val code: Int, message: String) : Exception(message)
@@ -59,7 +59,7 @@ class VodVersion(
     val id: String, val label: String, val size: Long, val seeders: Int, val health: String, val fileIndex: Int, val percent: Int?, val subtitles: List<String>,
     val quality: String = "", val fit: String = "good", val language: String? = null, val hdr: Boolean = false, val recommended: Boolean = false,
     val audioLanguages: List<String> = emptyList(), val subtitleNames: List<String> = emptyList(), val tech: String? = null,
-    val startSeconds: Int? = null, val fastest: Boolean = false,
+    val startSeconds: Int? = null, val fastest: Boolean = false, val remainingMin: Int? = null,
 )
 
 /** Une release proposée avant la lecture (même film ou même épisode) : qualité, langue, taille, et si elle est recommandée d'après la vitesse du torrent. */
@@ -67,7 +67,7 @@ class VodOption(
     val torrentId: String, val fileIndex: Int, val size: Long, val seeders: Int, val health: String, val quality: String, val language: String?,
     val fit: String, val recommended: Boolean, val percent: Int?, val hdr: Boolean = false,
     val audioLanguages: List<String> = emptyList(), val subtitleNames: List<String> = emptyList(), val tech: String? = null,
-    val startSeconds: Int? = null, val fastest: Boolean = false,
+    val startSeconds: Int? = null, val fastest: Boolean = false, val remainingMin: Int? = null,
 )
 
 class VodEpisode(
@@ -76,7 +76,7 @@ class VodEpisode(
     val options: List<VodOption> = emptyList(),
     val quality: String = "", val audioLanguages: List<String> = emptyList(), val fit: String? = null, val startSeconds: Int? = null,
     /** Fiche de l'épisode (TMDB, TVmaze ou TheTVDB) : vrai titre, résumé, image d'aperçu, durée en minutes. */
-    val name: String? = null, val overview: String? = null, val still: String? = null, val runtime: Int? = null,
+    val name: String? = null, val overview: String? = null, val still: String? = null, val runtime: Int? = null, val remainingMin: Int? = null,
 )
 
 class VodPerson(val id: String, val name: String, val photo: String?, val character: String?)
@@ -340,14 +340,14 @@ object VodApi {
                 val subs = v.optJSONArray("subtitles") ?: JSONArray()
                 VodVersion(v.getString("id"), v.optString("label"), v.optLong("size"), v.optInt("seeders"), v.optString("health"), v.optInt("fileIndex"), v.intOrNull("percent"), (0 until subs.length()).map { s -> subs.getString(s) },
                     quality = v.optString("quality"), fit = v.optString("fit", "good"), language = v.str("language"), hdr = v.optBoolean("hdr"), recommended = v.optBoolean("recommended"),
-                    audioLanguages = strList(v.optJSONArray("audioLanguages")), subtitleNames = strList(v.optJSONArray("subtitleNames")), tech = v.str("tech"), startSeconds = v.intOrNull("startSeconds"), fastest = v.optBoolean("fastest"))
+                    audioLanguages = strList(v.optJSONArray("audioLanguages")), subtitleNames = strList(v.optJSONArray("subtitleNames")), tech = v.str("tech"), startSeconds = v.intOrNull("startSeconds"), fastest = v.optBoolean("fastest"), remainingMin = v.intOrNull("remainingMin"))
             },
             episodes = (0 until es.length()).map {
                 val e = es.getJSONObject(it)
                 VodEpisode(e.intOrNull("season"), e.intOrNull("episode"), e.optString("label"), e.getString("torrentId"), e.optInt("fileIndex"), e.optLong("size"), e.optInt("seeders"), e.optString("health"), e.str("resolution"), e.str("language"), e.intOrNull("percent"),
                     options = optionsOf(e.optJSONArray("options")),
                     quality = e.optString("quality"), audioLanguages = strList(e.optJSONArray("audioLanguages")), fit = e.str("fit"), startSeconds = e.intOrNull("startSeconds"),
-                    name = e.str("name"), overview = e.str("overview"), still = e.str("still"), runtime = e.intOrNull("runtime"))
+                    name = e.str("name"), overview = e.str("overview"), still = e.str("still"), runtime = e.intOrNull("runtime"), remainingMin = e.intOrNull("remainingMin"))
             },
             saga = sg?.let { VodSaga(it.optString("id"), it.optString("name"), itemsOf(it.optJSONArray("items"))) },
             similar = itemsOf(o.optJSONArray("similar")),
@@ -357,7 +357,7 @@ object VodApi {
             community = communityOf(o.optJSONObject("community")), released = o.str("released"),
             inList = o.optBoolean("inList"), adult = o.optBoolean("adult"), ageRating = o.str("ageRating"),
             clips = (o.optJSONArray("clips") ?: JSONArray()).let { cl ->
-                (0 until cl.length()).map { val x = cl.getJSONObject(it); VodClip(x.getString("torrentId"), x.optInt("fileIndex"), x.optString("name"), x.optLong("size"), x.intOrNull("percent")) }
+                (0 until cl.length()).map { val x = cl.getJSONObject(it); VodClip(x.getString("torrentId"), x.optInt("fileIndex"), x.optString("name"), x.optLong("size"), x.intOrNull("percent"), x.intOrNull("remainingMin")) }
             },
         )
     }
@@ -432,7 +432,7 @@ private fun optionsOf(a: JSONArray?): List<VodOption> = (0 until (a?.length() ?:
     VodOption(o.getString("torrentId"), o.optInt("fileIndex"), o.optLong("size"), o.optInt("seeders"), o.optString("health"), o.optString("quality"), o.str("language"),
         o.optString("fit", "good"), o.optBoolean("recommended"), o.intOrNull("percent"),
         audioLanguages = strList(o.optJSONArray("audioLanguages")), subtitleNames = strList(o.optJSONArray("subtitleNames")), tech = o.str("tech"),
-        startSeconds = o.intOrNull("startSeconds"), fastest = o.optBoolean("fastest"))
+        startSeconds = o.intOrNull("startSeconds"), fastest = o.optBoolean("fastest"), remainingMin = o.intOrNull("remainingMin"))
 }
 
 /** « démarre en ~8 s » : le délai estimé avant que la lecture commence. */

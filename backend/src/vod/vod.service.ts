@@ -128,6 +128,7 @@ const kidsKind = (kind?: string): { kids: boolean; type: string } => {
   return m ? { kids: true, type: m[1] ?? '' } : { kids: false, type: String(kind ?? '') };
 };
 const percentOf = (pos: number, dur: number | null) => (dur && dur > 0 ? Math.min(99, Math.round((pos / dur) * 100)) : null);
+const remainingOf = (pos: number, dur: number | null) => (dur && dur > 0 ? Math.max(1, Math.round((dur - pos) / 60)) : null);
 
 /**
  * « Seeduction TV » : le catalogue de l'application Android (accueil en rails, recherche, fiche, lecture). Réservé aux donateurs, fondateurs et uploaders (voir common/utils/vod.ts).
@@ -656,7 +657,7 @@ export class VodService {
     const progress = new Map(positions.map((p) => [`${p.torrentId}:${p.fileIndex}`, p]));
     const progressOf = (torrentId: string, fileIndex: number) => {
       const p = progress.get(`${torrentId}:${fileIndex}`);
-      return p ? { percent: percentOf(p.positionSeconds, p.durationSeconds), positionSeconds: p.positionSeconds } : { percent: null, positionSeconds: 0 };
+      return p ? { percent: percentOf(p.positionSeconds, p.durationSeconds), remainingMin: remainingOf(p.positionSeconds, p.durationSeconds), positionSeconds: p.positionSeconds } : { percent: null, remainingMin: null, positionSeconds: 0 };
     };
 
     const kind: 'film' | 'serie' = xxx ? 'film' : kindOf(t);

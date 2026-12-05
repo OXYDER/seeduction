@@ -337,6 +337,22 @@
                     android:layout_weight="1" />
 
                 <LinearLayout
+                    android:id="@+id/chapters"
+                    style="@style/PlayerChip"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@drawable/ic_movie"
+                        android:tint="#FFFFFF" />
+
+                    <TextView
+                        style="@style/PlayerChipText"
+                        android:text="Chapitres" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/audio"
                     style="@style/PlayerChip">
 

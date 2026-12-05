@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.12.0",
+    "date": "2026-12-04",
+    "notes": [
+      "Chapitres (quand le fichier en contient) : repères sur la barre de lecture, bouton « Chapitres » et nom du chapitre en cours.",
+      "Les images des chapitres sont prises dans la vidéo au fil du visionnement, puis gardées sur l'appareil.",
+      "Reprendre : barre de progression, pourcentage et temps restant sur les images, la bannière de la fiche, le bouton Reprendre et les épisodes."
+    ]
+  },
+  {
     "version": "1.11.0",
     "date": "2026-12-04",
     "notes": [

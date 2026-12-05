@@ -97,6 +97,14 @@ class PlayerActivity : AppCompatActivity() {
     private var userSeeking = false
     private var lengthMs = 0L
     private var skip: SkipSegments? = null
+    // Chapitres du fichier : traits sur la barre, bande « Chapitres », aperçu pendant qu'on cherche un moment
+    private var chapters: List<Chapter> = emptyList()
+    private var chapterFolder: File? = null
+    private var chapterMarks: ChapterMarks? = null
+    private val chapterShotsTried = mutableSetOf<Int>()
+    private var chapterPeek: LinearLayout? = null
+    private var chapterPeekIndex = -1
+    private val hidePeek = Runnable { chapterPeek?.visibility = View.GONE; chapterPeekIndex = -1 }
     private lateinit var skipBtn: TextView
     private var skipMode = 0 // 0 : aucun bouton, 1 : « Passer l'intro », 2 : « Passer le générique »
     private var scaleIndex = 0
@@ -144,6 +152,14 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<View>(R.id.rewind).setOnClickListener { seekBy(-10_000) }
         findViewById<View>(R.id.forward).setOnClickListener { seekBy(10_000) }
         findViewById<View>(R.id.audio).setOnClickListener { showTracksPanel() }
+        findViewById<View>(R.id.chapters).apply {
+            tvFocus(12f)
+            setOnClickListener {
+                val mp = player ?: return@setOnClickListener
+                showChapterStrip(chapterFolder, chapters, chapterIndexAt(chapters.map { it.startMs }, mp.time)) { c -> player?.time = c.startMs; flash(c.name) }
+            }
+        }
+        seek.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> chapterMarks?.setBounds(0, 0, v.width, v.height) }
         findViewById<View>(R.id.subs).setOnClickListener { chooseSpeed() }
         findViewById<View>(R.id.next).setOnClickListener { resolveNext(auto = false) }
         findViewById<View>(R.id.nextNow).apply { tvFocus(8f); setOnClickListener { pendingNext?.let { nextJob?.cancel(); playNextRef(it) } } }
@@ -155,13 +171,18 @@ class PlayerActivity : AppCompatActivity() {
         }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser && lengthMs > 0) timeText.text = formatClock(progress * lengthMs / 1000 / 1000) + " / " + formatClock(lengthMs / 1000)
+                if (fromUser && lengthMs > 0) {
+                    val at = progress * lengthMs / 1000
+                    timeText.text = timeLine(at)
+                    peekChapter(at, progress / 1000f)
+                }
                 // Au clavier ou à la télécommande (pas de toucher) : on avance tout de suite.
                 if (fromUser && !userSeeking && lengthMs > 0) { player?.time = progress.toLong() * lengthMs / 1000; showControls() }
             }
             override fun onStartTrackingTouch(sb: SeekBar?) { userSeeking = true; showControls() }
             override fun onStopTrackingTouch(sb: SeekBar?) {
                 userSeeking = false
+                hidePeek.run()
                 if (lengthMs > 0) player?.time = (seek.progress.toLong() * lengthMs / 1000)
                 showControls()
             }
@@ -403,9 +424,10 @@ class PlayerActivity : AppCompatActivity() {
             if (len > 0) lengthMs = len
             if (!userSeeking && lengthMs > 0) {
                 seek.progress = (pos * 1000 / lengthMs).toInt().coerceIn(0, 1000)
-                timeText.text = formatClock(pos / 1000) + " / " + formatClock(lengthMs / 1000)
+                timeText.text = timeLine(pos)
             }
             updateSkip(pos)
+            shootChapter(pos)
             if (controls.visibility == View.VISIBLE) {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
                 if (st != null) statsText.text = "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs · " + (st.progress * 100).toInt() + " %"
@@ -430,6 +452,73 @@ class PlayerActivity : AppCompatActivity() {
         if (i.passkey != null && i.torrentId != null && sec > 0) { val profile = Prefs(this).profileId; AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur, profile, playing) }; Unit }
     }
 
+    // ------------------------------------------------------------------ chapitres
+
+    /** « 23:10 / 1:50:00 · La poursuite » (sans nom quand le fichier n'a pas de chapitres). */
+    private fun timeLine(pos: Long): String {
+        val base = formatClock(pos / 1000) + " / " + formatClock(lengthMs / 1000)
+        val i = chapterIndexAt(chapters.map { it.startMs }, pos)
+        return if (i >= 0) base + "  ·  " + chapters[i].name else base
+    }
+
+    private fun clearChapters() {
+        chapters = emptyList(); chapterFolder = null; chapterShotsTried.clear()
+        chapterMarks?.let { seek.overlay.remove(it) }; chapterMarks = null
+        hidePeek.run()
+        findViewById<View>(R.id.chapters).visibility = View.GONE
+    }
+
+    /** Les chapitres du fichier, s'il y en a au moins deux. */
+    private fun showChapters(i: SessionInfo) {
+        val found = try { player?.getChapters(-1) } catch (_: Exception) { null } ?: return
+        val list = found.sortedBy { it.timeOffset }.mapIndexed { n, c -> Chapter(chapterTitle(c.name, n), c.timeOffset) }
+        if (list.size < 2) return
+        chapters = list
+        val tid = i.torrentId
+        chapterFolder = if (tid == null || i.adult) null else ChapterShots.folder(this, tid, i.fileIndex).also { it.mkdirs(); it.setLastModified(System.currentTimeMillis()); ChapterShots.prune(this) }
+        chapterMarks = ChapterMarks(list.map { it.startMs }, lengthMs, seek.paddingStart, seek.paddingEnd, resources.displayMetrics.density).also { it.setBounds(0, 0, seek.width, seek.height); seek.overlay.add(it) }
+        findViewById<View>(R.id.chapters).visibility = View.VISIBLE
+        Journal.log("Chapitres : " + list.size)
+    }
+
+    /** L'image d'un chapitre se prend quelques secondes après son début, pendant la lecture, une seule fois. */
+    private fun shootChapter(pos: Long) {
+        val folder = chapterFolder ?: return
+        val mp = player ?: return
+        if (!mp.isPlaying || loading.visibility == View.VISIBLE || bufferSpinner.visibility == View.VISIBLE) return
+        val n = chapterIndexAt(chapters.map { it.startMs }, pos)
+        if (n < 0 || n in chapterShotsTried || pos - chapters[n].startMs !in 8_000L..90_000L) return
+        chapterShotsTried.add(n)
+        val target = ChapterShots.file(folder, n)
+        if (!target.isFile) ChapterShots.surfaceIn(video)?.let { ChapterShots.capture(it, target) }
+    }
+
+    /** Pendant qu'on glisse sur la barre : l'image et le nom du chapitre visé, au-dessus du doigt. */
+    private fun peekChapter(at: Long, fraction: Float) {
+        val n = chapterIndexAt(chapters.map { it.startMs }, at)
+        if (n < 0) return
+        val root = findViewById<android.widget.FrameLayout>(R.id.root)
+        val width = dp(160)
+        val holder = chapterPeek ?: LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = roundRect(android.graphics.Color.parseColor("#F206080F"), dpf(8f)); setPadding(dp(6), dp(6), dp(6), dp(6)); elevation = dpf(10f)
+        }.also {
+            chapterPeek = it
+            root.addView(it, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM or android.view.Gravity.START).apply { bottomMargin = dp(104) })
+        }
+        if (n != chapterPeekIndex) {
+            chapterPeekIndex = n
+            holder.removeAllViews()
+            holder.addView(chapterCard(chapterFolder, chapters[n], n, width))
+        }
+        val lp = holder.layoutParams as android.widget.FrameLayout.LayoutParams
+        val full = width + dp(12)
+        lp.leftMargin = (root.width * fraction - full / 2f).toInt().coerceIn(dp(8), (root.width - full - dp(8)).coerceAtLeast(dp(8)))
+        holder.layoutParams = lp
+        holder.visibility = View.VISIBLE
+        holder.removeCallbacks(hidePeek)
+        holder.postDelayed(hidePeek, 2500)
+    }
+
     // ------------------------------------------------------------------ passer l'intro / passer le générique
 
     /** Chapitres du fichier (« Intro », « Opening », « Credits », « Ending »...) : exacts à la seconde quand ils existent, donc prioritaires sur les repères du site. */
@@ -448,11 +537,13 @@ class PlayerActivity : AppCompatActivity() {
     /** Une fois la durée connue : chapitres du fichier, puis repères du site (TheIntroDB, déjà gardés sur le serveur). Sans repère sûr, aucun bouton n'apparaît. */
     private fun loadSegments(i: SessionInfo) {
         skip = null; skipMode = 0; skipBtn.visibility = View.GONE
+        clearChapters()
         val token = Prefs(this).vodToken; val tid = i.torrentId
         lifecycleScope.launch {
             var waited = 0
             while (lengthMs <= 0 && waited < 40) { delay(1000); waited++ }
             if (lengthMs <= 0) return@launch
+            showChapters(i)
             val own = chapterSegments()
             var remote: SkipSegments? = null
             if (token != null && tid != null && (own.intro == null || own.credits == null)) {
