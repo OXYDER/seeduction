@@ -5,6 +5,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { ALL_PERMS, normalizePerms, permsOf } from '../common/utils/family-perms';
+import { isAvatarUrl } from '../common/utils/avatar-url';
 
 export const MAX_PROFILES = 4; // le profil principal compris
 const NAME_FORMAT = /^[\p{L}\p{N}_-]{2,16}$/u;
@@ -112,7 +113,7 @@ export class FamilyService {
     const name = String(input.name ?? '').trim();
     const pin = await this.pinData(input.pin);
     const username = await this.assertNameFree(accountId, owner, name);
-    const avatarUrl = input.avatarUrl && /^\/api\/covers\/[\w.-]+$/.test(input.avatarUrl) ? input.avatarUrl : null;
+    const avatarUrl = input.avatarUrl && isAvatarUrl(input.avatarUrl) ? input.avatarUrl : null;
     const created = await this.prisma.user.create({
       data: {
         username, email: `profil-${randomBytes(8).toString('hex')}@profils.invalid`, passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 4), // aucun mot de passe utilisable : on entre par le compte
@@ -138,7 +139,7 @@ export class FamilyService {
       if (!perms.adult) data.showAdult = false; // sans droit « contenu adulte », l'affichage est coupé tout de suite
     }
     if (body.avatarUrl !== undefined) {
-      if (body.avatarUrl && !/^\/api\/covers\/[\w.-]+$/.test(body.avatarUrl)) throw new BadRequestException('Avatar invalide');
+      if (body.avatarUrl && !isAvatarUrl(body.avatarUrl)) throw new BadRequestException('Avatar invalide');
       data.avatarUrl = body.avatarUrl || null;
     }
     const updated = Object.keys(data).length ? await this.prisma.user.update({ where: { id: p.id }, data }) : p;

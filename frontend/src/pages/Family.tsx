@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuthStore } from '../store/auth';
 import { timeAgo } from '../lib/time';
 import Avatar from '../components/Avatar';
+import AvatarGallery from '../components/AvatarGallery';
 import { DEFAULT_PERMS, PERM_KEYS, PERM_LABELS, type Perms } from '../store/auth';
 import Loading from '../components/Loading';
 
@@ -129,6 +130,8 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
   const [masterPinOpen, setMasterPinOpen] = useState(false);
   const [mpPassword, setMpPassword] = useState('');
   const [mpPin, setMpPin] = useState('');
+  const [avatarFor, setAvatarFor] = useState<string | null>(null);
+  const [newAvatar, setNewAvatar] = useState('');
 
   async function run(fn: () => Promise<any>, ok: string) {
     setError(''); setBusy(true);
@@ -139,7 +142,7 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
     e.preventDefault();
     if (!pinOkOrEmpty(pin)) { setError('Le NIP doit contenir exactement 4 chiffres (ou rester vide)'); return; }
     if (pin !== pin2) { setError('Les deux NIP ne sont pas identiques'); return; }
-    await run(async () => { await api.post('/family/profiles', { name: name.trim(), pin, perms }); setName(''); setPin(''); setPin2(''); }, '✓ Profil créé');
+    await run(async () => { await api.post('/family/profiles', { name: name.trim(), pin, perms, avatarUrl: newAvatar || undefined }); setName(''); setPin(''); setPin2(''); setNewAvatar(''); }, '✓ Profil créé');
   }
 
   async function uploadAvatar(p: Card, file: File | undefined) {
@@ -172,6 +175,16 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
                 <span className="muted" style={{ fontSize: 12 }}>{p.hasPin ? '🔒 NIP' : 'Sans NIP'}</span>
                 {p.blocked && <span className="inv-status disabled">Bloqué</span>}
               </div>
+              {avatarFor === p.id && (
+                <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+                  <AvatarGallery value={p.avatarUrl} disabled={busy} onPick={(avatarUrl) => run(async () => { await api.patch(`/family/profiles/${p.id}`, { avatarUrl }); setAvatarFor(null); }, '✓ Avatar mis à jour')} />
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <label className="secondary fam-file">📷 Envoyer ma photo<input type="file" accept="image/*" hidden onChange={(e) => { void uploadAvatar(p, e.target.files?.[0]); setAvatarFor(null); e.target.value = ''; }} /></label>
+                    {p.avatarUrl && <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await api.patch(`/family/profiles/${p.id}`, { avatarUrl: null }); setAvatarFor(null); }, '✓ Avatar retiré')}>Retirer l'avatar</button>}
+                    <button type="button" className="secondary" onClick={() => setAvatarFor(null)}>Fermer</button>
+                  </div>
+                </div>
+              )}
               {rightsFor === p.id && !p.isMaster && (
                 <div className="fam-rights">
                   <label className="inv-check" style={{ margin: 0, gridColumn: '1 / -1' }}>
@@ -207,7 +220,7 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
             <div className="fam-actions">
               {!p.isMaster && (
                 <>
-                  <label className="secondary fam-file">📷 Avatar<input type="file" accept="image/*" hidden onChange={(e) => { uploadAvatar(p, e.target.files?.[0]); e.target.value = ''; }} /></label>
+                  <button type="button" className={`secondary${avatarFor === p.id ? ' on' : ''}`} onClick={() => setAvatarFor(avatarFor === p.id ? null : p.id)}>🎨 Avatar</button>
                   <button type="button" className={`secondary${rightsFor === p.id ? ' on' : ''}`} onClick={() => setRightsFor(rightsFor === p.id ? null : p.id)}>🔑 Droits</button>
                   <button type="button" className="secondary" onClick={() => { const n = window.prompt('Nouveau nom du profil (2 à 16 caractères, sans espace) :', p.name); if (n && n.trim() !== p.name) run(() => api.patch(`/family/profiles/${p.id}`, { name: n.trim() }), '✓ Profil renommé'); }}>Renommer</button>
                   <button type="button" className="secondary" onClick={() => { setPinFor(pinFor === p.id ? null : p.id); setNewPin(''); }}>{p.hasPin ? 'Changer le NIP' : 'Ajouter un NIP'}</button>
@@ -225,6 +238,13 @@ function ProfilesPanel({ state, reload, say, setError }: { state: { profiles: Ca
           <h3 style={{ margin: 0 }}>Ajouter un profil</h3>
           <div className="inv-grid">
             <label><span className="muted">Nom du profil (2 à 16 caractères, sans espace)</span><input value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N}_-]/gu, ''))} maxLength={16} required /></label>
+          </div>
+          <div>
+            <div className="row" style={{ gap: 10, marginBottom: 8, alignItems: 'center' }}>
+              <Avatar user={{ username: name || '?', avatarUrl: newAvatar || null }} size={56} />
+              <span className="muted">Choisis son avatar (modifiable à tout moment)</span>
+            </div>
+            <AvatarGallery value={newAvatar} onPick={setNewAvatar} />
           </div>
           <div>
             <label className="inv-check" style={{ margin: '0 0 4px' }}><input type="checkbox" checked={perms.kids} onChange={(e) => setPerms({ ...perms, kids: e.target.checked, adult: e.target.checked ? false : perms.adult })} /><strong>🧒 {PERM_LABELS.kids}</strong></label>

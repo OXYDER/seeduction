@@ -1,0 +1,374 @@
+[
+ {
+  "key": "animaux",
+  "label": "Animaux",
+  "items": [
+   {
+    "id": "chat",
+    "name": "Chat"
+   },
+   {
+    "id": "chaton",
+    "name": "Chat noir"
+   },
+   {
+    "id": "chien",
+    "name": "Chien"
+   },
+   {
+    "id": "renard",
+    "name": "Renard"
+   },
+   {
+    "id": "ours",
+    "name": "Ours"
+   },
+   {
+    "id": "panda",
+    "name": "Panda"
+   },
+   {
+    "id": "koala",
+    "name": "Koala"
+   },
+   {
+    "id": "lapin",
+    "name": "Lapin"
+   },
+   {
+    "id": "souris",
+    "name": "Souris"
+   },
+   {
+    "id": "tigre",
+    "name": "Tigre"
+   },
+   {
+    "id": "lion",
+    "name": "Lion"
+   },
+   {
+    "id": "cochon",
+    "name": "Cochon"
+   },
+   {
+    "id": "grenouille",
+    "name": "Grenouille"
+   },
+   {
+    "id": "singe",
+    "name": "Singe"
+   },
+   {
+    "id": "pingouin",
+    "name": "Manchot"
+   },
+   {
+    "id": "hibou",
+    "name": "Hibou"
+   },
+   {
+    "id": "poussin",
+    "name": "Poussin"
+   },
+   {
+    "id": "vache",
+    "name": "Vache"
+   },
+   {
+    "id": "raton",
+    "name": "Raton laveur"
+   },
+   {
+    "id": "cerf",
+    "name": "Cerf"
+   },
+   {
+    "id": "elephant",
+    "name": "Éléphant"
+   },
+   {
+    "id": "loup",
+    "name": "Loup"
+   },
+   {
+    "id": "herisson",
+    "name": "Hérisson"
+   },
+   {
+    "id": "mouton",
+    "name": "Mouton"
+   },
+   {
+    "id": "girafe",
+    "name": "Girafe"
+   },
+   {
+    "id": "zebre",
+    "name": "Zèbre"
+   },
+   {
+    "id": "pieuvre",
+    "name": "Pieuvre"
+   },
+   {
+    "id": "baleine",
+    "name": "Baleine"
+   },
+   {
+    "id": "abeille",
+    "name": "Abeille"
+   },
+   {
+    "id": "coccinelle",
+    "name": "Coccinelle"
+   },
+   {
+    "id": "licorne",
+    "name": "Licorne"
+   },
+   {
+    "id": "dragon",
+    "name": "Dragon"
+   },
+   {
+    "id": "dino",
+    "name": "Dinosaure"
+   }
+  ]
+ },
+ {
+  "key": "personnages",
+  "label": "Personnages",
+  "items": [
+   {
+    "id": "perso01",
+    "name": "Garçon aux cheveux courts"
+   },
+   {
+    "id": "perso02",
+    "name": "Fille aux cheveux longs"
+   },
+   {
+    "id": "perso03",
+    "name": "Fille aux tresses"
+   },
+   {
+    "id": "perso04",
+    "name": "Garçon aux pics"
+   },
+   {
+    "id": "perso05",
+    "name": "Chevelure afro"
+   },
+   {
+    "id": "perso06",
+    "name": "Lunettes et chignon"
+   },
+   {
+    "id": "perso07",
+    "name": "Casquette"
+   },
+   {
+    "id": "perso08",
+    "name": "Tuque"
+   },
+   {
+    "id": "perso09",
+    "name": "Papa barbu"
+   },
+   {
+    "id": "perso10",
+    "name": "Maman blonde"
+   },
+   {
+    "id": "perso11",
+    "name": "Grand-papa"
+   },
+   {
+    "id": "perso12",
+    "name": "Grand-maman"
+   },
+   {
+    "id": "perso13",
+    "name": "Cheveux violets"
+   },
+   {
+    "id": "perso14",
+    "name": "Crête bleue"
+   },
+   {
+    "id": "perso15",
+    "name": "Bouclettes"
+   },
+   {
+    "id": "perso16",
+    "name": "Queue de cheval"
+   },
+   {
+    "id": "perso17",
+    "name": "Lunettes de soleil"
+   },
+   {
+    "id": "perso18",
+    "name": "Princesse"
+   },
+   {
+    "id": "perso19",
+    "name": "Prince"
+   },
+   {
+    "id": "perso20",
+    "name": "Cheveux roses"
+   },
+   {
+    "id": "perso21",
+    "name": "Joueuse"
+   },
+   {
+    "id": "perso22",
+    "name": "Tresses noires"
+   },
+   {
+    "id": "perso23",
+    "name": "Roux à lunettes"
+   },
+   {
+    "id": "perso24",
+    "name": "Barbe noire"
+   }
+  ]
+ },
+ {
+  "key": "monstres",
+  "label": "Robots et monstres",
+  "items": [
+   {
+    "id": "robot1",
+    "name": "Robot bleu"
+   },
+   {
+    "id": "robot2",
+    "name": "Robot rouge"
+   },
+   {
+    "id": "robot3",
+    "name": "Robot vert"
+   },
+   {
+    "id": "monstre1",
+    "name": "Monstre violet"
+   },
+   {
+    "id": "monstre2",
+    "name": "Monstre à un œil"
+   },
+   {
+    "id": "monstre3",
+    "name": "Boule de poils"
+   },
+   {
+    "id": "monstre4",
+    "name": "Monstre à trois yeux"
+   },
+   {
+    "id": "extra1",
+    "name": "Extraterrestre"
+   },
+   {
+    "id": "extra2",
+    "name": "Soucoupe"
+   },
+   {
+    "id": "fantome",
+    "name": "Fantôme"
+   },
+   {
+    "id": "citrouille",
+    "name": "Citrouille"
+   },
+   {
+    "id": "bonhomme",
+    "name": "Bonhomme de neige"
+   }
+  ]
+ },
+ {
+  "key": "plaisirs",
+  "label": "Objets et gâteries",
+  "items": [
+   {
+    "id": "etoile",
+    "name": "Étoile"
+   },
+   {
+    "id": "soleil",
+    "name": "Soleil"
+   },
+   {
+    "id": "lune",
+    "name": "Lune"
+   },
+   {
+    "id": "planete",
+    "name": "Planète"
+   },
+   {
+    "id": "fusee",
+    "name": "Fusée"
+   },
+   {
+    "id": "ballon",
+    "name": "Ballon de soccer"
+   },
+   {
+    "id": "rondelle",
+    "name": "Rondelle de hockey"
+   },
+   {
+    "id": "ballonpanier",
+    "name": "Ballon de basket"
+   },
+   {
+    "id": "pizza",
+    "name": "Pizza"
+   },
+   {
+    "id": "beigne",
+    "name": "Beigne"
+   },
+   {
+    "id": "petitgateau",
+    "name": "Petit gâteau"
+   },
+   {
+    "id": "fraise",
+    "name": "Fraise"
+   },
+   {
+    "id": "melon",
+    "name": "Melon d'eau"
+   },
+   {
+    "id": "manette",
+    "name": "Manette"
+   },
+   {
+    "id": "casque",
+    "name": "Écouteurs"
+   },
+   {
+    "id": "guitare",
+    "name": "Guitare"
+   },
+   {
+    "id": "couronne",
+    "name": "Couronne"
+   },
+   {
+    "id": "popcorn",
+    "name": "Maïs soufflé"
+   }
+  ]
+ }
+]

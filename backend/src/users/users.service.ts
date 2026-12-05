@@ -12,6 +12,7 @@ import { lastSeenVisible } from '../common/utils/last-seen';
 import { SettingsService } from '../settings/settings.service';
 import { normalizeNavPrefs } from '../common/utils/nav-prefs';
 import { normalizeHomeLayout } from '../common/utils/home-layout';
+import { isAvatarUrl } from '../common/utils/avatar-url';
 
 const PRESENCE_VALUES: PresenceStatus[] = ['ONLINE', 'AWAY', 'BUSY', 'INVISIBLE'];
 const DM_PRIVACY_VALUES: DmPrivacy[] = ['EVERYONE', 'FRIENDS_ONLY'];
@@ -208,7 +209,7 @@ export class UsersService {
   async updateProfile(userId: string, data: { avatarUrl?: string | null; signature?: string | null }) {
     const payload: { avatarUrl?: string | null; signature?: string | null } = {};
     if (data.avatarUrl !== undefined) {
-      if (data.avatarUrl && !/^\/api\/covers\/[\w.-]+$/.test(data.avatarUrl)) {
+      if (data.avatarUrl && !isAvatarUrl(data.avatarUrl)) {
         throw new BadRequestException("L'avatar doit être une image téléversée sur Seeduction");
       }
       payload.avatarUrl = data.avatarUrl || null;

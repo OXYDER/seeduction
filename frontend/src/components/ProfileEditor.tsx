@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 import Avatar from './Avatar';
+import AvatarGallery from './AvatarGallery';
 
-/** Mon profil : avatar (téléversé sur Seeduction) et signature affichée sous mes messages du forum. */
+/** Mon profil : avatar (dessin fourni ou image envoyée) et signature affichée sous mes messages du forum. */
 export default function ProfileEditor({ profile, onSaved }: { profile: any; onSaved: () => void }) {
   const [avatarUrl, setAvatarUrl] = useState<string>(profile.avatarUrl ?? '');
   const [signature, setSignature] = useState<string>(profile.signature ?? '');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [gallery, setGallery] = useState(false);
 
   async function uploadAvatar(file: File | undefined) {
     if (!file) return;
@@ -40,9 +42,10 @@ export default function ProfileEditor({ profile, onSaved }: { profile: any; onSa
         <div className="avatar-center" style={{ textAlign: 'center' }}>
           <Avatar user={{ username: profile.username, avatarUrl }} size={96} />
           <label className="secondary" style={{ cursor: 'pointer', display: 'inline-block', marginTop: 8, padding: '5px 10px', border: '1px solid var(--border)', borderRadius: 4, fontSize: 13 }}>
-            Changer l'avatar
+            Envoyer une image
             <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => uploadAvatar(e.target.files?.[0])} />
           </label>
+          <div><button type="button" className="secondary" style={{ marginTop: 6, padding: '5px 10px', fontSize: 13 }} onClick={() => setGallery((v) => !v)}>🎨 {gallery ? 'Fermer les avatars' : 'Choisir un avatar'}</button></div>
           {avatarUrl && <div><button type="button" className="secondary" style={{ marginTop: 6, padding: '3px 10px', fontSize: 12 }} onClick={() => setAvatarUrl('')}>Retirer</button></div>}
         </div>
         <div style={{ flex: 1, minWidth: 260 }}>
@@ -55,6 +58,7 @@ export default function ProfileEditor({ profile, onSaved }: { profile: any; onSa
           </div>
         </div>
       </div>
+      {gallery && <div style={{ marginTop: 12 }}><AvatarGallery value={avatarUrl} onPick={setAvatarUrl} /><p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>N'oublie pas d'enregistrer.</p></div>}
     </div>
   );
 }

@@ -173,6 +173,14 @@ server {
         try_files $uri =404;
     }
 
+    # Avatars dessinés fournis avec le site : gardés une semaine.
+    location /avatars/ {
+        if ($tracker_only) { return 404; }
+        add_header Cache-Control "public, max-age=604800";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
     location / {
         if ($tracker_only) { return 404; }
         try_files $uri /index.html;
