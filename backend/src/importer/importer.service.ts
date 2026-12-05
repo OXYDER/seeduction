@@ -14,6 +14,8 @@ import { MetadataService, titleKey } from '../metadata/metadata.service';
 import { SupportBotService } from '../support/support-bot.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { choiceHashOf, memoryKeyOf, pickLearned } from './import-memory';
+import { contentMismatch, ContentFile, isMostlyVideo } from '../common/utils/content-check';
+import { parseTorrentFile } from '../common/utils/torrent-file';
 import { cleanTitle, ContentType, feedLabelOf, guessType, isFilmLike, isSeriesLike, isVideoRelease, leafKey, refineWithGenres, resolveCandidate, typeFromFeedLabel } from './category-guess';
 
 /** Ce que la détection a compris d'une release (rempli par chooseCategory) : sert à la mise en vérification manuelle. */
@@ -69,41 +71,41 @@ export class ImporterService {
     setTimeout(() => void this.repairMisfiledVideos().catch((e: any) => this.logger.warn(`Réparation des vidéos mal rangées : ${e?.message ?? e}`)), 90_000).unref?.();
   }
 
+  /** Filet de sécurité : chaque heure, les envois récents (au démarrage, tout le catalogue est vérifié). */
+  @Cron('17 * * * *')
+  async hourlyMisfiledCheck() {
+    await this.repairMisfiledVideos(300, new Date(Date.now() - 48 * 3600_000)).catch((e: any) => this.logger.warn(`Réparation des vidéos mal rangées : ${e?.message ?? e}`));
+  }
+
   /**
-   * Les vidéos que l'import automatique a publiées dans les livres ou la musique (le titre contenait « Livre »...) : bonne catégorie, saison et épisode,
-   * puis la fiche TMDB et son affiche. Seulement les envois du robot ; une fois rangées, elles ne sont plus concernées.
+   * Les vidéos publiées dans les livres ou la musique (le titre contenait « Livre »...) : bonne catégorie, saison et épisode, puis la fiche TMDB et son affiche.
+   * Seulement quand le nom est clairement celui d'un film ou d'une série ET que les fichiers sont des vidéos ; une fois rangées, elles ne sont plus concernées.
    */
-  async repairMisfiledVideos(limit = 300): Promise<number> {
+  async repairMisfiledVideos(limit = 300, since?: Date): Promise<number> {
     const robot = await this.bot.ensureBot();
     const kinds = ['LIVRE', 'MUSIQUE'] as any[];
-    const rows = (await this.prisma.torrent.findMany({
-      where: { uploaderId: robot.id, category: { OR: [{ contentKind: { in: kinds } }, { contentKind: null, parent: { contentKind: { in: kinds } } }] } },
-      select: { id: true, name: true, metaSource: true }, orderBy: { name: 'asc' }, take: 2000,
-    })).filter((t) => isVideoRelease(t.name)).slice(0, limit);
+    const found = await this.prisma.torrent.findMany({
+      where: { status: { not: 'REJECTED' }, ...(since ? { createdAt: { gte: since } } : {}), category: { OR: [{ contentKind: { in: kinds } }, { contentKind: null, parent: { contentKind: { in: kinds } } }] } },
+      select: { id: true, name: true, uploaderId: true, metaSource: true, fileList: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } },
+      orderBy: { createdAt: 'desc' }, take: 20000,
+    });
+    const rows = found.filter((t) => {
+      const type = guessType(t.name);
+      if (!isVideoRelease(t.name) || !type || !(isFilmLike(type) || isSeriesLike(type))) return false;
+      const files = Array.isArray(t.fileList) ? (t.fileList as any[]) : [];
+      if (files.length && !isMostlyVideo(files)) return false;
+      const kind = t.category?.contentKind ?? t.category?.parent?.contentKind;
+      // Dans la musique, un concert ou un clip envoyé par un membre reste en place.
+      return kind === 'LIVRE' || t.uploaderId === robot.id || !!contentMismatch(kind, t.name, files);
+    }).slice(0, limit);
     let fixed = 0;
     for (const t of rows) {
       try {
-        let type: ContentType = guessType(t.name) ?? 'FILM';
-        if (!isFilmLike(type) && !isSeriesLike(type)) continue;
-        const series = isSeriesLike(type);
-        const { title, year } = cleanTitle(t.name);
-        let ficheId: string | undefined;
-        let categoryId: string | undefined;
-        if (!t.metaSource && this.ficheKindOf(type)) {
-          const known = await this.knownFiche(series, title, year);
-          if (known) { ficheId = known.id; categoryId = known.categoryId ?? undefined; }
-          else {
-            const match = await this.metadata.tmdbMatch(series ? 'tv' : 'movie', title, year);
-            if (match) { ficheId = match.id; if (type === 'FILM' || type === 'SERIE') type = refineWithGenres(type, match.genreIds); }
-          }
-        }
-        const leaves = await this.leaves();
-        const sibling = categoryId ? [...leaves.ids.entries()].find(([, id]) => id === categoryId) : undefined;
-        if (!sibling) { const name = resolveCandidate(type, leaves.names); categoryId = name ? leaves.ids.get(leafKey(name)) : undefined; }
-        if (!categoryId) continue;
+        const place = await this.videoPlacement(t.name);
+        if (!place) continue;
         const meta = detectReleaseMeta(t.name);
-        await this.admin.updateTorrent(t.id, { categoryId, attrs: {}, ...(meta.season ? { season: meta.season } : {}), ...(meta.episode ? { episode: meta.episode } : {}) });
-        if (ficheId) await this.metadata.replaceFiche(t.id, series ? 'SERIE' : 'FILM', ficheId, true);
+        await this.admin.updateTorrent(t.id, { categoryId: place.categoryId, attrs: {}, ...(meta.season ? { season: meta.season } : {}), ...(meta.episode ? { episode: meta.episode } : {}) });
+        if (place.meta && !t.metaSource) await this.metadata.replaceFiche(t.id, place.meta.kind, place.meta.id, true);
         fixed++;
       } catch (e: any) {
         this.logger.warn(`Réparation de « ${t.name} » : ${e?.message ?? e}`);
@@ -622,6 +624,11 @@ export class ImporterService {
           continue;
         }
         if (dryRun) { await ev('INFO', `enverrait : ${t.name} → ${chosen.name}`); sent++; continue; }
+        // Les fichiers du torrent ont le dernier mot sur le nom et le libellé du flux.
+        if (!(await this.fitCategory(t, buf, chosen, cfg.attachMetadata !== false, ev))) {
+          await this.queueReview(id, t, found, info, labels.get(t.hash) ?? '', `le torrent contient des vidéos mais la catégorie détectée est « ${chosen.name} » : choisis une catégorie vidéo`, nfo, dryRun, ev);
+          continue;
+        }
         this.step(`envoi sur Seeduction : ${t.name}`);
         if (await this.publish(id, uploaderId, cfg, q, t, buf, nfo, chosen, ev)) sent++;
         if (cfg.delaySeconds) await sleep(cfg.delaySeconds * 1000);
@@ -639,6 +646,53 @@ export class ImporterService {
         if (next) { this.queued = null; void this.execute(next.id, next.dryRun); }
       }
     }
+  }
+
+  /**
+   * Garde-fou : si les fichiers contredisent la catégorie détectée (des vidéos rangées dans les livres...), la bonne catégorie est prise
+   * d'après le nom, et la fiche correspondante si on la trouve. Faux : impossible de trancher, la release attend une vérification.
+   */
+  private async fitCategory(t: QbitTorrent, buf: Buffer, chosen: Chosen, keepMeta: boolean, ev: (l: 'INFO' | 'WARN' | 'ERROR', m: string) => Promise<void>): Promise<boolean> {
+    let files: ContentFile[];
+    try { files = parseTorrentFile(buf).files; } catch { return true; } // illisible : l'envoi le refusera avec son propre message
+    const cat = await this.prisma.category.findUnique({ where: { id: chosen.id }, select: { contentKind: true, parent: { select: { contentKind: true } } } });
+    if (!contentMismatch(cat?.contentKind ?? cat?.parent?.contentKind, t.name, files)) return true;
+    const better = await this.videoPlacement(t.name);
+    if (!better) return false;
+    await ev('WARN', `${t.name} — garde-fou : les fichiers sont des vidéos, pas « ${chosen.name} » : rangée dans « ${better.categoryName} »`);
+    chosen.id = better.categoryId;
+    chosen.name = better.categoryName;
+    chosen.how = 'garde-fou (fichiers vidéo)';
+    chosen.meta = keepMeta ? better.meta : undefined;
+    return true;
+  }
+
+  /** Où ranger une vidéo d'après son seul nom : la série ou le film déjà sur le site, sinon TMDB, sinon Film / Série TV. */
+  private async videoPlacement(name: string): Promise<{ categoryId: string; categoryName: string; meta?: { kind: 'FILM' | 'SERIE'; id: string; title: string; year?: string } } | null> {
+    let type: ContentType = guessType(name) ?? 'FILM';
+    if (!isFilmLike(type) && !isSeriesLike(type)) type = 'FILM';
+    const series = isSeriesLike(type);
+    const { title, year } = cleanTitle(name);
+    let meta: { kind: 'FILM' | 'SERIE'; id: string; title: string; year?: string } | undefined;
+    let knownCategory: string | undefined;
+    const known = await this.knownFiche(series, title, year);
+    if (known) {
+      meta = { kind: series ? 'SERIE' : 'FILM', id: known.id, title: known.title, year: known.year };
+      knownCategory = known.categoryId ?? undefined;
+    } else {
+      const match = await this.metadata.tmdbMatch(series ? 'tv' : 'movie', title, year);
+      if (match) {
+        meta = { kind: series ? 'SERIE' : 'FILM', id: match.id, title: match.title, year: match.year };
+        if (type === 'FILM' || type === 'SERIE') type = refineWithGenres(type, match.genreIds);
+      }
+    }
+    const leaves = await this.leaves();
+    const sibling = knownCategory ? [...leaves.ids.entries()].find(([, id]) => id === knownCategory) : undefined;
+    // La fiche déjà sur le site peut venir d'un envoi mal rangé : sa catégorie ne compte que si ce n'est ni les livres ni la musique.
+    if (sibling && !/^(livres?|bds?|comics|manga|presse|musique)$/.test(sibling[0])) return { categoryId: sibling[1], categoryName: leaves.names.get(sibling[0])!, meta };
+    const leaf = resolveCandidate(type, leaves.names);
+    const categoryId = leaf ? leaves.ids.get(leafKey(leaf)) : undefined;
+    return leaf && categoryId ? { categoryId, categoryName: leaf, meta } : null;
   }
 
   /** Envoie une release (déjà exportée, NFO prêt) : upload, approbation, mémoire, étiquette qBittorrent. Vrai si elle est partie. */

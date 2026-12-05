@@ -21,6 +21,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { parsePeerClient } from '../common/utils/peer-client';
 import { stripNul } from '../common/utils/strip-nul';
+import { contentMismatch } from '../common/utils/content-check';
 import { chargeUploaderFreeleech, refundUploaderFreeleech } from '../common/utils/freeleech-cost';
 
 const STORAGE_DIR = process.env.TORRENT_STORAGE_DIR ?? './storage/torrents';
@@ -101,6 +102,13 @@ export class TorrentsService implements OnModuleInit {
 
   constructor(private prisma: PrismaService, private metadata: MetadataService, private adult: AdultService, private teams: TeamsService) {}
 
+  /** Garde-fou : les fichiers du torrent doivent convenir à la catégorie choisie (une vidéo ne va pas dans les livres, même si son titre dit « Livre »). */
+  private async assertContentFits(categoryId: string, name: string, files: { path: string; size: number }[]) {
+    const cat = await this.prisma.category.findUnique({ where: { id: categoryId }, select: { contentKind: true, parent: { select: { contentKind: true } } } });
+    const why = contentMismatch(cat?.contentKind ?? cat?.parent?.contentKind, name, files);
+    if (why) throw new BadRequestException(why);
+  }
+
   /** Une catégorie principale qui a des sous-catégories n'est pas sélectionnable : il faut choisir une sous-catégorie. */
   private async assertSelectableCategory(categoryId: string) {
     const cat = await this.prisma.category.findUnique({ where: { id: categoryId }, select: { id: true, _count: { select: { children: true } } } });
@@ -161,6 +169,7 @@ export class TorrentsService implements OnModuleInit {
 
     await fs.mkdir(STORAGE_DIR, { recursive: true });
     await this.assertSelectableCategory(params.categoryId);
+    await this.assertContentFits(params.categoryId, params.name || parsed.name, parsed.files);
     const storedPath = path.join(STORAGE_DIR, `${parsed.infoHash}.torrent`);
     await fs.writeFile(storedPath, cleanBuffer);
 
