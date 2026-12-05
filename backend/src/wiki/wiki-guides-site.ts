@@ -714,7 +714,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• La disponibilité d'un titre, c'est son nombre de seeders : le catalogue ne montre que les titres qui ont [b]au moins un seeder[/b]. ⚡ [b]Démarrage rapide[/b] : 5 seeders ou plus ; ● [b]correct[/b] : 2 à 4 ; ● [b]lent[/b] : 1 seul seeder.\n` +
         `\n` +
         `[b]Le lecteur intégré[/b]\n` +
-        `• Tous les formats, reprise là où tu t'es arrêté, statut « en train de regarder » sur le site.\n` +
+        `• Tous les formats, reprise là où tu t'es arrêté, statut « en train de regarder » sur le site, retiré dès que la lecture est en pause, arrêtée ou quittée (l'en-tête du site suit en une minute environ).\n` +
         `• [b]Avancer et reculer[/b] de 10 secondes (boutons, double toucher à gauche ou à droite, ou les flèches de la télécommande), glisser sur la barre pour aller n'importe où. Glisser vers le haut ou le bas : [b]luminosité[/b] à gauche, [b]volume[/b] à droite.\n` +
         `• [b]Audio et sous-titres[/b] dans un seul panneau (y compris les sous-titres partagés par les membres), avec le décalage des sous-titres. [b]Vitesse[/b] de lecture de 0,5× à 2×, [b]format[/b] de l'image.\n` +
         `• Pour une série, [b]Épisode suivant[/b] : en fin d'épisode, le suivant démarre après 6 secondes (Annuler ou Lire maintenant). L'application vérifie que c'est bien le [b]bon[/b] épisode : si le 6 manque alors que le 7 est là, elle te prévient (« l'épisode 6 est manquant ») et te propose de lire le 7 quand même ou de [b]demander l'épisode manquant[/b] : une demande est alors publiée sur [url=/requests]Demandes[/url] à ton nom. Si elle existe déjà (la tienne ou celle d'un autre membre), l'application te le dit au lieu d'en créer une deuxième.\n` +
@@ -739,9 +739,14 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Lecteur : OK met en pause, gauche et droite avancent de 10 secondes (30 en maintenant), haut et bas affichent les commandes ; les touches multimédia fonctionnent aussi.\n` +
         `• Sur une box 32 bits (la plupart des boîtes d'entrée de gamme), il faut la version 32 bits de l'application ; demande-la à l'équipe si l'installation est refusée.\n` +
         `\n` +
+        `[b]Autorisations demandées à l'ouverture[/b]\n` +
+        `• Au premier lancement, puis à chaque ouverture [b]tant qu'il en manque[/b], un écran [b]Autorisations[/b] propose : notifications, ouverture automatique, installation des mises à jour et, sur téléphone, alerte plein écran et économie de batterie. Chaque bouton ouvre la demande ou le réglage d'Android. [b]Plus tard[/b] le ferme jusqu'à la prochaine ouverture. Aussi dans Paramètres > Autorisations.\n` +
+        `• Si ton appareil ne propose pas un réglage (certaines télés), le bouton [b]Mon appareil ne propose pas ce réglage[/b] apparaît après un essai et arrête de le demander. Un profil pour enfants ne voit pas cet écran.\n` +
+        `\n` +
         `[b]Toujours joignable[/b]\n` +
         `• Activé d'office : même fermée, et dès le [b]démarrage de l'appareil[/b], Seeduction TV reste à l'écoute du site. Une lecture lancée depuis le site y arrive à l'instant. Android impose une petite [b]notification permanente[/b] tant que c'est actif.\n` +
         `• Pour que la lecture [b]s'ouvre toute seule[/b], choisis dans Paramètres > « Lecture lancée depuis le site » [b]Autoriser l'ouverture automatique[/b] (réglage « Afficher par-dessus les autres applications » d'Android). Sans lui, une notification s'affiche et il faut la toucher ; certaines télés n'affichent pas ces notifications ni ce réglage.\n` +
+        `• Si Seeduction TV est [b]en arrière-plan[/b] sur l'appareil choisi (quelqu'un regarde peut-être autre chose), le site le dit et te demande de confirmer avant d'envoyer le titre.\n` +
         `• Sur téléphone : certains modèles ferment les applications pour économiser la batterie ; autorise Seeduction TV dans les Paramètres de l'application. Écran éteint sur batterie, la lecture peut arriver avec du retard.\n` +
         `• Limites : un appareil éteint ou en veille profonde ne répond pas ; après « Forcer l'arrêt » dans les réglages d'Android, il faut rouvrir l'application une fois ; la session de l'application dure 60 jours, après quoi il faut se reconnecter. Pour couper l'écoute : le même écran, ou « Désactiver » dans la notification.\n` +
         `\n` +

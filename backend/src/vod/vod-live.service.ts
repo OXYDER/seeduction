@@ -9,6 +9,10 @@ interface Live {
   deviceId: string;
   accountId: string;
   playing: LivePlaying | null;
+  /** L'application n'est pas à l'écran de l'appareil. */
+  background?: boolean;
+  /** Peut-elle s'ouvrir toute seule depuis l'arrière-plan ? null : version qui ne le dit pas. */
+  alone?: boolean | null;
   /** Dernier message de l'appareil (ms). */
   at: number;
   commands: RemoteCommand[];
@@ -102,6 +106,9 @@ export class VodLiveService {
     if (prev && (!next || !same)) await this.flush(st, prev); // la lecture a changé ou s'est arrêtée
     else if (prev && st.pending >= FLUSH_SECONDS) await this.flush(st, prev);
     st.playing = next; st.at = now;
+    // Les versions qui ne disent rien : la veille n'est envoyée qu'application hors écran.
+    st.background = typeof raw?.background === 'boolean' ? raw.background : standby;
+    st.alone = typeof raw?.alone === 'boolean' ? raw.alone : null;
 
     this.waiting.get(key)?.(false); // ce message remplace la demande de veille encore ouverte du même appareil
     const commands = st.commands; st.commands = [];
@@ -163,6 +170,8 @@ export class VodLiveService {
         id: d.id, name: d.name, room: d.room, kind: d.kind, appVersion: d.appVersion, online,
         lastSeenAt: l ? new Date(Math.max(l.at, d.lastSeenAt.getTime())) : d.lastSeenAt,
         playing: online && l!.playing ? { ...l!.playing, ageSeconds: Math.round((now - l!.at) / 1000) } : null,
+        background: online && !!l!.background,
+        canOpenAlone: online ? l!.alone ?? null : null,
       };
     });
   }

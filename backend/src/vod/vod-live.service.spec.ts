@@ -98,3 +98,21 @@ describe('Seeduction TV : appareil toujours joignable (veille)', () => {
     expect(isStandbyPing({ method: 'POST', originalUrl: '/api/torrents', body: { standby: true } })).toBe(false);
   });
 });
+
+describe('Seeduction TV : application hors écran', () => {
+  const device = async (over: Record<string, unknown>) => {
+    const { live } = setup();
+    (live as any).prisma.vodDevice.findMany = async () => [{ id: 'd1', name: 'Télé Salon', room: null, kind: 'tv', appVersion: '1.11.0', lastSeenAt: new Date() }];
+    await live.ping('u', message(over));
+    return (await live.devices('u'))[0];
+  };
+
+  it('reprend ce que dit l’appareil', async () => {
+    expect(await device({ background: true, alone: false })).toMatchObject({ background: true, canOpenAlone: false });
+    expect(await device({ background: false, alone: true })).toMatchObject({ background: false, canOpenAlone: true });
+  });
+
+  it('ancienne version : un message ordinaire compte comme à l’écran, la permission reste inconnue', async () => {
+    expect(await device({})).toMatchObject({ background: false, canOpenAlone: null });
+  });
+});

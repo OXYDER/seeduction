@@ -67,6 +67,7 @@
         <activity android:name=".VodTitleActivity" android:exported="false" />
         <activity android:name=".VodListActivity" android:exported="false" />
         <activity android:name=".VodSettingsActivity" android:exported="false" />
+        <activity android:name=".PermissionsActivity" android:exported="false" />
 
         <!-- Le lien « Ouvrir dans le lecteur Seeduction » du site : seeduction://stream/<jeton> -->
         <activity

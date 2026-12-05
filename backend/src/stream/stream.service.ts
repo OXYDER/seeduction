@@ -111,22 +111,29 @@ export class StreamService {
    * la lecture à xx:xx » sur la fiche torrent — privé au membre, donc enregistré indépendamment de showWatchingStatus
    * et du filtre contenu adulte ci-dessous, qui ne concernent que le statut PUBLIC.
    */
-  async pingWatching(passkey: string, torrentId: string, positionSeconds?: number, durationSeconds?: number, fileIndex?: number, userAgent?: string, profileId?: string) {
+  async pingWatching(passkey: string, torrentId: string, positionSeconds?: number, durationSeconds?: number, fileIndex?: number, userAgent?: string, profileId?: string, playing?: boolean) {
     const user = await this.prisma.user.findUnique({ where: { passkey } });
     if (!user) return { ok: true };
     void this.recordPlayerUse(user.id, userAgent);
 
+    // Le statut ne reste que si le film avance : pause annoncée par l'application, ou position identique à l'envoi précédent
+    // (les anciennes versions continuaient d'envoyer en pause ou application quittée).
+    let still = playing === false;
     if (typeof positionSeconds === 'number' && Number.isFinite(positionSeconds) && positionSeconds > 0) {
       const idx = Number.isInteger(fileIndex) && fileIndex! >= 0 ? fileIndex! : 0;
       const data = { positionSeconds: Math.floor(positionSeconds), durationSeconds: durationSeconds ? Math.floor(durationSeconds) : null };
       const owner = await this.positionOwner(user.id, profileId);
-      await this.prisma.playbackPosition.upsert({
-        where: { userId_torrentId_fileIndex: { userId: owner, torrentId, fileIndex: idx } },
-        create: { userId: owner, torrentId, fileIndex: idx, ...data },
-        update: data,
-      });
+      const where = { userId_torrentId_fileIndex: { userId: owner, torrentId, fileIndex: idx } };
+      const before = await this.prisma.playbackPosition.findUnique({ where, select: { positionSeconds: true } });
+      if (before?.positionSeconds === data.positionSeconds) still = true; // rien de neuf : pas d'écriture
+      else await this.prisma.playbackPosition.upsert({ where, create: { userId: owner, torrentId, fileIndex: idx, ...data }, update: data });
     }
 
+    if (still) {
+      // updateMany filtré : aucune écriture quand le statut est déjà vide.
+      await this.prisma.user.updateMany({ where: { id: user.id, watchingTitle: { not: null } }, data: { watchingTitle: null, watchingUntil: null } });
+      return { ok: true };
+    }
     if (!user.showWatchingStatus) return { ok: true };
     const torrent = await this.prisma.torrent.findUnique({
       where: { id: torrentId },

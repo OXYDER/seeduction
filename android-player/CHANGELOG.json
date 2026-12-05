@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2026-12-04",
+    "notes": [
+      "À l'ouverture, un écran « Autorisations » propose tout ce qu'il faut à l'application ; il revient tant qu'il en manque (aussi dans Paramètres > Autorisations).",
+      "Le titre disparaît de ton statut dès que le film est en pause, arrêté ou que tu quittes le lecteur.",
+      "Le site prévient avant de lancer un titre quand l'application est en arrière-plan sur l'appareil."
+    ]
+  },
+  {
     "version": "1.10.0",
     "date": "2026-12-04",
     "notes": [

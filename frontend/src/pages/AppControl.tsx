@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { formatBytes } from '../lib/format';
 import { AppPromoBanner, sendCommand } from '../components/AppHome';
-import { KIND_ICON, clock, hoursText, useDevices, useTicking, useVodStatus, type Device } from '../lib/vodLive';
+import { KIND_ICON, clock, hoursText, useDevices, useTicking, useVodStatus, type Device, backgroundWarning } from '../lib/vodLive';
 import { thumb } from '../lib/thumb';
 
 type Tab = 'devices' | 'stats' | 'ratings';
@@ -127,7 +127,7 @@ function DeviceCard({ d, reload, say }: { d: Device; reload: () => void; say: (t
             <span className={`live-dot${d.online ? '' : ' off'}`} title={d.online ? 'En ligne' : 'Hors ligne'} />
           </div>
           <RoomPicker d={d} reload={reload} say={say} />
-          <div className="ctl-dev-meta">{d.online ? (p ? 'En lecture' : 'Connecté, rien en lecture') : `Hors ligne · vu ${new Date(d.lastSeenAt).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}`}{d.appVersion ? ` · v${d.appVersion}` : ''}</div>
+          <div className="ctl-dev-meta">{d.online ? (p ? 'En lecture' : d.background ? 'En ligne, application en arrière-plan' : 'Connecté, rien en lecture') : `Hors ligne · vu ${new Date(d.lastSeenAt).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}`}{d.appVersion ? ` · v${d.appVersion}` : ''}</div>
         </div>
         <button type="button" className="secondary" title="Renommer" onClick={() => setName(d.name)} style={{ padding: '4px 9px' }}>✏️</button>
         <button type="button" className="secondary" title="Retirer de la liste" onClick={forget} style={{ padding: '4px 9px' }}>🗑</button>
@@ -163,7 +163,7 @@ function DeviceCard({ d, reload, say }: { d: Device; reload: () => void; say: (t
             <button type="button" className={picker ? 'secondary' : 'download-btn'} style={{ padding: '8px 16px', fontSize: 14 }} onClick={() => setPicker((v) => !v)}>{picker ? 'Fermer le catalogue' : '🎬 Lancer un titre sur cet appareil'}</button>
           </div>
         )}
-        {picker && d.online && <Picker deviceId={d.id} onSent={(t) => { say(t); setPicker(false); window.setTimeout(reload, 2500); }} onError={say} />}
+        {picker && d.online && <Picker device={d} onSent={(t) => { say(t); setPicker(false); window.setTimeout(reload, 2500); }} onError={say} />}
       </div>
     </div>
   );
@@ -174,7 +174,7 @@ interface Detail { id: string; title: string; kind: string; versions: { id: stri
 const HEALTH: Record<string, string> = { instant: '⚡ rapide', ok: '● correct', slow: '● lent' };
 
 /** Le catalogue de l'application depuis le site : on cherche, on choisit une version ou un épisode, et l'appareil le lance. */
-function Picker({ deviceId, onSent, onError }: { deviceId: string; onSent: (t: string) => void; onError: (t: string) => void }) {
+function Picker({ device, onSent, onError }: { device: Device; onSent: (t: string) => void; onError: (t: string) => void }) {
   const [q, setQ] = useState('');
   const [cards, setCards] = useState<Card[] | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -190,7 +190,9 @@ function Picker({ deviceId, onSent, onError }: { deviceId: string; onSent: (t: s
   }, [q]);
   const open = (c: Card) => { setDetail(null); api.get(`/vod/title/${c.id}`).then((r) => { setDetail(r.data); setSeason(r.data.episodes?.[0]?.season ?? null); }).catch(() => onError('Titre indisponible.')); };
   const start = async (torrentId: string, fileIndex: number, title: string) => {
-    const m = await sendCommand(deviceId, { type: 'start', torrentId, fileIndex, title });
+    const warning = backgroundWarning(device);
+    if (warning && !window.confirm(`${warning}\n\nEnvoyer quand même ?`)) return;
+    const m = await sendCommand(device.id, { type: 'start', torrentId, fileIndex, title });
     if (m) onError(m); else onSent(`Lancement de « ${title} » sur l'appareil…`);
   };
   const seasons = [...new Set((detail?.episodes ?? []).map((e) => e.season).filter((s): s is number => s != null))];

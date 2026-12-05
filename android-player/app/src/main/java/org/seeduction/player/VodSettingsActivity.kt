@@ -28,6 +28,11 @@ class VodSettingsActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); if (backToProfileGate()) return; if (leftForSystem) { leftForSystem = false; render() } }
 
+    private fun permissionsSummary(): String {
+        val n = Permissions.missing(this).size
+        return if (n == 0) "✓ Tout ce qu'il faut est accordé." else if (n == 1) "Une autorisation à accorder." else "$n autorisations à accorder."
+    }
+
     private fun openSystem(vararg intents: Intent) {
         for (i in intents) try { startActivity(i); leftForSystem = true; return } catch (_: Exception) { /* écran absent : on essaie le suivant */ }
         Toast.makeText(this, "Réglage indisponible sur cet appareil.", Toast.LENGTH_LONG).show()
@@ -244,6 +249,8 @@ class VodSettingsActivity : AppCompatActivity() {
         // --- Application
         col.addView(section("Application"))
         col.addView(card(
+            action("Autorisations", permissionsSummary(), if (Permissions.missing(this).isEmpty()) Ui.TEXT else Ui.GOLD2) { leftForSystem = true; startActivity(Intent(this, PermissionsActivity::class.java)) },
+            divider(),
             action("Rechercher une mise à jour", "Seeduction TV (SDTV) · version " + Config.APP_VERSION + ". L'application vérifie aussi à chaque démarrage.") { checkUpdate() },
             divider(),
             action("Partager le journal de diagnostic", "Utile si une lecture ne démarre pas.") {

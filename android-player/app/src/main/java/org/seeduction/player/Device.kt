@@ -33,6 +33,8 @@ object DeviceSync {
     fun body(ctx: Context, playing: JSONObject?): JSONObject {
         val b = JSONObject().put("deviceKey", Prefs(ctx).deviceKey).put("name", name(ctx)).put("kind", kind(ctx)).put("appVersion", Config.APP_VERSION)
         if (playing != null) b.put("playing", playing)
+        // Pour que le site prévienne avant de lancer un titre : appli hors écran, et peut-elle alors s'ouvrir toute seule ?
+        b.put("background", !ProfileGate.onScreen).put("alone", RemotePlay.canOpenAlone(ctx))
         return b
     }
 

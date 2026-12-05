@@ -2,7 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 
 export interface Playing { torrentId: string; fileIndex: number; title: string; subtitle: string | null; cover: string | null; position: number; duration: number; paused: boolean; ageSeconds: number }
-export interface Device { id: string; name: string; room?: string | null; kind: 'phone' | 'tablet' | 'tv' | string; appVersion: string | null; online: boolean; lastSeenAt: string; playing: Playing | null }
+export interface Device { id: string; name: string; room?: string | null; kind: 'phone' | 'tablet' | 'tv' | string; appVersion: string | null; online: boolean; lastSeenAt: string; playing: Playing | null; /** En ligne mais application hors écran. */ background?: boolean; /** Peut s'ouvrir toute seule depuis l'arrière-plan (null : inconnu). */ canOpenAlone?: boolean | null }
+
+/** Avant de lancer un titre : Seeduction TV n'est pas à l'écran de cet appareil (quelqu'un s'en sert peut-être). null : rien à signaler. */
+export function backgroundWarning(d: Device): string | null {
+  if (!d.background) return null;
+  const effect = d.canOpenAlone === true ? "La lecture s'ouvrira toute seule, par-dessus ce qui est à l'écran."
+    : d.canOpenAlone === false
+      ? (d.kind === 'tv' ? "Cet appareil n'autorise pas Seeduction TV à s'ouvrir tout seul : rien ne s'affichera probablement." : "Une notification apparaîtra sur l'appareil : il faudra la toucher pour lancer la lecture.")
+      : "Selon ses réglages, la lecture s'ouvrira par-dessus ce qui est à l'écran, ou rien ne s'affichera.";
+  return `Seeduction TV est en arrière-plan sur « ${deviceLabel(d)} » : quelqu'un utilise peut-être autre chose. ${effect}`;
+}
 export interface VodPromo { movies: number; series: number; fresh: number; hoursWeek: number; covers: string[]; watchingNow: number }
 export interface VodStatus { eligible: boolean; reason: string | null; label: string | null; rule: string; promo: VodPromo | null }
 

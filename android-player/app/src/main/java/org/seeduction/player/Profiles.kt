@@ -37,6 +37,9 @@ object ProfileGate {
     /** Faut-il choisir un profil avant de continuer ? */
     fun pending(prefs: Prefs): Boolean = needed(prefs.vodToken != null, prefs.family, chosen)
 
+    /** Un écran de l'application (catalogue, lecteur, direct…) est à l'affiche. */
+    val onScreen: Boolean get() = started > 0
+
     /** Suit l'application entière (pas un seul écran) : regarder un long film ne compte pas comme une absence. */
     fun watch(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {

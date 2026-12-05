@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { formatBytes } from '../lib/format';
-import { KIND_ICON, deviceLabel, useDevices, useVodStatus, type Device } from '../lib/vodLive';
+import { KIND_ICON, backgroundWarning, deviceLabel, useDevices, useVodStatus, type Device } from '../lib/vodLive';
 import { sendCommand } from './AppHome';
 
 const VIDEO_EXT = /\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|wmv|flv|mpg|mpeg)$/i;
 const MIN_VIDEO = 30 * 1024 * 1024; // en dessous : un « sample » ou une bande-annonce, pas le film
 type VideoFile = { index: number; path: string; size: number };
-type Step = null | 'info' | 'noapp' | 'offline' | 'file' | 'device' | 'sent';
+type Step = null | 'info' | 'noapp' | 'offline' | 'file' | 'device' | 'confirm' | 'sent';
 
 /**
  * « Jouer dans Seeduction TV » : lance ce torrent sur un appareil du compte où l'application est ouverte.
@@ -28,6 +28,7 @@ export default function PlayOnTvButton({ torrentId, fileList, title, compact, la
   const [files, setFiles] = useState<VideoFile[]>([]);
   const [fileIndex, setFileIndex] = useState<number | null>(null);
   const [sentTo, setSentTo] = useState<Device | null>(null);
+  const [ask, setAsk] = useState<{ device: Device; index: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -43,7 +44,9 @@ export default function PlayOnTvButton({ torrentId, fileList, title, compact, la
     return list.map((f, index) => ({ ...f, index })).filter((f) => VIDEO_EXT.test(f.path) && f.size >= MIN_VIDEO);
   }
 
-  async function launch(device: Device, index: number) {
+  async function launch(device: Device, index: number, confirmed = false) {
+    // Application hors écran sur l'appareil : on prévient avant d'envoyer.
+    if (!confirmed && backgroundWarning(device)) { setError(''); setAsk({ device, index }); setStep('confirm'); return; }
     setBusy(true); setError('');
     const m = await sendCommand(device.id, { type: 'start', torrentId, fileIndex: index, title });
     setBusy(false);
@@ -128,13 +131,23 @@ export default function PlayOnTvButton({ torrentId, fileList, title, compact, la
                           <span style={{ fontSize: 24 }} aria-hidden="true">{KIND_ICON[d.kind] ?? '📱'}</span>
                           <span style={{ minWidth: 0 }}>
                             <strong>{d.name}</strong>{d.room && <span className="badge" style={{ marginLeft: 8 }}>📍 {d.room}</span>} <span className="live-dot" title="En ligne" />
-                            <span className="muted" style={{ display: 'block', fontSize: 12.5, overflowWrap: 'anywhere' }}>{d.playing ? `${d.playing.paused ? '⏸ En pause' : '▶ En lecture'} : ${d.playing.title}` : 'Connecté, rien en lecture'}</span>
+                            <span className="muted" style={{ display: 'block', fontSize: 12.5, overflowWrap: 'anywhere' }}>{d.playing ? `${d.playing.paused ? '⏸ En pause' : '▶ En lecture'} : ${d.playing.title}` : d.background ? 'En ligne, application en arrière-plan' : 'Connecté, rien en lecture'}</span>
                           </span>
                         </button>
                       ))}
                     </div>
                   )}
                   {online.some((d) => d.playing) && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Choisir un appareil qui lit déjà quelque chose remplace sa lecture en cours.</p>}
+                </>
+              )}
+              {step === 'confirm' && ask && (
+                <>
+                  <h3 style={{ margin: 0 }}>⚠️ Envoyer quand même ?</h3>
+                  <p style={{ margin: 0 }}>{backgroundWarning(ask.device) ?? `« ${deviceLabel(ask.device)} » est prêt.`}</p>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" disabled={busy} onClick={() => launch(ask.device, ask.index, true)}>Envoyer quand même</button>
+                    <button type="button" className="secondary" onClick={close}>Annuler</button>
+                  </div>
                 </>
               )}
               {step === 'sent' && (

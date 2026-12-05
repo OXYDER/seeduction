@@ -48,8 +48,8 @@ export class StreamController {
    * transporte aussi la position de lecture courante (voir StreamService.pingWatching).
    */
   @Post('watching')
-  watching(@Body() body: { passkey: string; torrentId: string; positionSeconds?: number; durationSeconds?: number; fileIndex?: number; profileId?: string }, @Headers('user-agent') ua?: string) {
-    return this.streamService.pingWatching(body?.passkey, body?.torrentId, body?.positionSeconds, body?.durationSeconds, body?.fileIndex, ua, body?.profileId);
+  watching(@Body() body: { passkey: string; torrentId: string; positionSeconds?: number; durationSeconds?: number; fileIndex?: number; profileId?: string; playing?: boolean }, @Headers('user-agent') ua?: string) {
+    return this.streamService.pingWatching(body?.passkey, body?.torrentId, body?.positionSeconds, body?.durationSeconds, body?.fileIndex, ua, body?.profileId, body?.playing);
   }
 
   /** Dernière position connue pour ce fichier, identifiée par la passkey (lecteur Android) : la reprise suit le membre d'un appareil à l'autre. */

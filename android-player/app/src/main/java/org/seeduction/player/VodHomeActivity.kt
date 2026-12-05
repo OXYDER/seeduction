@@ -49,13 +49,15 @@ class VodHomeActivity : AppCompatActivity() {
     private var loginButton: View? = null
     private var intro: IntroView? = null
 
-    private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { /* refusé : l'application reste joignable, sans notification visible */ }
+    private val permissions = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { checkUpdateAtStart() }
 
-    /** « Toujours joignable » : la notification sert à annoncer une lecture lancée depuis le site quand Android ne laisse pas l'ouvrir toute seule. */
-    private fun askNotificationsOnce() {
-        if (android.os.Build.VERSION.SDK_INT < 33 || prefs.askedNotifications || !(Reachable.wanted(this) || HockeyReminders.wanted(this))) return
-        prefs.askedNotifications = true
-        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    /**
+     * À chaque ouverture, tant qu'il manque une autorisation, la liste est proposée (puis la recherche de mise à jour).
+     * Pas avec un profil pour enfants (et l'appelant la saute quand on arrive pour lire un titre).
+     */
+    private fun askPermissionsThenUpdate() {
+        if (!prefs.kids && Permissions.missing(this).isNotEmpty()) permissions.launch(Intent(this, PermissionsActivity::class.java))
+        else checkUpdateAtStart()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,16 +71,19 @@ class VodHomeActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { if (prefs.vodToken != null && !gateShown && current != "home") select("home") else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
         })
         render()
+        // Noté avant le traitement du lien, qui retire ses indications une fois lues.
+        val opening = savedInstanceState == null
+        val toPlay = intent?.action?.startsWith("org.seeduction.player.TV_") == true || intent?.hasExtra(EXTRA_PLAY_TORRENT) == true || intent?.hasExtra(EXTRA_OPEN_TITLE) == true
         handleLink(intent)
         // L'intro joue une fois par lancement ; le catalogue se charge derrière elle.
         // Arrivé depuis une carte de l'accueil de la télé : droit au film, sans l'intro.
         if (intent?.action?.startsWith("org.seeduction.player.TV_") == true) IntroView.shown = true
         if (!IntroView.shown && savedInstanceState == null) {
             IntroView.shown = true
-            val view = IntroView(this) { intro = null; if (isTv()) { if (gateShown) gateFirst?.requestFocus() else holder?.requestFocus() }; checkUpdateAtStart() }
+            val view = IntroView(this) { intro = null; if (isTv()) { if (gateShown) gateFirst?.requestFocus() else holder?.requestFocus() }; if (opening && !toPlay) askPermissionsThenUpdate() else checkUpdateAtStart() }
             intro = view
             outer.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        } else checkUpdateAtStart()
+        } else if (opening && !toPlay) askPermissionsThenUpdate() else checkUpdateAtStart()
     }
 
     /** Pendant l'intro, une touche de la télécommande la passe (sans agir sur l'écran caché derrière). */
@@ -162,7 +167,6 @@ class VodHomeActivity : AppCompatActivity() {
                 if (prefs.vodToken != token) return@launch
                 HockeyReminders.apply(this@VodHomeActivity, data)
                 onHockey(data)
-                askNotificationsOnce()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -310,7 +314,6 @@ class VodHomeActivity : AppCompatActivity() {
         if (prefs.vodToken == null) { AdultGate.lock(); ProfileGate.chosen = false; current = "home"; renderLogin(); return }
         if (ProfileGate.pending(prefs)) { renderGate(); return }
         Reachable.sync(this)
-        askNotificationsOnce()
         refreshAvatar()
         val tv = isTv()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

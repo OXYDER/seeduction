@@ -126,10 +126,15 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("alwaysReachable", true)
         set(v) { p.edit().putBoolean("alwaysReachable", v).apply() }
 
-    /** La permission d'afficher des notifications n'est demandée qu'une fois à l'ouverture du catalogue. */
-    var askedNotifications: Boolean
-        get() = p.getBoolean("askedNotifications", false)
-        set(v) { p.edit().putBoolean("askedNotifications", v).apply() }
+    /** La fenêtre Android des notifications a déjà été montrée (après un refus définitif, on passe par les réglages). */
+    var notificationsRequested: Boolean
+        get() = p.getBoolean("notificationsRequested", false)
+        set(v) { p.edit().putBoolean("notificationsRequested", v).apply() }
+
+    /** Autorisations que le membre a signalées comme absentes des réglages de cet appareil : plus proposées. */
+    var skippedNeeds: Set<String>
+        get() = p.getStringSet("skippedNeeds", emptySet())?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("skippedNeeds", v).apply() }
 
     var wifiOnlySeed: Boolean
         get() = p.getBoolean("wifiOnlySeed", true)

@@ -88,11 +88,11 @@ object SiteApi {
     }
 
     /** « 🎬 Regarde X » sur le site + position de lecture (pour « Reprendre à xx:xx » et « Continuer à regarder »). Jamais bloquant. */
-    suspend fun watching(passkey: String, torrentId: String, fileIndex: Int, positionSeconds: Int, durationSeconds: Int, profileId: String? = null) {
+    suspend fun watching(passkey: String, torrentId: String, fileIndex: Int, positionSeconds: Int, durationSeconds: Int, profileId: String? = null, playing: Boolean = true) {
         withContext(Dispatchers.IO) {
             try {
                 val body = JSONObject().put("passkey", passkey).put("torrentId", torrentId).put("fileIndex", fileIndex)
-                    .put("positionSeconds", positionSeconds).put("durationSeconds", durationSeconds).put("profileId", profileId).toString()
+                    .put("positionSeconds", positionSeconds).put("durationSeconds", durationSeconds).put("profileId", profileId).put("playing", playing).toString()
                 val c = open(Config.SITE + "/api/stream/watching", "POST", body, 8000)
                 c.responseCode; c.disconnect()
             } catch (e: Exception) { Journal.log("ping « regarde » : " + e.message) }

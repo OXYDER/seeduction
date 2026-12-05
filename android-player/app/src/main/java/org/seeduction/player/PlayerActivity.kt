@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -382,7 +383,7 @@ class PlayerActivity : AppCompatActivity() {
             MediaPlayer.Event.EndReached -> {
                 watchedToEnd = true
                 info?.let { Prefs(this).savePosition(it.torrentId, it.fileIndex, 0) }
-                sendPing(finalPosition = true)
+                sendPing(finalPosition = true, playing = false)
                 if (series) resolveNext(auto = true) else finish()
             }
             MediaPlayer.Event.EncounteredError -> showError("VLC n'arrive pas à lire ce fichier.")
@@ -393,6 +394,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private suspend fun tick(svc: TorrentService, info: SessionInfo) {
         var n = 0
+        var wasPlaying = false
         while (true) {
             delay(1000)
             n++
@@ -408,17 +410,24 @@ class PlayerActivity : AppCompatActivity() {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
                 if (st != null) statsText.text = "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs · " + (st.progress * 100).toInt() + " %"
             }
-            if (n % 3 == 0) { sendPing(finalPosition = false); deviceTick() }
+            // Lecteur quitté (Accueil, autre application) : la lecture est en pause, plus rien à signaler au site.
+            if (n % 3 == 0 && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                val playing = mp.isPlaying
+                // En pause : un dernier envoi (position + retrait de « Regarde … »), puis plus rien tant que ça ne repart pas.
+                if (playing || wasPlaying) sendPing(finalPosition = false, playing = playing)
+                wasPlaying = playing
+                deviceTick()
+            }
         }
     }
 
-    private fun sendPing(finalPosition: Boolean) {
+    private fun sendPing(finalPosition: Boolean, playing: Boolean) {
         val i = info ?: return
         val mp = player ?: return
         val sec = if (finalPosition && lengthMs > 0) (lengthMs / 1000).toInt() else (mp.time / 1000).toInt()
         val dur = (lengthMs / 1000).toInt()
         if (sec > 0) Prefs(this).savePosition(i.torrentId, i.fileIndex, sec)
-        if (i.passkey != null && i.torrentId != null && sec > 0) { val profile = Prefs(this).profileId; AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur, profile) }; Unit }
+        if (i.passkey != null && i.torrentId != null && sec > 0) { val profile = Prefs(this).profileId; AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur, profile, playing) }; Unit }
     }
 
     // ------------------------------------------------------------------ passer l'intro / passer le générique
@@ -808,7 +817,7 @@ class PlayerActivity : AppCompatActivity() {
         if (player?.isPlaying == true) player?.pause()
         // Lecteur quitté des yeux : le partage peut reprendre (une application externe qui lit le flux le garde en retrait).
         info?.let { service?.setPlayback(it.id, false) }
-        sendPing(finalPosition = false)
+        sendPing(finalPosition = false, playing = false)
         updateTvHome()
     }
 
@@ -823,7 +832,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         val i = info
-        sendPing(finalPosition = false)
+        sendPing(finalPosition = false, playing = false)
         if (i?.passkey != null) AppScope.scope.launch { SiteApi.stopWatching(i.passkey) }
         loadJob?.cancel()
         releasePlayer()
