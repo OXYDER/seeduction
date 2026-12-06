@@ -95,7 +95,7 @@ export function bbcodeToHtml(bbcode: string): string {
 }
 
 const HEADER_LINE = /^\s*\[b\](?:\[color=[^\]]+\])?[^\[\]{}]+(?:\[\/color\])?\[\/b\]\s*$/i;
-const LABEL_THEN_VAR = /:\s*(?:\[\/[a-z]+\])*\s*\{[^{}]+\}\s*(?:\[\/[a-z]+\])*\s*$/i;
+const LABEL_THEN_VAR = /:[ \t]{0,50}(?:\[\/[a-z]{1,12}\]){0,10}[ \t]{0,50}\{[^{}]{1,100}\}[ \t]{0,50}(?:\[\/[a-z]{1,12}\]){0,10}[ \t]{0,50}$/i;
 
 /**
  * Retire d'un modèle les lignes dont la valeur est vide ("Source : {source}"

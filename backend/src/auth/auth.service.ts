@@ -17,38 +17,12 @@ import { forgetIdentity } from '../common/utils/session-identity';
 import { SettingsService } from '../settings/settings.service';
 import { FOUNDER } from '../common/utils/founders';
 import { DEFAULT_OPEN_REGISTRATION, normalizeOpenRegistration, OPEN_REGISTRATION_KEY, type OpenRegistration } from '../common/utils/open-registration';
+import { AttemptLimiter } from '../common/utils/attempt-limiter';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** Empreinte d'un mot de passe jamais utilisé, comparée quand le compte demandé n'existe pas. */
 const NO_ACCOUNT_HASH = bcrypt.hashSync(randomBytes(24).toString('hex'), 12);
-
-/** Limiteur de tentatives de connexion en mémoire : par compte visé et par adresse IP. */
-class AttemptLimiter {
-  private entries = new Map<string, { count: number; windowStart: number }>();
-  constructor(private limit: number, private windowMs: number) {}
-
-  /** Lève une erreur 429 si la clé a déjà épuisé ses tentatives dans la fenêtre. */
-  assertAllowed(key: string) {
-    const entry = this.entries.get(key);
-    if (entry && Date.now() - entry.windowStart < this.windowMs && entry.count >= this.limit) {
-      const minutes = Math.ceil((this.windowMs - (Date.now() - entry.windowStart)) / 60_000);
-      throw new HttpException(`Trop de tentatives. Réessaie dans ${minutes} minute(s).`, HttpStatus.TOO_MANY_REQUESTS);
-    }
-  }
-
-  fail(key: string) {
-    const now = Date.now();
-    const entry = this.entries.get(key);
-    if (!entry || now - entry.windowStart >= this.windowMs) this.entries.set(key, { count: 1, windowStart: now });
-    else entry.count++;
-    if (this.entries.size > 5000) for (const [k, v] of this.entries) if (now - v.windowStart >= this.windowMs) this.entries.delete(k);
-  }
-
-  reset(key: string) {
-    this.entries.delete(key);
-  }
-}
 
 @Injectable()
 export class AuthService {
@@ -385,6 +359,8 @@ export class AuthService {
   /** Ferme toutes les sessions ouvertes du compte (y compris celle-ci) : il faut se reconnecter partout. */
   async logoutAll(userId: string, ip?: string | null) {
     await this.prisma.user.update({ where: { id: userId }, data: { sessionsValidAfter: new Date() } });
+    // « Se déconnecter partout » sert à reprendre la main après une intrusion : les clés API (qui ne dépendent pas de la session) sont révoquées aussi.
+    await this.prisma.apiKey.updateMany({ where: { userId, revoked: false }, data: { revoked: true } });
     forgetIdentity(userId);
     await this.audit.log(userId, 'LOGOUT_ALL', undefined, ip);
     return { ok: true };
@@ -612,6 +588,7 @@ export class AuthService {
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await bcrypt.hash(next, 12), sessionsValidAfter: new Date(), mustResetPassword: false } }),
       this.prisma.passwordReset.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+      this.prisma.apiKey.updateMany({ where: { userId: row.userId, revoked: false }, data: { revoked: true } }),
     ]);
     await this.audit.log(row.userId, 'PASSWORD_RESET', undefined, ip);
     return { reset: true };

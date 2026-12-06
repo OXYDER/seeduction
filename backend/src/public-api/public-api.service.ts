@@ -88,8 +88,10 @@ export class PublicApiService {
     return this.prisma.torrent.findMany({
       where: {
         status: 'APPROVED',
-        ...(hidden.length ? { categoryId: { notIn: hidden } } : {}),
-        ...(params.categoryId ? { categoryId: params.categoryId } : {}),
+        // Le filtre adulte et la catégorie demandée forment UNE condition : une clé `categoryId` ajoutée après l'autre l'écrasait et rouvrait les catégories cachées.
+        ...(params.categoryId
+          ? { categoryId: hidden.includes(params.categoryId) ? { in: [] as string[] } : params.categoryId }
+          : hidden.length ? { categoryId: { notIn: hidden } } : {}),
         ...(params.search ? { name: { contains: params.search, mode: 'insensitive' as const } } : {}),
       },
       orderBy: { createdAt: 'desc' },

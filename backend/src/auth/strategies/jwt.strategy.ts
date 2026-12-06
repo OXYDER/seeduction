@@ -15,6 +15,8 @@ export interface JwtPayload {
   acct?: string;
   /** « account » : jeton de quelques minutes qui ne sert qu'à choisir un profil. */
   scope?: 'account';
+  /** Jeton de choix de profil obtenu en quittant un profil secondaire (et non par le mot de passe) : il ne donne pas accès au profil principal sans son NIP. */
+  viaProfile?: boolean;
   /** Compte famille actif (le sélecteur de profil a été passé). */
   fam?: boolean;
   iat?: number;
@@ -29,6 +31,8 @@ export interface AuthUser {
   scope: 'account' | 'profile';
   isMaster: boolean;
   fam: boolean;
+  /** Voir JwtPayload.viaProfile. */
+  viaProfile?: boolean;
   /** Droits accordés par le profil principal (tout est permis au profil principal et aux comptes sans profils). */
   perms: Perms;
   /** La 2FA est activée sur ce compte (inconnu pour un profil famille : `undefined`). */
@@ -39,7 +43,7 @@ const CHECK_TTL_MS = 15_000;
 
 /** La veille de Seeduction TV (application fermée mais joignable) n'est pas une visite du membre : elle ne touche pas « Vu la dernière fois ». */
 export const isStandbyPing = (req: any) => req?.method === 'POST' && String(req?.originalUrl ?? req?.url ?? '').split('?')[0].endsWith('/vod/devices/ping') && req?.body?.standby === true;
-interface Checked { at: number; blocked: boolean; perms: Perms }
+interface Checked { at: number; blocked: boolean; perms: Perms; refusal?: string | null }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -69,7 +73,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (lockState.tokenRevoked(payload.iat)) throw new UnauthorizedException('Session expirée : reconnecte-toi');
     if (payload.scope === 'account') {
       this.touch(payload.sub);
-      return { userId: payload.sub, accountId: payload.sub, username: payload.username, role: payload.role, scope: 'account', isMaster: true, fam: false, perms: ALL_PERMS };
+      return { userId: payload.sub, accountId: payload.sub, username: payload.username, role: payload.role, scope: 'account', isMaster: true, fam: false, perms: ALL_PERMS, viaProfile: !!payload.viaProfile };
     }
     let perms: Perms = ALL_PERMS;
     let role = payload.role;
@@ -89,11 +93,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       let hit = this.checked.get(payload.sub);
       if (!hit || Date.now() - hit.at >= CHECK_TTL_MS) {
         const row = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { parentId: true, profileBlocked: true, profilePerms: true, profileType: true, parent: { select: { status: true } } } });
-        hit = { at: Date.now(), blocked: !row || row.parentId !== payload.acct || row.profileBlocked || row.parent?.status === 'BANNED', perms: row ? permsOf(row) : permsOf({ parentId: payload.acct }) };
+        // Le compte principal compte aussi : mot de passe changé, « se déconnecter partout », compte désactivé ou à réinitialiser coupent aussi les profils et les appareils déjà connectés.
+        const refusal = sessionRefusal(await loadIdentity(this.prisma, payload.acct), payload.iat);
+        hit = { at: Date.now(), blocked: !row || row.parentId !== payload.acct || row.profileBlocked || row.parent?.status === 'BANNED', perms: row ? permsOf(row) : permsOf({ parentId: payload.acct }), refusal };
         this.checked.set(payload.sub, hit);
         if (this.checked.size > 500) this.checked.clear();
       }
       if (hit.blocked) throw new UnauthorizedException('Ce profil est bloqué');
+      if (hit.refusal) throw new UnauthorizedException(hit.refusal);
       perms = hit.perms;
     }
     if (!isStandbyPing(req)) this.touch(payload.acct ?? payload.sub);

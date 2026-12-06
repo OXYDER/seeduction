@@ -27,3 +27,30 @@ describe('aperçu des liens : lecture de la page', () => {
     expect(JSON.stringify(p)).not.toMatch(/i\.jpg/);
   });
 });
+
+describe('aperçu des liens : adresses IPv6 déguisées et pages hostiles', () => {
+  it('refuse une adresse IPv4 interne cachée dans une adresse IPv6, sous toutes ses formes', () => {
+    for (const ip of ['::ffff:7f00:1', '::ffff:c0a8:101', '0:0:0:0:0:ffff:7f00:1', '::7f00:1', '64:ff9b::7f00:1', '64:ff9b::10.0.0.1', '2002:7f00:1::', '2002:c0a8:101::1', 'fec0::1', '2001:0:1::1', 'ff02::1']) {
+      expect([ip, isPublicIp(ip)]).toEqual([ip, false]);
+    }
+  });
+
+  it('accepte une vraie adresse publique', () => {
+    expect(isPublicIp('2606:4700:4700::1111')).toBe(true);
+    expect(isPublicIp('::ffff:8.8.8.8')).toBe(true);
+    expect(isPublicIp('8.8.8.8')).toBe(true);
+  });
+
+  it('lit le titre et la description d’une page ordinaire', () => {
+    const html = '<html><head><title>  Bonjour &eacute;t&eacute;  </title><meta property="og:description" content="Une page">' + "<meta content='Mon site' name='og:site_name'></head></html>";
+    expect(parsePreview(html, 'https://x.test/')).toMatchObject({ title: 'Bonjour été', description: 'Une page', siteName: 'Mon site' });
+  });
+
+  it('ne se bloque pas sur une page conçue pour faire exploser les expressions régulières', () => {
+    for (const html of ['<meta '.repeat(60000), '<title' + ' '.repeat(300000), '<meta property="og:title" ' + 'content=" '.repeat(30000), '<meta name=' + '"'.repeat(200000)]) {
+      const t0 = Date.now();
+      parsePreview(html, 'https://x.test/');
+      expect(Date.now() - t0).toBeLessThan(500);
+    }
+  });
+});

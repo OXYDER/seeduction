@@ -37,3 +37,32 @@ describe('membres anonymes', () => {
     expect(maskAnonymous(body, ctx({ ids: new Set(), names: new Set() }))).toBe(body);
   });
 });
+
+describe('torrents envoyés en anonyme', () => {
+  const none = (over: Partial<AnonymityCtx> = {}) => ctx({ ids: new Set(), names: new Set(), ...over });
+  const row = { id: 't1', name: 'Film', anonymousUpload: true, uploaderId: 'u-up', uploader: { id: 'u-up', username: 'Envoyeur' } };
+
+  it('cache l’envoyeur aux autres membres, même quand aucun membre n’est anonyme', () => {
+    const out = maskAnonymous({ items: [row] }, none());
+    expect(out.items[0]).toMatchObject({ id: 't1', name: 'Film', anonymousUpload: true, uploaderId: null, uploader: null });
+  });
+
+  it('l’envoyeur lui-même et l’équipe le voient', () => {
+    expect(maskAnonymous({ items: [row] }, none({ viewerIds: new Set(['u-up']) })).items[0].uploader).toEqual({ id: 'u-up', username: 'Envoyeur' });
+    const body = { items: [row] };
+    expect(maskAnonymous(body, none({ viewerStaff: true }))).toBe(body);
+  });
+
+  it('un torrent normal n’est pas touché, et l’original n’est jamais modifié', () => {
+    const open = { id: 't2', anonymousUpload: false, uploaderId: 'u-up', uploader: { id: 'u-up', username: 'Envoyeur' } };
+    const body = { a: open, b: row };
+    const out = maskAnonymous(body, none());
+    expect(out.a).toBe(open);
+    expect(body.b.uploaderId).toBe('u-up');
+  });
+
+  it('fonctionne pour une fiche seule (sans objet « uploader »)', () => {
+    const out = maskAnonymous({ id: 't3', anonymousUpload: true, uploaderId: 'u-up' }, none());
+    expect(out.uploaderId).toBeNull();
+  });
+});

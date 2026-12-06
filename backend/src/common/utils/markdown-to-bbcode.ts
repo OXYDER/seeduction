@@ -5,7 +5,7 @@
  */
 
 const SAFE_URL = /^https?:\/\/[^\s\]\[<>"]+$/i;
-const BBCODE_TAG = /\[\/?(?:b|i|u|s|url|img|quote|code|color|size|center|right|left|spoiler|hr|block)(?:=[^\]]*)?\]/i;
+const BBCODE_TAG = /\[\/?(?:b|i|u|s|url|img|quote|code|color|size|center|right|left|spoiler|hr|block)(?:=[^\]]{0,200})?\]/i;
 
 /** Le texte est-il du BBCode (au moins une balise du site) ? Dans ce cas on n'y touche pas. */
 export const looksLikeBbcode = (text: string): boolean => BBCODE_TAG.test(text);
@@ -26,6 +26,7 @@ export function looksLikeMarkdown(text: string): boolean {
 }
 
 function inline(text: string): string {
+  if (text.length > 5000) return text; // une ligne démesurée n'est pas interprétée (elle resterait du texte simple)
   const codes: string[] = [];
   // Le code en ligne est mis à l'abri : son contenu n'est jamais interprété.
   let t = text.replace(/`([^`\n]+)`/g, (_m, c: string) => `\u0001${codes.push(c) - 1}\u0001`);

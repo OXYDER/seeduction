@@ -534,14 +534,15 @@ export class AdminService {
     if (!reason?.trim()) throw new BadRequestException('Motif requis');
     return this.prisma.$transaction([
       this.prisma.ban.create({ data: { userId, reason: reason.trim(), issuedBy: actor.username, expiresAt } }),
-      this.prisma.user.update({ where: { id: userId }, data: { status: 'BANNED' } }),
+      this.prisma.user.update({ where: { id: userId }, data: { status: 'BANNED' }, select: { id: true, status: true } }),
     ]);
   }
 
   async unbanUser(actor: Actor, userId: string) {
     userId = await this.accountIdOf(userId);
     this.assertOutranks(actor, await this.loadTarget(userId));
-    return this.prisma.user.update({ where: { id: userId }, data: { status: 'ACTIVE' } });
+    // Réponse volontairement minimale : sans `select`, la ligne complète (empreinte du mot de passe, secret 2FA, passkey) partait vers le modérateur.
+    return this.prisma.user.update({ where: { id: userId }, data: { status: 'ACTIVE' }, select: { id: true, status: true } });
   }
 
   private assertMemberEditor(actor: Actor) {

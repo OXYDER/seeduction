@@ -27,13 +27,14 @@ export class FamilyController {
   @AllowAccountScope()
   @Post('select')
   select(@Body() body: { profileId: string; pin: string }, @Request() req: any) {
-    return this.family.select(req.user.accountId, body?.profileId, body?.pin, ipOf(req));
+    // Depuis un profil secondaire (ou avec un jeton obtenu en le quittant), le profil principal n'est ouvert qu'avec son NIP.
+    return this.family.select(req.user.accountId, body?.profileId, body?.pin, ipOf(req), req.user.isMaster === false || !!req.user.viaProfile);
   }
 
   /** Changer de profil : on repasse par l'écran de choix (et par le NIP du profil, s'il en a un). */
   @Post('exit')
   exit(@Request() req: any) {
-    return this.family.exit(req.user.accountId);
+    return this.family.exit(req.user.accountId, req.user.isMaster === false || !!req.user.viaProfile);
   }
 
   // ---- gestion (profil principal)

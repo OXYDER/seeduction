@@ -3,6 +3,7 @@ import { UsersService } from './users.service';
 import { accountOf, assertPerm } from '../common/utils/account';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../common/guards/optional-jwt-auth.guard';
+import { assertMaster } from '../common/utils/account';
 
 @Controller('users')
 export class UsersController {
@@ -41,6 +42,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Patch('me/anonymity')
   setAnonymity(@Body() body: any, @Request() req: any) {
+    assertMaster(req);
     return this.usersService.setAnonymity(req.user.accountId ?? req.user.userId, body);
   }
 

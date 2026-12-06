@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import * as sanitizeHtml from 'sanitize-html';
 
 /**
@@ -6,7 +7,7 @@ import * as sanitizeHtml from 'sanitize-html';
  * Ce que le BBCode du site ne sait pas faire (tableaux, classes, styles libres) est déplié en simple texte.
  */
 
-const HTML_TAG = /<\/?(?:b|strong|i|em|u|s|strike|del|a|img|br|p|div|span|h[1-6]|ul|ol|li|blockquote|pre|code|hr|center|font|table|tr|td|th|details|summary|small|mark)\b[^>]*>/i;
+const HTML_TAG = /<\/?(?:b|strong|i|em|u|s|strike|del|a|img|br|p|div|span|h[1-6]|ul|ol|li|blockquote|pre|code|hr|center|font|table|tr|td|th|details|summary|small|mark)\b[^>]{0,500}>/i;
 
 /** Le texte est-il du HTML ? (au moins une balise de mise en forme courante) */
 export const looksLikeHtml = (text: string): boolean => HTML_TAG.test(text);
@@ -30,7 +31,12 @@ const styleOf = (attrs: string, prop: string): string | null => {
 const attrOf = (attrs: string, name: string): string | null => new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(attrs)?.[1] ?? null;
 const SAFE_URL = /^(https?:\/\/|\/(?!\/))/i;
 
+/** Nombre maximal de balises d'une description HTML : le nettoyage est lent sur des milliers de balises imbriquées (page conçue pour occuper le serveur). */
+const MAX_TAGS = 2500;
+
 export function htmlToBbcode(html: string): string {
+  let tags = 0;
+  for (let i = html.indexOf('<'); i >= 0; i = html.indexOf('<', i + 1)) if (++tags > MAX_TAGS) throw new BadRequestException('Description HTML trop complexe (trop de balises)');
   const clean = sanitizeHtml(html, {
     allowedTags: ['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'a', 'img', 'br', 'p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'center', 'font', 'table', 'tbody', 'thead', 'tr', 'td', 'th', 'details', 'summary', 'small', 'mark'],
     allowedAttributes: { a: ['href'], img: ['src'], span: ['style'], div: ['style'], p: ['style'], font: ['color', 'size'] },
@@ -41,7 +47,7 @@ export function htmlToBbcode(html: string): string {
   });
 
   // <details><summary>Titre</summary>… → [spoiler=Titre]… : le titre est repris dans un attribut pour la conversion balise par balise.
-  const withSpoilers = clean.replace(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>/gi, (_m, t: string) => `<details title="${decode(t.replace(/<[^>]*>/g, '')).replace(/[\[\]"\n]/g, ' ').replace(/\s+/g, ' ').trim().replace(/&/g, '&amp;')}">`);
+  const withSpoilers = clean.replace(/<details[^>]{0,300}>\s{0,50}<summary[^>]{0,300}>([\s\S]{0,500}?)<\/summary>/gi, (_m, t: string) => `<details title="${decode(t.replace(/<[^>]*>/g, '')).replace(/[\[\]"\n]/g, ' ').replace(/\s+/g, ' ').trim().replace(/&/g, '&amp;')}">`);
 
   let out = '';
   const stack: string[] = []; // texte de fermeture, dans l'ordre inverse

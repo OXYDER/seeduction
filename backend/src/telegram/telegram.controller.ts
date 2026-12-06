@@ -29,12 +29,13 @@ export class TelegramController {
   @Roles(...STAFF)
   overview() { return this.telegram.adminOverview(); }
 
+  // Jeton du robot, groupe et passerelle : un modérateur ne doit pas pouvoir rediriger les messages du site vers un robot à lui.
   @Put('admin')
-  @Roles(...STAFF)
+  @Roles('ADMIN', 'OWNER')
   save(@Body() body: any) { return this.telegram.saveAdmin(body ?? {}); }
 
   @Post('admin/test')
-  @Roles(...STAFF)
+  @Roles('ADMIN', 'OWNER')
   test(@Body() body: any) { return this.telegram.test(body ?? {}); }
 
   @Post('admin/channel')

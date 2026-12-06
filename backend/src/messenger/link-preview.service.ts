@@ -12,6 +12,27 @@ const MAX_REDIRECTS = 3;
 const TTL_MS = 6 * 3_600_000;
 const NEGATIVE_TTL_MS = 10 * 60_000;
 
+/** Une adresse IPv6 écrite sous n'importe quelle forme (abrégée, avec une partie IPv4 en décimal) en 8 groupes de 16 bits ; `null` si elle est illisible. */
+export function expandV6(ip: string): number[] | null {
+  let s = ip.toLowerCase().split('%')[0];
+  const dotted = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (dotted) {
+    const o = dotted.slice(1).map(Number);
+    if (o.some((x) => x > 255)) return null;
+    s = s.slice(0, dotted.index) + ((o[0] << 8) | o[1]).toString(16) + ':' + ((o[2] << 8) | o[3]).toString(16);
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const parse = (x: string) => (x === '' ? [] : x.split(':'));
+  const head = parse(halves[0]);
+  const tail = halves.length === 2 ? parse(halves[1]) : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 2 ? fill < 1 : fill !== 0) return null;
+  const all = [...head, ...Array(halves.length === 2 ? fill : 0).fill('0'), ...tail];
+  const nums = all.map((h) => (/^[0-9a-f]{1,4}$/.test(h) ? parseInt(h, 16) : NaN));
+  return nums.length === 8 && nums.every((n) => !Number.isNaN(n)) ? nums : null;
+}
+
 /** Adresse IPv4 / IPv6 publique ? (jamais une adresse privée, locale, de bouclage ou réservée : on ne laisse pas le serveur être utilisé pour atteindre le réseau interne). */
 export function isPublicIp(ip: string): boolean {
   if (net.isIPv4(ip)) {
@@ -25,10 +46,16 @@ export function isPublicIp(ip: string): boolean {
     return true;
   }
   if (net.isIPv6(ip)) {
-    const v = ip.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-    if (mapped) return isPublicIp(mapped[1]);
-    if (v === '::' || v === '::1' || v.startsWith('fe8') || v.startsWith('fe9') || v.startsWith('fea') || v.startsWith('feb') || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('ff')) return false;
+    const g = expandV6(ip);
+    if (!g) return false;
+    const v4 = (hi: number, lo: number) => isPublicIp(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+    const first5Zero = g.slice(0, 5).every((x) => x === 0);
+    if (first5Zero && g[5] === 0 && g[6] === 0 && g[7] <= 1) return false; // :: et ::1
+    if (first5Zero && (g[5] === 0xffff || g[5] === 0)) return v4(g[6], g[7]); // ::ffff:a.b.c.d (écrite en décimal ou en hexadécimal) et ::a.b.c.d
+    if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return v4(g[6], g[7]); // NAT64
+    if (g[0] === 0x2002) return v4(g[1], g[2]); // 6to4
+    if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return false; // Teredo, documentation
+    if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0 || (g[0] & 0xff00) === 0xff00) return false; // locale unique, lien local, site local, multidiffusion
     return true;
   }
   return false;
@@ -46,22 +73,56 @@ const decode = (s: string) => s
   .replace(/&#(\d+);/g, (_m, n) => { const c = Number(n); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : ''; })
   .replace(/\s+/g, ' ').trim();
 
-function metaContent(html: string, keys: string[]): string | null {
+const HEAD_BYTES = 64_000;
+const MAX_TAG = 1500;
+const MAX_METAS = 80;
+
+/** Les balises <meta> de la page, lues une à une (un morceau de 1 500 caractères au plus par balise) : nom ou propriété -> contenu. */
+function metaTags(head: string): { key: string; content: string }[] {
+  const out: { key: string; content: string }[] = [];
+  const lower = head.toLowerCase();
+  let pos = 0;
+  for (let tries = 0; out.length < MAX_METAS && tries < 600; tries++) {
+    const at = lower.indexOf('<meta', pos);
+    if (at < 0) break;
+    pos = at + 5;
+    const end = head.indexOf('>', at);
+    if (end < 0 || end - at > MAX_TAG) continue;
+    const attrs = new Map<string, string>();
+    const re = /([a-zA-Z:_-]{1,40})\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    for (let m = re.exec(head.slice(at, end)); m; m = re.exec(head.slice(at, end))) attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? '');
+    const key = (attrs.get('property') ?? attrs.get('name') ?? '').toLowerCase();
+    const content = attrs.get('content');
+    if (key && content !== undefined) out.push({ key, content });
+  }
+  return out;
+}
+
+function metaContent(tags: { key: string; content: string }[], keys: string[]): string | null {
   for (const key of keys) {
-    const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*?content=["']([^"']*)["']`, 'i');
-    const re2 = new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*?(?:property|name)=["']${key}["']`, 'i');
-    const m = re1.exec(html) ?? re2.exec(html);
-    if (m && decode(m[1])) return decode(m[1]);
+    for (const tag of tags) if (tag.key === key && decode(tag.content)) return decode(tag.content);
   }
   return null;
 }
 
+function titleOf(head: string): string | null {
+  const lower = head.toLowerCase();
+  const at = lower.indexOf('<title');
+  if (at < 0) return null;
+  const open = head.indexOf('>', at);
+  if (open < 0 || open - at > 200) return null;
+  const close = lower.indexOf('</title', open);
+  if (close < 0 || close - open > 2000) return null;
+  return decode(head.slice(open + 1, close)) || null;
+}
+
 /** Titre, description et nom du site d'une page web, lus dans sa balise <title> et ses balises Open Graph. */
 export function parsePreview(html: string, url: string): LinkPreview {
-  const head = html.slice(0, MAX_BYTES);
-  const title = metaContent(head, ['og:title', 'twitter:title']) ?? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1] ? decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)![1]) : null);
-  const description = metaContent(head, ['og:description', 'twitter:description', 'description']);
-  const siteName = metaContent(head, ['og:site_name']);
+  const head = html.slice(0, HEAD_BYTES);
+  const tags = metaTags(head);
+  const title = metaContent(tags, ['og:title', 'twitter:title']) ?? titleOf(head);
+  const description = metaContent(tags, ['og:description', 'twitter:description', 'description']);
+  const siteName = metaContent(tags, ['og:site_name']);
   return { url, title: title ? title.slice(0, 140) : null, description: description ? description.slice(0, 240) : null, siteName: siteName ? siteName.slice(0, 60) : null };
 }
 

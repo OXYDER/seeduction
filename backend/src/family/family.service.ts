@@ -6,6 +6,7 @@ import { PrismaService } from '../common/prisma.service';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { ALL_PERMS, normalizePerms, permsOf } from '../common/utils/family-perms';
 import { isAvatarUrl } from '../common/utils/avatar-url';
+import { AttemptLimiter } from '../common/utils/attempt-limiter';
 
 export const MAX_PROFILES = 4; // le profil principal compris
 const NAME_FORMAT = /^[\p{L}\p{N}_-]{2,16}$/u;
@@ -30,6 +31,10 @@ const ACTION_LABEL: Record<string, string> = {
  */
 @Injectable()
 export class FamilyService {
+  /** Essais de NIP du profil principal faits depuis un autre profil : 5 par 10 minutes, 20 par jour. */
+  private escapeShort = new AttemptLimiter(5, 10 * 60_000);
+  private escapeLong = new AttemptLimiter(20, 24 * 3_600_000);
+
   constructor(private prisma: PrismaService, private jwt: JwtService) {}
 
   // ------------------------------------------------------------------ outils
@@ -169,13 +174,27 @@ export class FamilyService {
   }
 
   /** Ouvre la session du profil choisi ; s'il a un NIP, il est vérifié (5 erreurs = profil verrouillé 10 minutes). */
-  async select(accountId: string, profileId: string, pin: string, ip: string | null) {
+  async select(accountId: string, profileId: string, pin: string, ip: string | null, fromProfile = false) {
     const owner = await this.owner(accountId);
     if (!owner.familyEnabled) throw new BadRequestException("Le compte famille n'est pas activé");
     if (owner.status === 'BANNED') throw new UnauthorizedException('Compte banni');
     const p = profileId === owner.id ? owner : await this.ownProfile(accountId, profileId);
     if (p.profileBlocked) throw new ForbiddenException('Ce profil est bloqué par le profil principal');
-    if (p.pinHash) {
+    if (fromProfile && p.id === owner.id) {
+      // Un profil secondaire (un enfant) veut ouvrir le profil principal : le NIP est obligatoire, et les essais sont comptés à part (en mémoire, avant la vérification,
+      // pour que des essais lancés en parallèle ne passent pas) sans verrouiller le vrai propriétaire. Sans NIP sur le profil principal : refus, il faut se reconnecter avec le mot de passe.
+      if (!p.pinHash) throw new ForbiddenException('Le profil principal n\'a pas de NIP : reconnecte-toi avec le mot de passe du compte pour l\'ouvrir (le profil principal peut définir son NIP dans Famille)');
+      this.escapeShort.assertAllowed(owner.id);
+      this.escapeLong.assertAllowed(owner.id);
+      this.escapeShort.fail(owner.id);
+      this.escapeLong.fail(owner.id);
+      if (!(await bcrypt.compare(String(pin ?? ''), p.pinHash))) {
+        await this.record(accountId, p.id, 'pin_failed', null, null, 'depuis un autre profil', ip);
+        throw new ForbiddenException('NIP incorrect');
+      }
+      this.escapeShort.reset(owner.id);
+      this.escapeLong.reset(owner.id);
+    } else if (p.pinHash) {
       if (p.pinLockedUntil && p.pinLockedUntil > new Date()) {
         const mins = Math.ceil((p.pinLockedUntil.getTime() - Date.now()) / 60_000);
         throw new ForbiddenException(`Trop d'essais : ce profil est verrouillé encore ${mins} minute${mins > 1 ? 's' : ''}`);
@@ -206,9 +225,9 @@ export class FamilyService {
   }
 
   /** Quitter le profil pour revenir à l'écran de choix (nouveau jeton de compte, sans mot de passe). */
-  async exit(accountId: string) {
+  async exit(accountId: string, fromProfile = false) {
     const owner = await this.owner(accountId);
-    return { accessToken: this.jwt.sign({ sub: owner.id, username: owner.username, role: owner.role, scope: 'account' } satisfies JwtPayload, { expiresIn: '10m' }) };
+    return { accessToken: this.jwt.sign({ sub: owner.id, username: owner.username, role: owner.role, scope: 'account', ...(fromProfile ? { viaProfile: true } : {}) } satisfies JwtPayload, { expiresIn: '10m' }) };
   }
 
   // ------------------------------------------------------------------ journal d'activité

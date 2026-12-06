@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, Request } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, Request, BadRequestException } from '@nestjs/common';
 import { TemplatesService } from './templates.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
@@ -42,6 +42,7 @@ export class TemplatesController {
 
   @Post('generate')
   generate(@Body() body: { templateId?: string; content?: string; values: Record<string, string> }) {
+    if (typeof body?.content === 'string' && body.content.length > 20_000) throw new BadRequestException('Modèle trop long (20 000 caractères au plus)');
     return this.templatesService.generate({ templateId: body.templateId, content: body.content, values: body.values ?? {} });
   }
 }

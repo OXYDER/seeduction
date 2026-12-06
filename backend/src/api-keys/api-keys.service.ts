@@ -42,10 +42,21 @@ export class ApiKeysService {
     return this.prisma.apiKey.update({ where: { id }, data: { revoked: true } });
   }
 
+  /** Dernière écriture de « utilisée le » par clé : au plus une par minute (chaque appel de l'API ne doit pas coûter une écriture sur le disque du NAS). */
+  private touched = new Map<string, number>();
+
   async validate(rawKey: string) {
-    const apiKey = await this.prisma.apiKey.findUnique({ where: { keyHash: this.hash(rawKey) } });
+    const apiKey = await this.prisma.apiKey.findUnique({ where: { keyHash: this.hash(rawKey) }, include: { user: { select: { status: true } } } });
     if (!apiKey || apiKey.revoked) return null;
-    this.prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
-    return apiKey;
+    // Une clé ne survit pas à son propriétaire : membre banni, désactivé ou supprimé = clé inutilisable.
+    if (apiKey.user?.status !== 'ACTIVE') return null;
+    const now = Date.now();
+    if (now - (this.touched.get(apiKey.id) ?? 0) >= 60_000) {
+      if (this.touched.size > 2000) this.touched.clear();
+      this.touched.set(apiKey.id, now);
+      this.prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+    }
+    const { user: _user, ...key } = apiKey;
+    return key;
   }
 }
