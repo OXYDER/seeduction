@@ -400,6 +400,20 @@ export class ImporterService {
     return (await this.metadata.tmdbIsAnime(type === 'SERIE' ? 'tv' : 'movie', match.id)) ? (type === 'SERIE' ? 'ANIMATION_SERIE' : 'ANIMATION') : refined;
   }
 
+  private animeMemo = new Map<string, { at: number; value: boolean }>();
+
+  /** La catégorie reprise d'un épisode déjà sur le site est la « Série TV » ou « Film » ordinaire, mais la fiche TMDB est un animé : mal rangée au départ. Gardé 24 h par fiche. */
+  private async animeMisfiled(leaf: string, meta: { kind: string; id: string }): Promise<boolean> {
+    if (!/^(serie tv|series tv|series|film|films)$/.test(leaf) || (meta.kind !== 'SERIE' && meta.kind !== 'FILM')) return false;
+    const key = `${meta.kind}:${meta.id}`;
+    const hit = this.animeMemo.get(key);
+    if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.value;
+    const value = await this.metadata.tmdbIsAnime(meta.kind === 'SERIE' ? 'tv' : 'movie', meta.id);
+    if (this.animeMemo.size > 500) this.animeMemo.clear();
+    this.animeMemo.set(key, { at: Date.now(), value });
+    return value;
+  }
+
   /** Type de fiche à chercher pour un type de contenu (TMDB film / série, ThePornDB pour l'adulte), null si ce type n'a pas de fiche ou si la source n'est pas configurée. */
   ficheKindOf(type?: ContentType): 'FILM' | 'SERIE' | 'XXX' | null {
     if (!type) return null;
@@ -538,7 +552,10 @@ export class ImporterService {
     if (mem) return { name: mem.categoryName, id: mem.categoryId, how: memHow, meta: mem.meta, noMeta: mem.noMeta };
     if (cfg.autoCategory !== false && siblingCategoryId) {
       const hit = [...leaves.ids.entries()].find(([, cid]) => cid === siblingCategoryId);
-      if (hit) return { name: leaves.names.get(hit[0])!, id: siblingCategoryId, how, meta };
+      // Un épisode déjà rangé en « Série TV » (ou « Film ») alors que la fiche est un animé : on ne répète pas l'erreur.
+      const wrongForAnime = !!hit && !!meta && (type === 'SERIE' || type === 'FILM') && (await this.animeMisfiled(hit[0], meta));
+      if (wrongForAnime) { type = type === 'SERIE' ? 'ANIMATION_SERIE' : 'ANIMATION'; info.type = type; how = 'TMDB (animé)'; }
+      else if (hit) return { name: leaves.names.get(hit[0])!, id: siblingCategoryId, how, meta };
     }
     if (cfg.autoCategory !== false && type) {
       const name = resolveCandidate(type, leaves.names);
@@ -696,8 +713,9 @@ export class ImporterService {
     }
     const leaves = await this.leaves();
     const sibling = knownCategory ? [...leaves.ids.entries()].find(([, id]) => id === knownCategory) : undefined;
+    if (sibling && meta && (type === 'SERIE' || type === 'FILM') && (await this.animeMisfiled(sibling[0], meta))) type = type === 'SERIE' ? 'ANIMATION_SERIE' : 'ANIMATION';
     // La fiche déjà sur le site peut venir d'un envoi mal rangé : sa catégorie ne compte que si ce n'est ni les livres ni la musique.
-    if (sibling && !/^(livres?|bds?|comics|manga|presse|musique)$/.test(sibling[0])) return { categoryId: sibling[1], categoryName: leaves.names.get(sibling[0])!, meta };
+    else if (sibling && !/^(livres?|bds?|comics|manga|presse|musique)$/.test(sibling[0])) return { categoryId: sibling[1], categoryName: leaves.names.get(sibling[0])!, meta };
     const leaf = resolveCandidate(type, leaves.names);
     const categoryId = leaf ? leaves.ids.get(leafKey(leaf)) : undefined;
     return leaf && categoryId ? { categoryId, categoryName: leaf, meta } : null;
