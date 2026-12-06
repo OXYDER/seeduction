@@ -610,6 +610,10 @@ body:has(.msgr-main) .install-prompt, body:has(.msgr-main) .panel.notify-prompt 
   :root[data-theme="prestige"] .hero-poster { display: block; position: absolute; z-index: 3; right: clamp(18px, 3.2vw, 56px); bottom: 22px; width: clamp(110px, 9vw, 150px); aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.4); transform: rotate(3deg); transition: transform .35s var(--s5-ease); }
   :root[data-theme="prestige"] .hero-poster:hover { transform: rotate(0deg) translateY(-4px) scale(1.04); }
   :root[data-theme="prestige"] .hero-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Sur grand écran, le texte du héros prend toute la place libre à gauche de l'affiche (le titre ne passe à la ligne que s'il ne tient vraiment pas). */
+@media (min-width: 1000px) {
+  :root[data-theme="prestige"] .home-plex .hero-frame .hero-plex { max-width: min(1600px, calc(100% - clamp(110px, 9vw, 150px) - clamp(18px, 3.2vw, 56px) - 24px)); }
+}
 }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="prestige"] .hero-nav .hero-dots button.on::after { animation: none; transform: scaleX(1); } }
 
