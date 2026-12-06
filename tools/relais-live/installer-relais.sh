@@ -81,12 +81,18 @@ quand plus personne ne regarde (flux « à la demande »).
 
 Le canal du site (nom secret dans /etc/relais-live/canal) change de source selon le calendrier : le site envoie l'adresse du flux voulu (ou « rien »), en mode
 « à la demande » (connecté seulement quand quelqu'un regarde) ou « continu » (connecté pendant tout le créneau)."""
-import hmac, json, os, re, shutil, subprocess, threading, time
+import hmac, json, os, re, shutil, signal, subprocess, threading, time
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 CONF, WEB = "/etc/relais-live", "/var/www/relais-live"
 IDLE, WAIT = 60, 22
+ARCHIVES = "/var/lib/relais-live/archives"
 CHEMIN = re.compile(r"^/live/([a-z0-9][a-z0-9-]{0,30})/index\.m3u8$")
+archive_process = [None]
+archive_current = [None]
+archive_generation = [0]
+archive_lock = threading.RLock()
 # Compatibilité navigateur : un navigateur lit H.264 + AAC. « audio » ne convertit que le son (léger), « full » convertit aussi l'image (demande du processeur).
 CODECS = {
     "copy": "-c copy",
@@ -327,14 +333,14 @@ def etat():
     try:
         with open(os.path.join(CONF, "etat.json")) as f:
             e = json.load(f)
-        return {"url": e.get("url"), "surdemande": bool(e.get("surdemande", True)), "transcode": e.get("transcode") or "audio"}
+        return {"url": e.get("url"), "surdemande": bool(e.get("surdemande", True)), "transcode": e.get("transcode") or "audio", "archive": e.get("archive")}
     except (OSError, ValueError):
-        return {"url": None, "surdemande": True, "transcode": "audio"}
+        return {"url": None, "surdemande": True, "transcode": "audio", "archive": None}
 
 
-def ecrire_etat(url, surdemande, transcode="audio"):
+def ecrire_etat(url, surdemande, transcode="audio", archive=None):
     with open(os.path.join(CONF, "etat.json"), "w") as f:
-        json.dump({"url": url, "surdemande": surdemande, "transcode": transcode}, f)
+        json.dump({"url": url, "surdemande": surdemande, "transcode": transcode, "archive": archive}, f)
 
 
 def verrou(n):
@@ -391,36 +397,173 @@ def ecrire_env(n, url, transcode="audio"):
         pass
 
 
-def appliquer(url, surdemande, transcode="audio"):
-    """Règle le canal du site : url = adresse du flux à diffuser, ou None pour ne rien diffuser ; transcode = audio (par défaut) | copy | full."""
+def arreter_archive():
+    """Ferme proprement l'archive HLS pour que FFmpeg écrive ENDLIST."""
+    with archive_lock:
+        archive_generation[0] += 1
+        proc = archive_process[0]
+        archive_process[0] = None
+        current = archive_current[0]
+        archive_current[0] = None
+        if proc and proc.poll() is None:
+            try:
+                proc.send_signal(signal.SIGINT)
+                proc.wait(timeout=20)
+            except Exception:
+                try: proc.terminate()
+                except Exception: pass
+                try: proc.wait(timeout=5)
+                except Exception: pass
+        if current:
+            try:
+                chemin = os.path.join(ARCHIVES, current, "metadata.json")
+                with open(chemin) as f: meta = json.load(f)
+                meta["endedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                with open(chemin, "w") as f: json.dump(meta, f, ensure_ascii=False)
+            except (OSError, ValueError):
+                pass
+        nettoyer_archives()
+
+
+def nettoyer_archives():
+    """Conserve les trois dernières archives terminées; ne touche jamais à un enregistrement en cours."""
+    try: noms = os.listdir(ARCHIVES)
+    except OSError: return
+    terminees = []
+    actif_id = archive_current[0]
+    for ident in noms:
+        if ident == actif_id or not re.fullmatch(r"[a-zA-Z0-9-]{1,100}", ident):
+            continue
+        dossier = os.path.join(ARCHIVES, ident)
+        try:
+            with open(os.path.join(dossier, "metadata.json")) as f: meta = json.load(f)
+            playlist = os.path.join(dossier, "index.m3u8")
+            if meta.get("endedAt") and os.path.isfile(playlist):
+                with open(playlist, errors="replace") as f: termine = "#EXT-X-ENDLIST" in f.read()
+                if termine:
+                    terminees.append((str(meta.get("startedAt") or ""), dossier))
+        except (OSError, ValueError, TypeError):
+            continue
+    terminees.sort(key=lambda x: x[0], reverse=True)
+    for _, dossier in terminees[3:]:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def demarrer_archive(n, archive):
+    """Démarre en arrière-plan l'enregistrement du HLS local, sans seconde connexion à Dispatcharr."""
+    if not archive:
+        return
+    with archive_lock:
+        archive_generation[0] += 1
+        generation = archive_generation[0]
+    threading.Thread(target=_demarrer_archive, args=(n, archive, generation), daemon=True).start()
+
+
+def _demarrer_archive(n, archive, generation):
+    ident = archive["id"]
+    dossier = os.path.join(ARCHIVES, ident)
+    os.makedirs(dossier, exist_ok=True)
+    os.chmod(dossier, 0o755)
+    meta = {"id": ident, "title": archive.get("title") or "Diffusion enregistrée", "startedAt": archive.get("startedAt"), "endedAt": None}
+    with open(os.path.join(dossier, "metadata.json"), "w") as f:
+        json.dump(meta, f, ensure_ascii=False)
+    source = os.path.join(WEB, n, "index.m3u8")
+    limite = time.time() + 45
+    while time.time() < limite:
+        with archive_lock:
+            if generation != archive_generation[0]: return
+        try:
+            if os.path.isfile(source) and os.path.getsize(source) > 0 and actif(n):
+                break
+        except OSError:
+            pass
+        time.sleep(0.5)
+    else:
+        return
+    sortie = os.path.join(dossier, "index.m3u8")
+    segments = os.path.join(dossier, "segment_%06d.ts")
+    cmd = ["/usr/bin/ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning", "-protocol_whitelist", "file,crypto,data", "-i", source,
+           "-map", "0", "-c", "copy", "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event",
+           "-hls_flags", "independent_segments+temp_file", "-hls_segment_filename", segments, sortie]
+    with archive_lock:
+        if generation != archive_generation[0]: return
+        archive_current[0] = ident
+        archive_process[0] = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def lister_archives():
+    nettoyer_archives()
+    items = []
+    try: noms = os.listdir(ARCHIVES)
+    except OSError: return {"items": []}
+    for ident in noms:
+        if not re.fullmatch(r"[a-zA-Z0-9-]{1,100}", ident):
+            continue
+        dossier = os.path.join(ARCHIVES, ident)
+        try:
+            with open(os.path.join(dossier, "metadata.json")) as f: meta = json.load(f)
+            playlist = os.path.join(dossier, "index.m3u8")
+            if not os.path.isfile(playlist): continue
+            total = 0
+            for nom in os.listdir(dossier):
+                if nom.endswith(".ts"):
+                    try: total += os.path.getsize(os.path.join(dossier, nom))
+                    except OSError: pass
+            with open(playlist, errors="replace") as f: ready = "#EXT-X-ENDLIST" in f.read()
+            start, end = meta.get("startedAt"), meta.get("endedAt")
+            duration = 0
+            try:
+                if start:
+                    a = datetime.fromisoformat(start.replace("Z", "+00:00"))
+                    b = datetime.fromisoformat(end.replace("Z", "+00:00")) if end else datetime.now(timezone.utc)
+                    duration = max(0, int((b-a).total_seconds()))
+            except Exception: pass
+            items.append({"id": ident, "title": meta.get("title") or "Diffusion enregistrée", "startedAt": start, "endedAt": end, "durationSeconds": duration, "sizeBytes": total, "ready": ready})
+        except (OSError, ValueError, TypeError):
+            continue
+    items.sort(key=lambda x: x.get("startedAt") or "", reverse=True)
+    return {"items": items[:200]}
+
+
+def appliquer(url, surdemande, transcode="audio", archive=None):
+    """Règle le canal du site. Une archive active force le flux continu même si le mode général est « à la demande »."""
     n = lire("canal")
     if not n:
         raise ValueError("canal non initialisé")
     with verrou(n):
         ancien = etat()
-        env = os.path.join(CONF, n + ".env")
+        ancien_archive = (ancien.get("archive") or {}).get("id")
+        nouvel_id = archive.get("id") if isinstance(archive, dict) else None
         if not url:
+            arreter_archive()
             systemctl("stop", "relais-live@" + n)
             vider(n)
             last.pop(n, None)
-            try:
-                os.remove(env)
-            except OSError:
-                pass
-            ecrire_etat(None, surdemande, transcode)
+            try: os.remove(os.path.join(CONF, n + ".env"))
+            except OSError: pass
+            ecrire_etat(None, surdemande, transcode, None)
             return
-        change = ancien["url"] != url or ancien["transcode"] != transcode or not os.path.exists(env)
+        change = ancien["url"] != url or ancien["transcode"] != transcode or not os.path.exists(os.path.join(CONF, n + ".env"))
+        archive_change = ancien_archive != nouvel_id
+        if archive_change:
+            arreter_archive()
         if change:
             ecrire_env(n, url, transcode)
-        ecrire_etat(url, surdemande, transcode)
+        mode_demande = bool(surdemande and not archive)
+        ecrire_etat(url, mode_demande, transcode, archive)
         if actif(n):
-            if change:
-                systemctl("restart", "relais-live@" + n)  # on garde la liste de lecture : le lecteur enchaîne avec une coupure
-            if surdemande:
-                last.setdefault(n, time.time())  # surveillé pour l'arrêt quand plus personne ne regarde
-        elif not surdemande:
-            vider(n)
+            if change or archive_change:
+                if archive_change:
+                    vider(n)
+                systemctl("restart", "relais-live@" + n)
+            if mode_demande:
+                last.setdefault(n, time.time())
+        else:
+            if not mode_demande:
+                vider(n)
             systemctl("start", "--no-block", "relais-live@" + n)
+        if archive and (archive_change or archive_process[0] is None or archive_process[0].poll() is not None):
+            demarrer_archive(n, archive)
 
 
 def couper_les_inactifs():
@@ -465,7 +608,9 @@ class Demande(BaseHTTPRequestHandler):
         if self.command == "GET" and chemin == "/controle/etat":
             n, e = lire("canal"), etat()
             d = last.get(n)
-            return self.repondre(200, {"canal": bool(n), "configure": bool(e["url"]), "surdemande": e["surdemande"], "transcode": e["transcode"] or "audio", "logo": logo_actif(), "actif": bool(n) and actif(n), "derniere_demande_il_y_a": None if d is None else int(time.time() - d)})
+            return self.repondre(200, {"canal": bool(n), "configure": bool(e["url"]), "surdemande": e["surdemande"], "transcode": e["transcode"] or "audio", "logo": logo_actif(), "actif": bool(n) and actif(n), "enregistrement": bool(e.get("archive")), "derniere_demande_il_y_a": None if d is None else int(time.time() - d)})
+        if self.command == "GET" and chemin == "/controle/archives":
+            return self.repondre(200, lister_archives())
         if self.command == "PUT" and chemin == "/controle/bug":
             longueur = int(self.headers.get("Content-Length") or 0)
             if longueur > 100000:
@@ -491,14 +636,19 @@ class Demande(BaseHTTPRequestHandler):
             try:
                 corps = json.loads(self.rfile.read(longueur) or b"{}")
                 url, surdemande, transcode = corps.get("url"), bool(corps.get("onDemand", True)), corps.get("transcode", "audio")
-            except (ValueError, AttributeError):
+                archive = corps.get("archive")
+                if archive is not None:
+                    if not isinstance(archive, dict) or not re.fullmatch(r"[a-zA-Z0-9-]{1,100}", str(archive.get("id", ""))):
+                        return self.repondre(400, "Identifiant d'archive invalide")
+                    archive = {"id": str(archive["id"]), "title": str(archive.get("title") or "Diffusion enregistrée")[:120], "startedAt": str(archive.get("startedAt") or "")[:40], "endsAt": str(archive.get("endsAt") or "")[:40]}
+            except (ValueError, AttributeError, TypeError):
                 return self.repondre(400, "JSON invalide")
             if transcode not in CODECS:
                 return self.repondre(400, "Mode de conversion inconnu")
             if url is not None and (not isinstance(url, str) or len(url) > 1000 or not URL_OK.match(url)):
                 return self.repondre(400, "Adresse de flux invalide")
             try:
-                appliquer(url, surdemande, transcode)
+                appliquer(url, surdemande, transcode, archive)
             except ValueError as e:
                 return self.repondre(409, str(e))
             return self.repondre(200, {"ok": True, "diffusion": bool(url)})
@@ -553,9 +703,9 @@ if __name__ == "__main__":
             ecrire_env(lire("canal"), e["url"], e["transcode"] or "audio")
         except Exception:
             pass
-    if e["url"] and not e["surdemande"]:  # après un redémarrage du serveur : on reprend le direct en cours
+    if e["url"] and (not e["surdemande"] or e.get("archive")):  # après redémarrage : reprendre aussi l'enregistrement
         try:
-            appliquer(e["url"], False, e["transcode"] or "audio")
+            appliquer(e["url"], e["surdemande"], e["transcode"] or "audio", e.get("archive"))
         except Exception:
             pass
     threading.Thread(target=couper_les_inactifs, daemon=True).start()
@@ -1137,8 +1287,31 @@ case "${1:-}" in
     [ -n "$(domaine)" ] || { echo "Le relais n'est pas encore installé : lance d'abord « sudo bash $0 »."; exit 1; }
     apt-get update -y >/dev/null 2>&1 || true
     installer_incrustation
+    mkdir -p "$BUG_DIR/archives"
+    chmod 755 "$BUG_DIR" "$BUG_DIR/archives"
     ecrire_unite
     systemctl daemon-reload
+    # Ajoute la route publique des fichiers d'archives aux installations déjà existantes.
+    if [ -f "$CONF_NGINX" ] && ! grep -q 'location /archives/' "$CONF_NGINX"; then
+      python3 - "$CONF_NGINX" <<'PYTHON'
+import sys
+p = sys.argv[1]
+with open(p) as f: s = f.read()
+i = s.rfind("\\n}")
+if i >= 0:
+    bloc = """
+    location /archives/ {
+        alias /var/lib/relais-live/archives/;
+        add_header Cache-Control "no-cache";
+        add_header Access-Control-Allow-Origin "*";
+        types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; }
+    }
+"""
+    s = s[:i] + "\\n" + bloc + s[i:]
+    with open(p, "w") as f: f.write(s)
+PYTHON
+      nginx -t >/dev/null 2>&1 && systemctl reload nginx || echo "!! Vérifie la configuration Nginx : la route des archives n'a pas pu être activée."
+    fi
     ecrire_service_demande   # redémarre le service du relais : il remet à jour la configuration du flux en cours avec les réglages de cette version
     # Ancienne limite de 8 ko sur /controle/ : trop petite pour le pointage avec les logos des équipes.
     if [ -f "$CONF_NGINX" ] && grep -q 'client_max_body_size 8k;' "$CONF_NGINX"; then
@@ -1259,7 +1432,8 @@ if [ "${DNS_CF,,}" = "o" ]; then
 fi
 
 # 3. Dossier de diffusion + page de test (lecteur dans le navigateur : /?flux=NOM). La page attend patiemment le démarrage du flux.
-mkdir -p "$DOSSIER_WEB" "$CONF_DIR"
+mkdir -p "$DOSSIER_WEB" "$CONF_DIR" "$BUG_DIR/archives"
+chmod 755 "$BUG_DIR" "$BUG_DIR/archives"
 printf '%s' "$DOMAINE" > "$CONF_DIR/domaine"
 cat > "$DOSSIER_WEB/index.html" <<'HTML'
 <!doctype html>
@@ -1303,6 +1477,13 @@ server {
 
     location /live/ {
         alias @WEB@/;
+        add_header Cache-Control "no-cache";
+        add_header Access-Control-Allow-Origin "*";
+        types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; }
+    }
+
+    location /archives/ {
+        alias /var/lib/relais-live/archives/;
         add_header Cache-Control "no-cache";
         add_header Access-Control-Allow-Origin "*";
         types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; }
@@ -1359,6 +1540,7 @@ lister_flux
 afficher_infos
 echo ""
 echo "Compatibilité navigateur : le son est converti en AAC stéréo par défaut (image copiée sans réencodage) ; réglable dans Admin > Direct."
-echo "Les flux restent en veille : ils se connectent à ton Dispatcharr seulement quand quelqu'un ouvre le lien, et se coupent environ une minute après son départ."
+echo "Les diffusions planifiées sont enregistrées automatiquement, même sans spectateur. Les archives restent sur ce serveur relais."
+echo "Les flux manuels restent à la demande : ils se coupent environ une minute après le départ du dernier spectateur."
 echo "Page de test d'un flux manuel : $(base_url)/?flux=NOM  (compte quelques secondes avant que l'image apparaisse la première fois)"
 echo "Pour ajouter un flux plus tard : sudo bash $0 --ajouter NOM URL"
