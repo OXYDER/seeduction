@@ -204,7 +204,7 @@ export class StreamService {
    * « Continuer à regarder » de l'accueil : ce que le membre a commencé sans finir (le plus récent d'abord, un seul épisode par série), et pour les séries dont le dernier épisode vu est terminé,
    * l'épisode suivant s'il est déjà sur Seeduction (même résolution et même langue de préférence). Le contenu adulte n'y figure que si le membre l'a activé dans son compte (`viewerId` : le profil qui regarde).
    */
-  async continueWatching(accountId: string, viewerId?: string) {
+  async continueWatching(accountId: string, viewerId?: string, nextLimit = 20) {
     const owner = viewerId ?? accountId;
     const hidden = await this.adult.hiddenFor(owner);
     const rows = await this.prisma.playbackPosition.findMany({
@@ -264,7 +264,7 @@ export class StreamService {
     }
 
     const next: any[] = [];
-    for (const r of [...bases.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 30)) {
+    for (const r of [...bases.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, nextLimit + 10)) {
       const t = r.torrent;
       const s = numOf(t.season)!, e = numOf(t.episode)!;
       for (const cand of nextEpisodes(s, e)) {
@@ -282,7 +282,7 @@ export class StreamService {
         next.push({ torrentId: best.id, name: best.name, title: seriesTitleOf(best.name), cover: best.coverImage ?? t.coverImage, season: cand.season, episode: cand.episode, afterEpisode: e, afterSeason: s, how: r.how, updatedAt: r.updatedAt });
         break;
       }
-      if (next.length >= 20) break;
+      if (next.length >= nextLimit) break;
     }
     resume.sort((a, b) => Number(b.playingNow) - Number(a.playingNow)); // ce qui joue en ce moment passe en premier (l'ordre reste par récence sinon)
     return { resume: resume.slice(0, 12), next };

@@ -84,8 +84,8 @@ export class StreamController {
   /** « Continuer à regarder » (accueil) : ce qui est en cours et les épisodes suivants disponibles. */
   @UseGuards(JwtAuthGuard)
   @Get('continue')
-  continueWatching(@Req() req: any) {
-    return this.streamService.continueWatching(req.user.accountId ?? req.user.userId, req.user.userId);
+  continueWatching(@Req() req: any, @Query('next') next?: string) {
+    return this.streamService.continueWatching(req.user.accountId ?? req.user.userId, req.user.userId, next === 'all' ? 80 : 20);
   }
 
   /** Retire un titre de « Continuer à regarder ». */

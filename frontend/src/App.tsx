@@ -93,6 +93,7 @@ const EntityPage = lazyPage(() => import('./pages/EntityPage'));
 const Status = lazyPage(() => import('./pages/Status'));
 const Recap = lazyPage(() => import('./pages/Recap'));
 const Series = lazyPage(() => import('./pages/Series'));
+const NextEpisodes = lazyPage(() => import('./pages/NextEpisodes'));
 
 export default function App() {
   const locked = useLockdownStore((s) => s.locked);
@@ -193,6 +194,7 @@ export default function App() {
           <Route path="/activity" element={<MyActivity />} />
           <Route path="/recap" element={<Recap />} />
           <Route path="/series" element={<Series />} />
+          <Route path="/episodes-suivants" element={<NextEpisodes />} />
           <Route path="/seeds" element={<MySeeds />} />
           <Route path="/hit-and-run" element={<HitAndRun />} />
           <Route path="/stats" element={<Stats />} />

@@ -200,16 +200,16 @@ export function HomeActions({ canUpload }: { canUpload: boolean }) {
 // ------------------------------------------------------------------ onglet « Pour toi » : quatre cartes côte à côte
 
 interface SeedRow { torrentId: string; name: string; coverImage: string | null; status: 'seeding' | 'idle' | 'hnr' | 'repairing'; seedSeconds: number; requiredSeconds: number; remainingSeconds: number }
-interface NextEp { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number; afterSeason?: number; how?: 'regardé' | 'téléchargé' }
+export interface NextEp { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number; afterSeason?: number; how?: 'regardé' | 'téléchargé' }
 const hoursOf = (s: number) => (s >= 3600 ? `${Math.round(s / 360) / 10} h`.replace('.', ',') : `${Math.max(0, Math.round(s / 60))} min`);
-const epCode = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
+export const epCode = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
 
 function Thumb({ src }: { src: string | null }) {
   return src ? <img className="fy-th" src={thumb(src, 160)} alt="" loading="lazy" decoding="async" /> : <span className="fy-th none" aria-hidden="true">🎬</span>;
 }
 
 /** Une ligne de carte : miniature, titre, barre (facultative), détail et pastille d'état. */
-function Row({ to, cover, title, bar, sub, chip }: { to: string; cover: string | null; title: string; bar?: { pct: number; kind: 'dl' | 'done' | 'seeding' | 'idle' | 'hnr' }; sub: string; chip?: { text: string; tone: 'dl' | 'ok' | 'warn' | 'bad' } }) {
+export function Row({ to, cover, title, bar, sub, chip }: { to: string; cover: string | null; title: string; bar?: { pct: number; kind: 'dl' | 'done' | 'seeding' | 'idle' | 'hnr' }; sub: string; chip?: { text: string; tone: 'dl' | 'ok' | 'warn' | 'bad' } }) {
   return (
     <Link to={to} className="fy-row">
       <Thumb src={cover} />
@@ -259,24 +259,24 @@ export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
   };
   const nextList = next ?? [];
   const nextShown = allNext ? nextList : nextList.slice(0, SHOWN);
-  const reason = (t: NextEp) => (t.afterSeason && t.afterEpisode ? `Suite de ${epCode(t.afterSeason, t.afterEpisode)}, que tu as ${t.how === 'téléchargé' ? 'téléchargé' : 'regardé'}` : null);
+  const reason = (t: NextEp) => (t.afterSeason && t.afterEpisode ? `Après ${epCode(t.afterSeason, t.afterEpisode)} ${t.how === 'téléchargé' ? 'téléchargé' : 'regardé'}` : null);
 
   return (
     <div className="fy-grid fy-2">
       <section className="fy-card">
         <SectionArt kind="down" />
-        <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Téléchargements<Link to="/activity">Tout voir →</Link></h3>
+        <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Téléchargements</h3>
 
         <div className="fy-cols">
         <div className="fy-col">
-        <h4 className="fy-sub">Derniers téléchargements{downloads.length > 0 && <span>{leeching.length > 0 ? `${leeching.length} en cours` : ''}</span>}</h4>
+        <h4 className="fy-sub">Derniers téléchargements<span className="fy-sub-r">{leeching.length > 0 && <em>{leeching.length} en cours</em>}<Link to="/activity">Tout voir →</Link></span></h4>
         {downloads.length === 0 && done !== null && <p className="fy-empty">Aucun téléchargement pour le moment : tes téléchargements en cours et terminés apparaîtront ici.</p>}
         {(allDl ? downloads : downloads.slice(0, SHOWN)).map((d) => d.node)}
         <More total={downloads.length} shown={SHOWN} open={allDl} onToggle={() => setAllDl((v) => !v)} />
         </div>
 
         <div className="fy-col">
-        <h4 className="fy-sub">Obligation de seeds{seedItems.length > 0 && <Link to="/activity?statut=seeding">{seedItems.length} à terminer</Link>}</h4>
+        <h4 className="fy-sub">Obligation de seeds<span className="fy-sub-r">{seedItems.length > 0 && <em>{seedItems.length} à terminer</em>}<Link to="/seeds">Tout voir →</Link></span></h4>
         {seeds !== null && seedItems.length === 0 && <p className="fy-empty">Aucune obligation à terminer : tout ce que tu as téléchargé est déjà partagé assez longtemps.</p>}
         {(allSeeds ? seedItems : seedItems.slice(0, SHOWN)).map(seedRow)}
         <More total={seedItems.length} shown={SHOWN} open={allSeeds} onToggle={() => setAllSeeds((v) => !v)} />
@@ -287,15 +287,10 @@ export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
       <section className="fy-card fy-next">
         <SectionArt kind="play" />
         <h3><span className="hc-ic"><Ic n="cal" size={16} /></span>Épisode suivant<Link to="/series">Mes séries →</Link></h3>
+        <h4 className="fy-sub">Prochains épisodes<span className="fy-sub-r">{nextList.length > 0 && <em>{nextList.length} disponible{nextList.length > 1 ? 's' : ''}</em>}<Link to="/episodes-suivants">Tout voir →</Link></span></h4>
         <p className="fy-help">Quand tu as téléchargé ou fini de regarder un épisode d'une série, le suivant à sortir sur Seeduction s'affiche ici : tu ne manques rien de tes séries.</p>
         {next && next.length === 0 && <p className="fy-empty">Rien de nouveau pour le moment : le prochain épisode de tes séries apparaîtra ici dès qu'il sera disponible.</p>}
-        {nextShown.slice(0, 1).map((t) => (
-          <div key={t.torrentId} className="ep">
-            {t.cover ? <img className="ep-th" src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="ep-th none" aria-hidden="true">🎬</span>}
-            <div className="ep-t"><b title={t.title}>{t.title}</b><span className="muted">Saison {t.season} · Épisode {t.episode}</span>{reason(t) && <span className="muted ep-why">{reason(t)}</span>}<span className="chip-ok">{epCode(t.season, t.episode)} est disponible</span><Link to={`/torrents/${t.torrentId}`} className="sc-btn">Voir la série</Link></div>
-          </div>
-        ))}
-        {nextShown.slice(1).map((t) => <Row key={t.torrentId} to={`/torrents/${t.torrentId}`} cover={t.cover} title={t.title} sub={reason(t) ?? `${epCode(t.season, t.episode)} est disponible`} chip={{ text: epCode(t.season, t.episode), tone: 'ok' }} />)}
+        {nextShown.map((t) => <Row key={t.torrentId} to={`/torrents/${t.torrentId}`} cover={t.cover} title={t.title} sub={reason(t) ?? 'Disponible sur Seeduction'} chip={{ text: epCode(t.season, t.episode), tone: 'ok' }} />)}
         <More total={nextList.length} shown={SHOWN} open={allNext} onToggle={() => setAllNext((v) => !v)} />
       </section>
     </div>

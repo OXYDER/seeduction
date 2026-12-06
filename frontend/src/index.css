@@ -4545,6 +4545,8 @@ html a.user-link.rank-POWER_USER, html a .nick.rank-POWER_USER { color: #a5b4fc;
 .fy-sub { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0 2px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.09); font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim, #9aa6c8); }
 .fy-card h3 + .fy-sub { margin-top: 4px; padding-top: 0; border-top: 0; }
 .fy-sub span, .fy-sub a { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--gold-bright, #f5c542); }
+.fy-sub-r { display: flex; align-items: baseline; gap: 12px; }
+.fy-sub-r em { font-style: normal; font-weight: 500; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text-dim, #9aa6c8); }
 .fy-help { margin: 0 0 10px; font-size: 12.5px; line-height: 1.5; color: var(--text-dim, #9aa6c8); }
 .fy-more { display: block; width: 100%; margin: 6px 0 2px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; background: transparent; border: 1px dashed rgba(255, 255, 255, 0.2); border-radius: 8px; color: var(--text-dim, #9aa6c8); box-shadow: none; cursor: pointer; }
 .fy-more:hover { color: var(--gold-bright, #f5c542); border-color: currentColor; }
