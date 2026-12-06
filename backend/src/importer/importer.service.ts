@@ -11,6 +11,7 @@ import { FtpConnectError, fallbackNfo, hasNfo, nfoFor, probeFor } from './releas
 import { LANGUAGE_TAGS, normalizeLanguage } from '../common/utils/language';
 import { detectReleaseMeta, hasMediainfoAudio } from './release-meta';
 import { MetadataService, titleKey } from '../metadata/metadata.service';
+import { sameWork } from './same-work';
 import { SupportBotService } from '../support/support-bot.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { choiceHashOf, memoryKeyOf, pickLearned } from './import-memory';
@@ -889,11 +890,22 @@ export class ImporterService {
     if (lang && !LANGUAGE_TAGS.includes(lang)) throw new BadRequestException('Langue inconnue : choisis une étiquette de la liste');
     const override = { categoryId: cat.id, categoryName: cat.name, metaKind: metaId ? metaKind : null, metaId: metaId || null, metaTitle: str(body?.metaTitle, 200) || null, language: lang || null };
     await this.prisma.importItem.update({ where: { id }, data: { status: 'READY', why: 'validé à la main : envoi en cours', detail: { ...detail, override } as any } });
+    // Les autres releases de la même œuvre déjà en attente (ex. 30 épisodes d'une série) reçoivent le même choix d'un coup, sauf si le staff décoche la case.
+    let alsoApproved = 0;
+    if (body?.applyToSame !== false) {
+      const others = await this.prisma.importItem.findMany({ where: { sourceId: it.sourceId, status: 'REVIEW', id: { not: it.id } }, select: { id: true, detail: true } });
+      for (const o of others) {
+        const od: any = o.detail ?? {};
+        if (!sameWork(detail, od)) continue;
+        await this.prisma.importItem.update({ where: { id: o.id }, data: { status: 'READY', why: `validé avec « ${it.name} » (même œuvre) : envoi en cours`, detail: { ...od, override: { ...override, language: null } } as any } });
+        alsoApproved++;
+      }
+    }
     // Se souvenir pour les prochaines releases qui ressemblent (sauf si le staff décoche la case).
     if (body?.remember !== false) await this.remember(it.name, detail, cat, metaId ? { kind: metaKind, id: metaId, title: str(body?.metaTitle, 200) || null } : null).catch(() => undefined);
     const now = !this.running;
     if (now) void this.execute(it.sourceId, false, true); // n'envoie que les éléments validés à la main, même si la source est désactivée
-    return { queued: true, now };
+    return { queued: true, now, alsoApproved };
   }
 
   /** Écarte une release « À vérifier » (elle ne sera plus proposée ; « Retenter » la remet en file). */

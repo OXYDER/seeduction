@@ -460,7 +460,7 @@ function ReviewPanel({ source, onChanged, ok, fail }: { source: Source; onChange
         <div style={{ marginTop: 6, fontSize: 12 }} className="muted">⏳ Envoi en cours : {ready.map((r) => r.name).join(' · ')}</div>
       )}
       <div className="grid" style={{ gap: 10, marginTop: 8 }}>
-        {review.map((it) => <ReviewCard key={it.id} item={it} options={options} onDone={() => { load(); onChanged(); }} ok={ok} fail={fail} />)}
+        {review.map((it) => <ReviewCard key={it.id} item={it} siblings={review.filter((o) => o.id !== it.id && sameWorkLoose(o, it)).length} options={options} onDone={() => { load(); onChanged(); }} ok={ok} fail={fail} />)}
       </div>
     </div>
   );
@@ -468,7 +468,16 @@ function ReviewPanel({ source, onChanged, ok, fail }: { source: Source; onChange
 
 const KIND_LABEL: Record<string, string> = { FILM: 'Film (TMDB)', SERIE: 'Série (TMDB)', MUSIQUE: 'Musique (Deezer)', LIVRE: 'Livre', JEU: 'Jeu (RAWG)', XXX: 'XXX (ThePornDB)' };
 
-function ReviewCard({ item, options, onDone, ok, fail }: { item: ImportItem; options: { categories: { id: string; name: string }[]; kinds: string[] }; onDone: () => void; ok: (m: string) => void; fail: (e: any) => void }) {
+/** Même œuvre (titre nettoyé, même type de fiche ; année pour un film) : approximation d'affichage, le serveur refait le calcul exact. */
+const workKey = (t: unknown) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(le|la|les|l|the|un|une) /, '');
+function sameWorkLoose(a: ImportItem, b: ImportItem): boolean {
+  const da: any = a.detail ?? {}, db: any = b.detail ?? {};
+  const k = workKey(da.title);
+  if (!k || k !== workKey(db.title) || (da.kind ?? 'FILM') !== (db.kind ?? 'FILM')) return false;
+  return da.kind === 'SERIE' || !da.year || !db.year || da.year === db.year;
+}
+
+function ReviewCard({ item, siblings, options, onDone, ok, fail }: { item: ImportItem; siblings: number; options: { categories: { id: string; name: string }[]; kinds: string[] }; onDone: () => void; ok: (m: string) => void; fail: (e: any) => void }) {
   const d = item.detail ?? {};
   const [kind, setKind] = useState<string>(d.kind ?? 'FILM');
   const [q, setQ] = useState<string>(d.title ?? '');
@@ -482,6 +491,7 @@ function ReviewCard({ item, options, onDone, ok, fail }: { item: ImportItem; opt
   const [langTouched, setLangTouched] = useState(false); // la langue n'est envoyée que si tu l'as choisie : sinon le site la lit lui-même (nom + MediaInfo / NFO)
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
+  const [applyToSame, setApplyToSame] = useState(true);
   const [searchError, setSearchError] = useState('');
 
   async function search() {
@@ -503,8 +513,9 @@ function ReviewCard({ item, options, onDone, ok, fail }: { item: ImportItem; opt
   async function send(withFiche: boolean) {
     setBusy(true);
     try {
-      await api.post(`/importer/items/${item.id}/approve`, withFiche && pick ? { categoryId, metaKind: pick.kind, metaId: pick.id, metaTitle: pick.title, remember, ...(langTouched && language ? { language } : {}) } : { categoryId, noMeta: true, remember, ...(langTouched && language ? { language } : {}) });
-      ok(`« ${item.name} » validée : envoi en cours`);
+      const res = await api.post(`/importer/items/${item.id}/approve`, withFiche && pick ? { categoryId, metaKind: pick.kind, metaId: pick.id, metaTitle: pick.title, remember, applyToSame, ...(langTouched && language ? { language } : {}) } : { categoryId, noMeta: true, remember, applyToSame, ...(langTouched && language ? { language } : {}) });
+      const more = Number(res.data?.alsoApproved ?? 0);
+      ok(`« ${item.name} » validée : envoi en cours${more > 0 ? ` (et ${more} autre${more > 1 ? 's' : ''} release${more > 1 ? 's' : ''} de la même œuvre)` : ''}`);
       onDone();
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
@@ -559,6 +570,7 @@ function ReviewCard({ item, options, onDone, ok, fail }: { item: ImportItem; opt
         </select>
         {pick && <span style={{ fontSize: 12, color: 'var(--success)' }}>fiche choisie : {pick.title}</span>}
         <label className="row" style={{ gap: 4, fontSize: 12 }} title="La prochaine release qui ressemble (même série, même film, même site pour une scène adulte) sera rangée toute seule, avec ce choix"><input type="checkbox" style={{ width: 'auto' }} checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Se souvenir pour les releases qui ressemblent</label>
+        {siblings > 0 && <label className="row" style={{ gap: 4, fontSize: 12, fontWeight: 600 }} title="Les autres releases en attente qui portent le même titre (les autres épisodes de la série, par exemple) reçoivent la même catégorie et la même fiche, d'un seul clic"><input type="checkbox" style={{ width: 'auto' }} checked={applyToSame} onChange={(e) => setApplyToSame(e.target.checked)} /> Appliquer aux {siblings} autre{siblings > 1 ? 's' : ''} release{siblings > 1 ? 's' : ''} de la même œuvre</label>}
         <span style={{ flex: 1 }} />
         <button type="button" disabled={busy || !pick || !categoryId} onClick={() => send(true)}>✓ Importer avec cette fiche</button>
         <button type="button" className="secondary" disabled={busy || !categoryId} onClick={() => send(false)}>Importer sans fiche</button>
