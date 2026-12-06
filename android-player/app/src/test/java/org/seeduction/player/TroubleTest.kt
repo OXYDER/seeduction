@@ -56,6 +56,34 @@ class TroubleTest {
     private fun session(id: String, torrent: String, done: Long, adult: Boolean = false, used: Long = 0) =
         SessionInfo(id = id, infoHash = id, name = id, torrentId = torrent, fileIndex = 0, coverImage = null, passkey = null, addedAt = 1, completedAt = done, adult = adult, usedAt = used)
 
+    private fun StallCounter.run(seconds: Int, expected: Boolean, advanced: Boolean) = (1..seconds).map { second(expected, advanced) }
+
+    @Test fun noticesAFrozenPicture() {
+        val c = StallCounter(30)
+        assertEquals(List(29) { Stall.NONE } + Stall.STUCK, c.run(30, expected = true, advanced = false))
+    }
+
+    @Test fun addsUpRepeatedStutters() {
+        val c = StallCounter(30)
+        c.run(20, true, false); c.run(2, true, true)
+        assertEquals(Stall.STUCK, c.run(10, true, false).last())
+    }
+
+    @Test fun forgetsAfterRealRecoveryAndIgnoresPause() {
+        val c = StallCounter(30)
+        c.run(20, true, false)
+        assertEquals(Stall.RECOVERED, c.run(10, true, true).last())
+        assertEquals(0, c.waiting)
+        assertEquals(List(100) { Stall.NONE }, c.run(100, expected = false, advanced = false))
+    }
+
+    @Test fun tellsACutFromTheRealEnd() {
+        assertEquals(true, interrupted(false, 1_000_000, 7_000_000))
+        assertEquals(true, interrupted(false, 0, 0))
+        assertEquals(false, interrupted(false, 6_900_000, 7_000_000))
+        assertEquals(false, interrupted(true, 1_000_000, 7_000_000))
+    }
+
     @Test fun listsOnlyCompleteVideosOffline() {
         val all = listOf(session("a", "t1", 5, used = 10), session("b", "t2", 0), session("c", "t3", 5, adult = true), session("d", "t4", 5, used = 20))
         assertEquals(listOf("d", "a"), watchableOffline(all).map { it.id })

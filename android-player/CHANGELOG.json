@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.15.1",
+    "date": "2026-12-05",
+    "notes": [
+      "Après une coupure, la lecture repart seule au même moment quand les données reviennent.",
+      "Le message qui explique un blocage pendant la lecture ne dépend plus d'un signal du lecteur vidéo."
+    ]
+  },
+  {
     "version": "1.15.0",
     "date": "2026-12-05",
     "notes": [

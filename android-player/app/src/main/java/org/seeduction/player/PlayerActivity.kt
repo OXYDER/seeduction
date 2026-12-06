@@ -88,6 +88,8 @@ class PlayerActivity : AppCompatActivity() {
     private var troubleJob: Job? = null
     private var troubleDialog: android.app.Dialog? = null
     private var troubleQuietUntil = 0L
+    /** Relances après une coupure sans lecture fluide entre-temps : au-delà de trois, le problème n'est pas la connexion. */
+    private var restarts = 0
     private var loadJob: Job? = null
     private var tickJob: Job? = null
     private var hideJob: Job? = null
@@ -276,7 +278,7 @@ class PlayerActivity : AppCompatActivity() {
         loadJob?.cancel()
         releasePlayer()
         closeCurrent()
-        resumeAt = 0; knownDuration = 0; convertFrom = null; lengthMs = 0L; lastPosMs = 0L; troubleQuietUntil = 0L
+        resumeAt = 0; knownDuration = 0; convertFrom = null; lengthMs = 0L; lastPosMs = 0L; troubleQuietUntil = 0L; restarts = 0
         showLoading(if (token != null) "Connexion à Seeduction…" else "Ouverture…", "")
         loadJob = lifecycleScope.launch {
             try {
@@ -561,27 +563,65 @@ class PlayerActivity : AppCompatActivity() {
     private fun onVlcEvent(ev: MediaPlayer.Event) {
         when (ev.type) {
             MediaPlayer.Event.Playing -> { buffering = false; loading.visibility = View.GONE; bufferSpinner.visibility = View.GONE; playPause.setImageResource(R.drawable.ic_pause); showControls() }
-            MediaPlayer.Event.Paused -> { playPause.setImageResource(R.drawable.ic_play) }
+            MediaPlayer.Event.Paused -> { buffering = false; playPause.setImageResource(R.drawable.ic_play) }
             MediaPlayer.Event.Buffering -> { buffering = ev.buffering < 100f; bufferSpinner.visibility = if (buffering && loading.visibility != View.VISIBLE) View.VISIBLE else View.GONE }
             MediaPlayer.Event.LengthChanged -> { lengthMs = ev.lengthChanged; convertPosition(lengthMs) }
             MediaPlayer.Event.EndReached -> {
-                // Le flux s'est arrêté loin de la fin d'un fichier incomplet : ce n'est pas « regardé jusqu'au bout ».
-                val current = info
-                val st = current?.let { service?.stats(it.id) }
-                if (current != null && st != null && !st.finished && lengthMs > 0 && lastPosMs < lengthMs * 9 / 10) {
-                    Prefs(this).savePosition(current.torrentId, current.fileIndex, currentPosition())
-                    showError("La lecture s'est interrompue : une partie du film n'est pas arrivée.")
-                    troubleQuietUntil = 0L
-                    checkTrouble(current, 0f, TROUBLE_PLAYING_S)
-                    return
-                }
+                if (resumeAfterCut()) return
                 watchedToEnd = true
                 info?.let { Prefs(this).savePosition(it.torrentId, it.fileIndex, 0) }
                 sendPing(finalPosition = true, playing = false)
                 if (series) resolveNext(auto = true) else finish()
             }
-            MediaPlayer.Event.EncounteredError -> showError("VLC n'arrive pas à lire ce fichier.")
+            MediaPlayer.Event.EncounteredError -> if (!resumeAfterCut()) showError("VLC n'arrive pas à lire ce fichier.")
         }
+    }
+
+    // ------------------------------------------------------------------ coupure : VLC a abandonné, on attend les données puis on relance
+
+    /** Vrai si l'arrêt vient d'une coupure : la lecture reprendra seule au même endroit. */
+    private fun resumeAfterCut(): Boolean {
+        val current = info ?: return false
+        val svc = service ?: return false
+        val st = svc.stats(current.id) ?: return false
+        if (!interrupted(st.finished, lastPosMs, lengthMs) || restarts >= 3) return false
+        restarts++
+        val position = currentPosition()
+        resumeAt = position
+        Prefs(this).savePosition(current.torrentId, current.fileIndex, position)
+        Journal.log("lecture coupée à " + position + " s : attente des données (relance " + restarts + ")")
+        // Hors du rappel de VLC : on ne libère pas le lecteur pendant qu'il nous parle.
+        video.post {
+            if (isFinishing || isDestroyed) return@post
+            releasePlayer()
+            showLoading("La lecture s'est interrompue", "Elle reprendra au même moment dès que les données reviennent.")
+            troubleQuietUntil = 0L
+            loadJob = lifecycleScope.launch { waitAfterCut(svc, current, position) }
+        }
+        return true
+    }
+
+    private suspend fun waitAfterCut(svc: TorrentService, info: SessionInfo, position: Int) {
+        withContext(Dispatchers.IO) { svc.resume(info.id) }
+        var from = withContext(Dispatchers.Default) { svc.stats(info.id) }?.progress ?: 0f
+        val start = from
+        var since = System.currentTimeMillis()
+        checkTrouble(info, 0f, TROUBLE_PLAYING_S)
+        while (true) {
+            delay(1000)
+            val st = withContext(Dispatchers.Default) { svc.stats(info.id) } ?: continue
+            // Assez de neuf (ou tout le fichier) et l'écran est visible : on relance.
+            val enough = st.finished || (st.progress - start) * st.fileSize >= RESTART_AFTER_BYTES
+            if (enough && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) break
+            val elapsed = (System.currentTimeMillis() - since) / 1000
+            if (elapsed >= TROUBLE_LOADING_S) {
+                checkTrouble(info, (st.progress - from).coerceAtLeast(0f) * st.fileSize, elapsed)
+                since = System.currentTimeMillis(); from = st.progress
+            }
+        }
+        dismissTrouble()
+        showLoading("Reprise…", "")
+        startPlayback(svc, info, position)
     }
 
     // ------------------------------------------------------------------ boucle : barre de lecture, statistiques, « regarde » sur le site
@@ -589,8 +629,7 @@ class PlayerActivity : AppCompatActivity() {
     private suspend fun tick(svc: TorrentService, info: SessionInfo) {
         var n = 0
         var wasPlaying = false
-        var stuck = 0 // secondes d'attente additionnées (les saccades répétées comptent)
-        var smooth = 0 // secondes d'affilée qui avancent
+        val stall = StallCounter(TROUBLE_PLAYING_S.toInt())
         var stuckSince = 0L
         var stuckFrom = 0f
         var previous = -1L
@@ -601,21 +640,21 @@ class PlayerActivity : AppCompatActivity() {
             val pos = mp.time; val len = mp.length
             if (len > 0) { lengthMs = len; convertPosition(len) }
             // Image figée en attente de données (pas une pause) : après 30 secondes d'attente, on cherche pourquoi.
-            if (buffering && pos == previous) {
-                smooth = 0
+            val advanced = pos != previous && previous >= 0
+            if (advanced && pos > 0) lastPosMs = pos
+            val before = stall.waiting
+            val state = stall.second(expected = !userSeeking && (mp.isPlaying || buffering), advanced = advanced)
+            if (state == Stall.RECOVERED) { dismissTrouble(); restarts = 0 }
+            if (before == 0 && (stall.waiting == 1 || state == Stall.STUCK)) {
+                stuckSince = System.currentTimeMillis()
+                stuckFrom = withContext(Dispatchers.Default) { svc.stats(info.id) }?.progress ?: 0f
+            }
+            if (state == Stall.STUCK) {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
                 if (st != null && !st.finished) {
-                    if (stuck == 0) { stuckSince = System.currentTimeMillis(); stuckFrom = st.progress }
-                    stuck++
-                    if (stuck >= TROUBLE_PLAYING_S) {
-                        logState(svc, info)
-                        checkTrouble(info, (st.progress - stuckFrom).coerceAtLeast(0f) * st.fileSize, ((System.currentTimeMillis() - stuckSince) / 1000).coerceAtLeast(1))
-                        stuck = 0
-                    }
+                    logState(svc, info)
+                    checkTrouble(info, (st.progress - stuckFrom).coerceAtLeast(0f) * st.fileSize, ((System.currentTimeMillis() - stuckSince) / 1000).coerceAtLeast(1))
                 }
-            } else if (pos != previous) {
-                if (pos > 0) lastPosMs = pos
-                if (++smooth == 10) { stuck = 0; dismissTrouble() }
             }
             previous = pos
             if (!userSeeking && lengthMs > 0) {
@@ -773,7 +812,7 @@ class PlayerActivity : AppCompatActivity() {
         val s = skip ?: return
         when (skipMode) {
             1 -> s.intro?.endMs?.let { mp.time = it; flash("Intro passée") }
-            2 -> if (lengthMs > 0) mp.time = lengthMs - 300
+            2 -> if (lengthMs > 0) { lastPosMs = lengthMs; mp.time = lengthMs - 300 }
         }
         skipMode = 0; skipBtn.visibility = View.GONE
     }
@@ -1148,5 +1187,6 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_OLD_DURATION = "oldDuration"
         private const val TROUBLE_LOADING_S = 45L
         private const val TROUBLE_PLAYING_S = 30L
+        private const val RESTART_AFTER_BYTES = 4f * 1024 * 1024
     }
 }

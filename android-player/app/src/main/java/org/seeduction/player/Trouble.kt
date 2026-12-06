@@ -73,3 +73,34 @@ fun watchableOffline(sessions: List<SessionInfo>): List<SessionInfo> =
 /** Le fichier complet de ce titre déjà sur l'appareil, s'il y en a un : la lecture n'a alors pas besoin du site. */
 fun completeCopy(sessions: List<SessionInfo>, torrentId: String, fileIndex: Int): SessionInfo? =
     sessions.firstOrNull { it.torrentId == torrentId && it.fileIndex == fileIndex && it.completedAt > 0 }
+
+enum class Stall { NONE, STUCK, RECOVERED }
+
+/**
+ * L'attente pendant la lecture, seconde par seconde. Les saccades répétées s'additionnent ; seule une reprise de `recovery` secondes d'affilée remet à zéro.
+ * Ne dépend pas du signal « mise en mémoire » de VLC, qu'il n'envoie pas forcément quand le flux tarit : il suffit que l'image devrait avancer et ne bouge pas.
+ */
+class StallCounter(private val limit: Int, private val recovery: Int = 10) {
+    private var waited = 0
+    private var smooth = 0
+
+    /** `expected` : l'image devrait avancer (pas en pause) ; `advanced` : elle a bougé depuis la dernière seconde. STUCK : il est temps de chercher pourquoi. */
+    fun second(expected: Boolean, advanced: Boolean): Stall {
+        if (advanced) {
+            if (++smooth != recovery) return Stall.NONE
+            waited = 0
+            return Stall.RECOVERED
+        }
+        if (!expected) return Stall.NONE
+        smooth = 0
+        if (++waited < limit) return Stall.NONE
+        waited = 0
+        return Stall.STUCK
+    }
+
+    /** Depuis combien de secondes on attend (0 : pas d'attente en cours). */
+    val waiting: Int get() = waited
+}
+
+/** La lecture s'est arrêtée loin de la fin d'un fichier incomplet : une coupure, pas « regardé jusqu'au bout ». */
+fun interrupted(fileComplete: Boolean, positionMs: Long, lengthMs: Long): Boolean = !fileComplete && (lengthMs <= 0 || positionMs < lengthMs * 9 / 10)
