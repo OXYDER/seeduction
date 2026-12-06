@@ -1,4 +1,4 @@
-import { AlertState, Check, HealthInput, evaluate, overall, planAlerts } from './health';
+import { AlertState, Check, HealthInput, evaluate, orphanIncidents, overall, planAlerts } from './health';
 import { JobMonitor } from '../common/utils/job-monitor';
 
 const base = (over: Partial<HealthInput> = {}): HealthInput => {
@@ -102,5 +102,23 @@ describe('Santé du site : double authentification des administrateurs', () => {
   });
   it('tout va bien quand tous l\'ont activée', () => {
     expect(by(evaluate(base({ staffWithout2fa: [] })), 'staff2fa').level).toBe('ok');
+  });
+});
+
+describe('Santé du site : incidents oubliés après un redémarrage', () => {
+  const ok = (id: string): Check => ({ id, label: id, level: 'ok', detail: '' });
+  const bad = (id: string): Check => ({ id, label: id, level: 'error', detail: 'x' });
+
+  it('referme un incident ouvert dont le contrôle est revenu au vert et que la mémoire ne suit plus', () => {
+    expect(orphanIncidents(['errors'], [ok('errors')], new Set())).toEqual(['errors']);
+  });
+  it('laisse ouvert un problème qui dure encore', () => {
+    expect(orphanIncidents(['errors'], [bad('errors')], new Set())).toEqual([]);
+  });
+  it('laisse planAlerts fermer (avec message de rétablissement) ce que la mémoire suit', () => {
+    expect(orphanIncidents(['errors'], [ok('errors')], new Set(['errors']))).toEqual([]);
+  });
+  it('referme aussi un incident dont le contrôle a disparu, sans doublons', () => {
+    expect(orphanIncidents(['gone', 'gone'], [ok('errors')], new Set())).toEqual(['gone']);
   });
 });

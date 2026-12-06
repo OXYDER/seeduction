@@ -8,7 +8,7 @@ import { SportsService } from '../sports/sports.service';
 import { MetricsService } from './metrics.service';
 import { jobMonitor } from '../common/utils/job-monitor';
 import { configWeaknesses, secretWeakness } from '../common/utils/secret';
-import { AlertState, Check, Level, evaluate, overall, planAlerts } from './health';
+import { AlertState, Check, Level, evaluate, orphanIncidents, overall, planAlerts } from './health';
 
 const KEY = 'healthAlerts';
 const EVERY_MS = 5 * 60_000;
@@ -61,6 +61,14 @@ export class HealthService implements OnModuleInit {
       return open;
     } catch { return null; }
   }
+  /** Referme sans bruit les incidents que plus rien ne suit (voir orphanIncidents) : sinon la page d'état affiche une panne qui n'existe plus. */
+  private async closeOrphans(checks: Check[], tracked: Set<string>) {
+    try {
+      const open = await this.prisma.healthIncident.findMany({ where: { resolvedAt: null }, select: { checkId: true } });
+      const ids = orphanIncidents(open.map((o) => o.checkId), checks, tracked);
+      if (ids.length) await this.prisma.healthIncident.updateMany({ where: { checkId: { in: ids }, resolvedAt: null }, data: { resolvedAt: new Date() } });
+    } catch (e) { this.logger.warn(`Incidents de santé : ${(e as Error).message}`); }
+  }
   private esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   async check(): Promise<{ at: string; level: Level; checks: Check[]; alerts: boolean }> {
@@ -96,7 +104,9 @@ export class HealthService implements OnModuleInit {
     this.running = true;
     try {
       const { checks } = await this.check();
-      if (!(await this.alertsEnabled())) return;
+      const enabled = await this.alertsEnabled();
+      await this.closeOrphans(checks, enabled ? new Set(this.alerted.keys()) : new Set());
+      if (!enabled) return;
       const plan = planAlerts(checks, this.alerted, Date.now());
       this.alerted = plan.next;
       // Historique des incidents (Admin > Monitoring) : ouverts à l'apparition d'un problème, fermés à son rétablissement.

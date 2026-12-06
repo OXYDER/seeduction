@@ -93,3 +93,13 @@ export function planAlerts(checks: Check[], alerted: Map<string, AlertState>, no
   }
   return { raise, resolve, next };
 }
+
+/**
+ * Incidents restés ouverts « par oubli » : le serveur retient en mémoire ce qu'il a signalé ; après un redémarrage (un déploiement en provoque un, et c'est
+ * souvent pendant une rafale d'erreurs), il ne sait plus qu'un incident était ouvert et ne le refermerait jamais. Renvoie les contrôles dont un incident est
+ * ouvert en base alors que le contrôle est revenu au vert (ou n'existe plus) et que la mémoire ne le suit pas — ceux qu'elle suit sont fermés par planAlerts.
+ */
+export function orphanIncidents(openCheckIds: string[], checks: Check[], tracked: Set<string>): string[] {
+  const byId = new Map(checks.map((c) => [c.id, c]));
+  return [...new Set(openCheckIds)].filter((id) => !tracked.has(id) && (byId.get(id)?.level ?? 'ok') === 'ok');
+}
