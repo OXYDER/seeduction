@@ -221,6 +221,12 @@ export class ImporterService {
     return { retried: true };
   }
 
+  /** Remet en file toutes les releases « à vérifier » d'une source dont la fiche n'avait pas été trouvée : la prochaine passe les cherche de nouveau (nouvelles sources, fiche ajoutée entre-temps). Celles dont la catégorie n'était pas détectée restent à vérifier. */
+  async retryUnmatched(sourceId: string) {
+    const res = await this.prisma.importItem.deleteMany({ where: { sourceId, status: 'REVIEW', why: { startsWith: 'aucune fiche' } } });
+    return { retried: res.count };
+  }
+
   events(sourceId?: string, limit = 100) {
     return this.prisma.importEvent.findMany({ where: sourceId ? { sourceId } : {}, orderBy: { createdAt: 'desc' }, take: Math.min(Math.max(limit, 1), 300) });
   }
@@ -375,7 +381,7 @@ export class ImporterService {
     if (!key || words.length === 0) return null;
     const rows = await this.prisma.torrent.findMany({
       where: {
-        metaSource: 'tmdb', metaExternalId: { not: null }, status: { not: 'REJECTED' },
+        metaSource: { in: ['tmdb', 'tvmaze', 'jikan'] }, metaExternalId: { not: null }, status: { not: 'REJECTED' },
         OR: [words.join('.'), words.join(' ')].map((p) => ({ name: { startsWith: p, mode: 'insensitive' as const } })),
       },
       select: { name: true, metaExternalId: true, metadata: true, categoryId: true },
@@ -533,7 +539,7 @@ export class ImporterService {
         how = how === 'flux RSS' ? 'flux RSS + déjà sur le site' : 'déjà sur le site';
       } else {
         // 2) Sinon, recherche sur TMDB (titre exact, tolérant sur les accents, ligatures, article, année).
-        const match = await this.metadata.tmdbMatch(series ? 'tv' : 'movie', title, year);
+        const match = await this.metadata.autoMatch(series ? 'tv' : 'movie', title, year);
         if (match) {
           meta = { kind: series ? 'SERIE' : 'FILM', id: match.id, title: match.title, year: match.year };
           if (cfg.autoCategory !== false && (type === 'FILM' || type === 'SERIE')) {
@@ -618,7 +624,7 @@ export class ImporterService {
             reviewReads++;
             try { reviewNfo = await nfoFor(cfg, secrets, id, t); } catch (e: any) { if (e instanceof FtpConnectError) reviewFtpDown = true; }
           }
-          await this.queueReview(id, t, found, info, labels.get(t.hash) ?? '', found ? `aucune fiche TMDB sûre pour « ${info.title} »` : 'catégorie non détectée', reviewNfo, dryRun, ev);
+          await this.queueReview(id, t, found, info, labels.get(t.hash) ?? '', found ? `aucune fiche sûre pour « ${info.title} »` : 'catégorie non détectée', reviewNfo, dryRun, ev);
           continue;
         }
         const chosen: Chosen = { id: found.id, name: found.name, how: found.how, meta: cfg.attachMetadata !== false ? found.meta : undefined };
@@ -705,7 +711,7 @@ export class ImporterService {
       meta = { kind: series ? 'SERIE' : 'FILM', id: known.id, title: known.title, year: known.year };
       knownCategory = known.categoryId ?? undefined;
     } else {
-      const match = await this.metadata.tmdbMatch(series ? 'tv' : 'movie', title, year);
+      const match = await this.metadata.autoMatch(series ? 'tv' : 'movie', title, year);
       if (match) {
         meta = { kind: series ? 'SERIE' : 'FILM', id: match.id, title: match.title, year: match.year };
         if (type === 'FILM' || type === 'SERIE') type = await this.refineWithTmdb(type, match);

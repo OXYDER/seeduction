@@ -12,6 +12,7 @@ import { ficheGenres } from '../common/utils/genres';
 import { KID_GENRE_WRITINGS, minAgeFromTmdb } from '../common/utils/kids';
 import { releaseDateOf } from './release-date';
 import { looseKey, searchVariants, similarity, withoutSubtitle } from './title-search';
+import { AutoMatch, pickImdb, pickJikan, pickTvmaze, tvmazeGenreIds } from './auto-match';
 import { collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
 
 export interface SearchResult {
@@ -1406,6 +1407,61 @@ export class MetadataService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Correspondance automatique d'une release avec une fiche, en plusieurs sources : TMDB d'abord, puis IMDb (rattaché à TMDB par son identifiant), TVmaze (séries) et
+   * Jikan / MyAnimeList (animés). Chaque source exige le même titre et une année compatible ; une source en panne est simplement sautée.
+   */
+  async autoMatch(type: 'movie' | 'tv', title: string, year?: number): Promise<AutoMatch | null> {
+    const primary = await this.tmdbMatch(type, title, year);
+    if (primary) return { ...primary, via: 'tmdb' };
+    const wanted = looseKey(title);
+    if (wanted.length < 3) return null;
+    const UA = { 'User-Agent': 'Seeduction/1.0 (fiches de torrents)', Accept: 'application/json' };
+    const attempt = async <T,>(fn: () => Promise<T | null>): Promise<T | null> => { try { return await fn(); } catch { return null; } };
+    const q = encodeURIComponent(title.trim());
+
+    // 1) IMDb : l'identifiant « tt… » donne la fiche TMDB exacte.
+    if (this.tmdbKey) {
+      const imdb = await attempt(async () => {
+        const slug = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        if (!slug) return null;
+        const id = pickImdb(await this.fetchJson(`https://v3.sg.media-imdb.com/suggestion/${slug[0]}/${slug.slice(0, 60)}.json`, 'IMDb', UA), type, wanted, year);
+        return id ? this.tmdbByImdb(type, id) : null;
+      });
+      if (imdb) return { ...imdb, via: 'imdb' };
+    }
+
+    // 2) TVmaze (séries) : rattachée à TMDB par son identifiant IMDb quand il existe, sinon la fiche TVmaze elle-même.
+    if (type === 'tv') {
+      const tvm = await attempt(async () => {
+        const show = pickTvmaze(await this.fetchJson(`https://api.tvmaze.com/search/shows?q=${q}`, 'TVmaze', UA), wanted, year);
+        if (!show) return null;
+        const viaTmdb = this.tmdbKey && show.externals?.imdb ? await this.tmdbByImdb('tv', String(show.externals.imdb)).catch(() => null) : null;
+        if (viaTmdb) return viaTmdb;
+        return { id: `tvm:${show.id}`, genreIds: tvmazeGenreIds(show.genres), title: String(show.name), year: /^\d{4}/.test(String(show.premiered ?? '')) ? String(show.premiered).slice(0, 4) : undefined, originalLanguage: /japanese/i.test(String(show.language ?? '')) ? 'ja' : undefined } as Omit<AutoMatch, 'via'>;
+      });
+      if (tvm) return { ...tvm, via: tvm.id.startsWith('tvm:') ? 'tvmaze' : 'imdb' };
+    }
+
+    // 3) Jikan / MyAnimeList : les animés que TMDB ne connaît pas.
+    const mal = await attempt(async () => {
+      const a = pickJikan(await this.fetchJson(`https://api.jikan.moe/v4/anime?q=${q}&limit=10&sfw=false`, 'Jikan', UA), type, wanted, year);
+      if (!a) return null;
+      const y = /^\d{4}/.test(String(a.aired?.from ?? '')) ? String(a.aired.from).slice(0, 4) : undefined;
+      return { id: `mal:${a.mal_id}`, genreIds: [16], title: String(a.title_english || a.title), year: y, originalLanguage: 'ja' } as Omit<AutoMatch, 'via'>;
+    });
+    return mal ? { ...mal, via: 'jikan' } : null;
+  }
+
+  /** La fiche TMDB qui porte cet identifiant IMDb (film ou série), ou null. */
+  private async tmdbByImdb(type: 'movie' | 'tv', imdbId: string): Promise<Omit<AutoMatch, 'via'> | null> {
+    const res = await this.fetchJson(`${TMDB_API}/find/${encodeURIComponent(imdbId)}?external_source=imdb_id&api_key=${this.tmdbKey}`, 'TMDB');
+    const hit = (type === 'tv' ? res.tv_results : res.movie_results)?.[0];
+    if (!hit?.id) return null;
+    const date = String((type === 'tv' ? hit.first_air_date : hit.release_date) ?? '');
+    return { id: String(hit.id), genreIds: Array.isArray(hit.genre_ids) ? hit.genre_ids : [], title: String(hit.title ?? hit.name ?? ''), year: /^\d{4}/.test(date) ? date.slice(0, 4) : undefined, originalLanguage: hit.original_language ? String(hit.original_language) : undefined };
   }
 
   /** Certains animés (surtout les adultes) n'ont aucun genre « Animation » sur TMDB mais portent le mot-clé « anime » : à vérifier pour une œuvre japonaise sans genre d'animation. */

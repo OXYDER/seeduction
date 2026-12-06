@@ -444,11 +444,16 @@ function ReviewPanel({ source, onChanged, ok, fail }: { source: Source; onChange
   }, [waiting, load, onChanged]);
 
   const review = (items ?? []).filter((i) => i.status === 'REVIEW');
+  const unmatched = review.filter((i) => (i.why ?? '').startsWith('aucune fiche')).length;
+  async function retryUnmatched() {
+    try { const r = await api.post(`/importer/sources/${source.id}/retry-unmatched`); ok(`${r.data.retried} release(s) remise(s) en file : leur fiche sera cherchée de nouveau à la prochaine passe`); load(); onChanged(); } catch (e) { fail(e); }
+  }
   const ready = (items ?? []).filter((i) => i.status === 'READY');
   return (
     <div className="panel ornate" style={{ marginTop: 10 }}>
       <strong>🔍 À vérifier</strong>
       <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Releases dont la fiche ou la catégorie n'est pas sûre : rien n'est envoyé tant que tu n'as pas validé.</span>
+      {unmatched > 0 && <div style={{ marginTop: 8 }}><button type="button" className="secondary" onClick={retryUnmatched}>🔄 Relancer la recherche de fiches ({unmatched})</button> <span className="muted" style={{ fontSize: 12 }}>TMDB, IMDb, TVmaze et MyAnimeList sont essayés l'un après l'autre.</span></div>}
       {items === null && <Loading />}
       {items && review.length === 0 && ready.length === 0 && <div className="muted" style={{ marginTop: 6 }}>Rien à vérifier.</div>}
       {ready.length > 0 && (

@@ -85,6 +85,12 @@ export class ImporterController {
     return this.importer.items(id, status);
   }
 
+  /** Relance la recherche de fiche de toutes les releases « à vérifier » d'une source. */
+  @Post('sources/:id/retry-unmatched')
+  retryUnmatched(@Param('id') id: string) {
+    return this.importer.retryUnmatched(id);
+  }
+
   @Post('items/:id/retry')
   retry(@Param('id') id: string) {
     return this.importer.retryItem(id);
