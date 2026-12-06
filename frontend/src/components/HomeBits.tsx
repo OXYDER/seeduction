@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { Rail } from './TorrentRail';
+import { Row, Thumb } from './RailRow';
+export { Row };
 import { formatNumber } from '../lib/format';
 import { timeAgo } from '../lib/time';
 import { useCountdown } from './FreeleechCalendar';
@@ -205,25 +207,6 @@ export interface NextEp { torrentId: string; title: string; name: string; cover:
 const hoursOf = (s: number) => (s >= 3600 ? `${Math.round(s / 360) / 10} h`.replace('.', ',') : `${Math.max(0, Math.round(s / 60))} min`);
 export const epCode = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
 
-function Thumb({ src }: { src: string | null }) {
-  return src ? <img className="fy-th" src={thumb(src, 160)} alt="" loading="lazy" decoding="async" /> : <span className="fy-th none" aria-hidden="true">🎬</span>;
-}
-
-/** Une ligne de carte : miniature, titre, barre (facultative), détail et pastille d'état. */
-export function Row({ to, cover, title, bar, sub, chip }: { to: string; cover: string | null; title: string; bar?: { pct: number; kind: 'dl' | 'done' | 'seeding' | 'idle' | 'hnr' }; sub: string; chip?: { text: string; tone: 'dl' | 'ok' | 'warn' | 'bad' } }) {
-  return (
-    <Link to={to} className="fy-row">
-      <Thumb src={cover} />
-      <span className="fy-t">
-        <b title={title}>{title}</b>
-        {bar ? <span className="fy-bar"><i className={bar.kind} style={{ width: `${Math.max(0, Math.min(100, Math.round(bar.pct)))}%` }} /></span> : <span className="fy-bar ghost" aria-hidden="true" />}
-        <small>{sub}</small>
-      </span>
-      {chip && <span className={`fy-chip ${chip.tone}`}>{chip.text}</span>}
-    </Link>
-  );
-}
-
 /** Liste courte avec, si elle est plus longue, un bouton pour tout afficher (puis tout replier). */
 function More({ total, shown, open, onToggle }: { total: number; shown: number; open: boolean; onToggle: () => void }) {
   if (total <= shown) return null;
@@ -316,12 +299,8 @@ export function Top5({ items }: { items: any[] }) {
 // ------------------------------------------------------------------ « Derniers ajouts » : filtrable par sous-catégorie
 
 /** La rangée des derniers ajouts avec, dans son cadre, une pastille par sous-catégorie présente (Film, Série TV, Audio...) : elle ne change que ce que la rangée affiche. */
-const LATEST_VIEW_KEY = 'seeduction:latest-view';
-
 export function LatestRail({ latest }: { latest: any[] }) {
   const [sel, setSel] = useState<string | null>(null);
-  const [view, setViewState] = useState<'posters' | 'list'>(() => { try { return localStorage.getItem(LATEST_VIEW_KEY) === 'list' ? 'list' : 'posters'; } catch { return 'posters'; } });
-  const setView = (v: 'posters' | 'list') => { setViewState(v); try { localStorage.setItem(LATEST_VIEW_KEY, v); } catch { /* préférence facultative */ } };
   const [rows, setRows] = useState<any[] | null>(null);
   const subs = (() => {
     const m = new Map<string, { id: string; name: string; slug: string; n: number }>();
@@ -334,12 +313,6 @@ export function LatestRail({ latest }: { latest: any[] }) {
     api.get('/torrents', { params: { pageSize: 18, sort: 'date', categoryId: sel } }).then((r) => { if (!off) setRows(r.data.items); }).catch(() => { if (!off) setRows([]); });
     return () => { off = true; };
   }, [sel]);
-  const switcher = (
-    <span className="view-sw" role="group" aria-label="Affichage des nouveautés">
-      <button type="button" className={view === 'posters' ? 'on' : ''} onClick={() => setView('posters')}>Affiches</button>
-      <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>Liste</button>
-    </span>
-  );
   const toolbar = (
     <div className="home-toolbar">
       {subs.length > 1 && (
@@ -348,27 +321,9 @@ export function LatestRail({ latest }: { latest: any[] }) {
           {subs.map((c) => <button key={c.id} type="button" className={`hs-cat${sel === c.id ? ' on' : ''}`} onClick={() => setSel(c.id)}>{c.name}</button>)}
         </div>
       )}
-      {switcher}
     </div>
   );
   const to = sel ? `/browse?categoryId=${sel}&sort=date` : '/decouvrir';
   const items = sel ? rows ?? [] : latest;
-  if (view === 'list') {
-    return (
-      <section className="panel ornate rail-section rail-plex fy-slim-list">
-        <div className="panel-title"><span className="title-icon">🆕</span><span className="rail-name">Nouveautés : ajoutés récemment</span><div className="row" style={{ marginLeft: 'auto' }}><Link to={to} className="rail-all">Tout voir →</Link></div></div>
-        {toolbar}
-        {sel && rows === null ? <Loading /> : (
-          <div className="fy-lcols">
-            {items.slice(0, 16).map((t: any) => (
-              <Row key={t.id} to={`/torrents/${t.id}`} cover={t.coverImage ?? null} title={t.name}
-                sub={`${t.category?.name ?? ''}${t.category?.name ? ' · ' : ''}${t.seeders ?? 0} ↑${t.createdAt ? ` · ${timeAgo(t.createdAt)}` : ''}`}
-                chip={episodeCode(t.season, t.episode) ? { text: episodeCode(t.season, t.episode)!, tone: 'ok' } : t.year ? { text: String(t.year), tone: 'dl' } : undefined} />
-            ))}
-          </div>
-        )}
-      </section>
-    );
-  }
   return <Rail icon="🆕" title="Nouveautés : ajoutés récemment" to={to} items={items} loading={!!sel && rows === null} toolbar={toolbar} />;
 }

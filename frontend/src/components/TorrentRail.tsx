@@ -9,6 +9,9 @@ import PosterTags from './PosterTags';
 import SectionArt, { type ArtKind } from './SectionArt';
 import { thumb } from '../lib/thumb';
 import FlTag from './FlTag';
+import { Row, ViewSwitch, useRailView } from './RailRow';
+import { timeAgo } from '../lib/time';
+import { episodeCode } from '../lib/frText';
 
 /** Une carte d'affiche (pochette + titre + infos) avec l'infobulle riche au survol ; `reason` = pourquoi on te la propose. */
 export function PosterCard({ t }: { t: any }) {
@@ -48,14 +51,37 @@ const RAIL_ART: Record<string, ArtKind> = { '🔥': 'trophy', '🆕': 'film', '�
 
 export function Rail({ title, to, items, loading, icon = '🎞️', toolbar }: { title: string; to: string; items: any[]; loading?: boolean; icon?: string; /** Contrôles sous le titre (filtres de la rangée). */ toolbar?: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [view, setView] = useRailView();
   if (items.length === 0 && !loading) return null;
   const scroll = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' });
+  // Mode liste : lignes fines sur deux colonnes (même choix pour toutes les rangées de l'accueil).
+  if (view === 'list') {
+    return (
+      <section className="panel ornate rail-section rail-plex fy-slim-list">
+        <div className="panel-title">
+          <span className="title-icon">{icon}</span><span className="rail-name">{title}</span>
+          <div className="row" style={{ gap: 8, marginLeft: 'auto' }}><ViewSwitch view={view} onChange={setView} /><Link to={to} className="rail-all">Tout voir →</Link></div>
+        </div>
+        {toolbar && <div className="rail-toolbar">{toolbar}</div>}
+        {loading && items.length === 0 ? <div className="muted" style={{ padding: 8 }}>Chargement…</div> : (
+          <div className="fy-lcols">
+            {items.slice(0, 16).map((t) => (
+              <Row key={t.id} to={`/torrents/${t.id}`} cover={t.coverImage ?? null} title={t.name}
+                sub={[t.category?.name, t.size ? formatBytes(t.size) : '', `${t.seeders ?? 0} ↑`, t.createdAt ? timeAgo(t.createdAt) : ''].filter(Boolean).join(' · ')}
+                chip={episodeCode(t.season, t.episode) ? { text: episodeCode(t.season, t.episode)!, tone: 'ok' } : t.year ? { text: String(t.year), tone: 'dl' } : undefined} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="panel ornate rail-section rail-plex">
       <SectionArt kind={RAIL_ART[icon] ?? 'film'} top />
       <div className="panel-title">
         <span className="title-icon">{icon}</span><span className="rail-name">{title}</span>
         <div className="row" style={{ gap: 6, marginLeft: 'auto' }}>
+          <ViewSwitch view={view} onChange={setView} />
           <Link to={to} className="rail-all">Tout voir →</Link>
           <button type="button" className="secondary rail-btn" onClick={() => scroll(-1)} aria-label="Précédent">‹</button>
           <button type="button" className="secondary rail-btn" onClick={() => scroll(1)} aria-label="Suivant">›</button>
