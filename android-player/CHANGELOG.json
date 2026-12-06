@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.15.2",
+    "date": "2026-12-05",
+    "notes": [
+      "Dans Hockey, le bouton Reprises apparaît à côté de l'accès au direct seulement lorsqu'au moins une diffusion enregistrée est disponible.",
+      "La liste des reprises s'ouvre à la demande au lieu d'occuper le bas de l'écran."
+    ]
+  },
+  {
     "version": "1.15.1",
     "date": "2026-12-05",
     "notes": [
