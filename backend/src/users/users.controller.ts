@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Query, UseGuards, Request } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards, Request } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { accountOf, assertPerm } from '../common/utils/account';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -13,6 +13,18 @@ export class UsersController {
   @Get('me')
   me(@Request() req: any) {
     return this.usersService.getProfile(req.user.userId, req.user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/tour')
+  tour(@Request() req: any) {
+    return this.usersService.tourPending(req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/tour-done')
+  tourDone(@Request() req: any) {
+    return this.usersService.tourDone(req.user.userId);
   }
 
   @UseGuards(JwtAuthGuard)

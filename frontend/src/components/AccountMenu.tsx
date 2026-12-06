@@ -1,4 +1,5 @@
 import TelegramLogo from './TelegramLogo';
+import { START_TOUR_EVENT } from './WelcomeTour';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -118,6 +119,7 @@ export default function AccountMenu({ userId, profile, open, onClose, onStatus, 
           <Link key={to} to={to} role="menuitem" onClick={onClose}><span aria-hidden>{icon}</span>{label}</Link>
         ))}
         {family?.onSwitch && <button type="button" role="menuitem" onClick={() => { onClose(); family.onSwitch?.(); }}><span aria-hidden>↔</span>Changer de profil</button>}
+        <button type="button" role="menuitem" onClick={() => { onClose(); window.dispatchEvent(new Event(START_TOUR_EVENT)); }}><span aria-hidden>🧭</span>Revoir la visite guidée</button>
         <button type="button" role="menuitem" onClick={onStatus}><span aria-hidden>🟢</span>Changer mon statut</button>
         <button type="button" role="menuitem" onClick={onLogout}><span aria-hidden>⎋</span>Se déconnecter</button>
       </div>

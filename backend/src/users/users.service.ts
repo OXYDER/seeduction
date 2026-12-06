@@ -102,6 +102,18 @@ export class UsersService {
     return { dmPrivacy: value };
   }
 
+  /** Visite guidée : proposée une seule fois, aux comptes créés depuis moins de 14 jours (les membres déjà installés ne la voient pas, mais peuvent la revoir depuis leur menu). */
+  async tourPending(userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { tourSeenAt: true, createdAt: true, parentId: true, profileType: true } });
+    if (!u || u.parentId || u.profileType === 'BOT') return { pending: false };
+    return { pending: !u.tourSeenAt && Date.now() - u.createdAt.getTime() < 14 * 86_400_000 };
+  }
+
+  async tourDone(userId: string) {
+    await this.prisma.user.updateMany({ where: { id: userId, tourSeenAt: null }, data: { tourSeenAt: new Date() } });
+    return { done: true };
+  }
+
   /** Affichage par défaut des listes de torrents (chaque page peut ensuite être changée ponctuellement par le membre). */
   async setDefaultView(userId: string, view: string) {
     if (!VIEW_VALUES.includes(view)) throw new BadRequestException('Affichage inconnu');

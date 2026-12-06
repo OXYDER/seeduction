@@ -56,6 +56,7 @@ import AccountMenu from './AccountMenu';
 import SeedObligations from './SeedObligations';
 import PotBoostBar from './PotBoostBar';
 import TvInviteBar from './TvInviteBar';
+import WelcomeTour, { ACCOUNT_MENU_EVENT } from './WelcomeTour';
 import { useTheme } from '../lib/theme';
 import { PRESENCE_OPTIONS } from '../lib/presence';
 
@@ -325,6 +326,12 @@ function LayoutInner() {
   const supportStaff = useSupport((s) => s.staff);
   const refreshSupport = useSupport((s) => s.refreshBadge);
   const [accountOpen, setAccountOpen] = useState(false);
+  // La visite guidée ouvre et referme le menu du compte pour le montrer.
+  useEffect(() => {
+    const on = (e: Event) => setAccountOpen(!!(e as CustomEvent).detail);
+    window.addEventListener(ACCOUNT_MENU_EVENT, on);
+    return () => window.removeEventListener(ACCOUNT_MENU_EVENT, on);
+  }, []);
   const newsUnseen = useNewsUnseen((s) => s.unseen);
   const refreshNews = useNewsUnseen((s) => s.refresh);
   useEffect(() => {
@@ -913,6 +920,7 @@ function LayoutInner() {
         <BrowserNotifications />
         <IdleWatcher />
         <NotificationAutoRead />
+        <WelcomeTour rules={{ seedHours: econ?.hnrSeedHours ?? 72, ratio: econ?.hnrRatio ?? 1, minRatio: econ?.minRatio ?? 0.5 }} />
       </div>
     );
   }

@@ -4994,3 +4994,21 @@ body:has(.mini-live) button.to-top { bottom: 270px; }
 /* Freeleech : la pastille des listes et la ligne de la fiche d'un torrent. */
 :root:root .badge.freeleech.fl-tag { display: inline-block; white-space: nowrap; padding: 2px 7px; border: 0; border-radius: 4px; background: #22c55e; color: #03210f; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.45; text-shadow: none; box-shadow: none; }
 .fl-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid rgba(78, 224, 160, 0.45); border-radius: 9px; background: rgba(20, 83, 45, 0.82); color: #eafff4; font-size: 13px; line-height: 1.45; }
+
+/* ── Visite guidée de bienvenue (WelcomeTour) ── */
+.wt-root { position: fixed; inset: 0; z-index: 2000; }
+.wt-spot { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(4, 5, 14, .78); outline: 2px solid var(--acc2, #c084fc); transition: all .25s ease; pointer-events: none; }
+.wt-dim-all { position: fixed; inset: 0; background: rgba(4, 5, 14, .78); }
+.wt-card { position: fixed; width: min(390px, calc(100vw - 24px)); background: #141836; border: 1px solid #3a3f78; border-radius: 14px; padding: 16px 18px 14px; box-shadow: 0 14px 50px rgba(0, 0, 0, .6); color: var(--text, #e8ecfb); }
+.wt-k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--acc2, #c084fc); font-weight: 700; }
+.wt-card h4 { margin: 4px 0 6px; font-size: 17px; }
+.wt-body p { margin: 0 0 10px; color: #c9d1ee; }
+.wt-body ul { margin: 0 0 10px; padding-left: 18px; color: #c9d1ee; }
+.wt-body .wt-dim { color: var(--text-dim, #98a2c6); font-size: 13px; }
+.wt-note { background: #1d2145; border-left: 3px solid #fbbf24; padding: 7px 10px; border-radius: 6px; margin: 0 0 10px; font-size: 13px; }
+.wt-foot { display: flex; align-items: center; gap: 8px; }
+.wt-dots { display: flex; gap: 6px; margin-right: auto; }
+.wt-dots i { width: 7px; height: 7px; border-radius: 50%; background: #3a3f78; }
+.wt-dots i.on { background: var(--acc2, #c084fc); width: 18px; border-radius: 6px; }
+.wt-foot button { padding: 6px 14px; }
+.wt-ghost { background: transparent !important; border-color: transparent !important; }
