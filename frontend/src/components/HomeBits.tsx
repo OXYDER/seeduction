@@ -245,7 +245,7 @@ export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
   const leeching = active.filter((t) => !t.isSeeder);
   const mb = (n: number) => { const g = n / 1024 ** 3; return g >= 1 ? `${g.toFixed(1).replace('.', ',')} Go` : `${Math.round(n / 1024 ** 2)} Mo`; };
 
-  const SHOWN = 3;
+  const SHOWN = 4;
   type DlItem = { key: string; node: JSX.Element };
   const downloads: DlItem[] = [
     ...leeching.map((t) => ({ key: `l${t.id}`, node: <Row key={t.id} to={`/torrents/${t.id}`} cover={t.coverImage} title={t.name} bar={{ pct: t.progress * 100, kind: 'dl' }} sub={`${mb(Number(t.size) || 0)} · ${Math.round(t.progress * 100)} %`} chip={{ text: 'En cours', tone: 'dl' }} /> })),
@@ -267,15 +267,21 @@ export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
         <SectionArt kind="down" />
         <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Téléchargements<Link to="/activity">Tout voir →</Link></h3>
 
+        <div className="fy-cols">
+        <div className="fy-col">
         <h4 className="fy-sub">Derniers téléchargements{downloads.length > 0 && <span>{leeching.length > 0 ? `${leeching.length} en cours` : ''}</span>}</h4>
         {downloads.length === 0 && done !== null && <p className="fy-empty">Aucun téléchargement pour le moment : tes téléchargements en cours et terminés apparaîtront ici.</p>}
         {(allDl ? downloads : downloads.slice(0, SHOWN)).map((d) => d.node)}
         <More total={downloads.length} shown={SHOWN} open={allDl} onToggle={() => setAllDl((v) => !v)} />
+        </div>
 
+        <div className="fy-col">
         <h4 className="fy-sub">Obligation de seeds{seedItems.length > 0 && <Link to="/activity?statut=seeding">{seedItems.length} à terminer</Link>}</h4>
         {seeds !== null && seedItems.length === 0 && <p className="fy-empty">Aucune obligation à terminer : tout ce que tu as téléchargé est déjà partagé assez longtemps.</p>}
         {(allSeeds ? seedItems : seedItems.slice(0, SHOWN)).map(seedRow)}
         <More total={seedItems.length} shown={SHOWN} open={allSeeds} onToggle={() => setAllSeeds((v) => !v)} />
+        </div>
+        </div>
       </section>
 
       <section className="fy-card fy-next">

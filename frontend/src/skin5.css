@@ -807,3 +807,32 @@ main.container:focus { outline: none; }
 .ref-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--acc1), var(--acc2)); }
 .th-sort { background: none; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
 .th-sort:hover { color: var(--acc-link); }
+
+/* Accueil « Pour toi » : lignes fines (une seule ligne par release) ; sur écran large, derniers téléchargements et obligation de seeds côte à côte. */
+:root .fy-grid.fy-2 .fy-card { padding: 10px 14px 12px; container-type: inline-size; }
+:root .fy-grid.fy-2 .fy-card h3 { margin: 0 0 6px; font-size: 14px; }
+:root .fy-grid.fy-2 .fy-row { gap: 9px; padding: 4px 0; }
+:root .fy-grid.fy-2 .fy-th { width: 22px; height: 32px; border-radius: 4px; }
+:root .fy-grid.fy-2 .fy-th.none { font-size: 12px; }
+:root .fy-grid.fy-2 .fy-t { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: center; }
+:root .fy-grid.fy-2 .fy-t b { grid-column: 1; grid-row: 1; font-size: 12.5px; }
+:root .fy-grid.fy-2 .fy-t small { grid-column: 2; grid-row: 1; font-size: 11.5px; white-space: nowrap; }
+:root .fy-grid.fy-2 .fy-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; margin: 0; }
+:root .fy-grid.fy-2 .fy-bar.ghost { display: none; }
+:root .fy-grid.fy-2 .fy-chip { font-size: 11px; padding: 1px 7px; }
+:root .fy-grid.fy-2 .fy-sub { margin: 8px 0 2px; padding-top: 8px; font-size: 11px; }
+:root .fy-grid.fy-2 .fy-more { margin: 4px 0 0; padding: 3px 10px; font-size: 12px; }
+:root .fy-grid.fy-2 .fy-help { margin: 0 0 6px; font-size: 12px; line-height: 1.4; }
+:root .fy-grid.fy-2 .fy-empty { font-size: 12px; line-height: 1.4; }
+:root .fy-grid.fy-2 .fy-next .ep { grid-template-columns: 46px minmax(0, 1fr); gap: 10px; padding-bottom: 4px; }
+:root .fy-grid.fy-2 .ep-th { width: 46px; border-radius: 6px; box-shadow: none; }
+:root .fy-grid.fy-2 .ep-t { gap: 2px; }
+:root .fy-grid.fy-2 .ep-t b { font-size: 14px; }
+:root .fy-grid.fy-2 .ep-t .muted, :root .fy-grid.fy-2 .ep-t .chip-ok { font-size: 12px; }
+:root .fy-grid.fy-2 .ep-t .sc-btn { justify-self: start; margin-top: 2px; padding: 3px 10px; font-size: 12px; }
+.fy-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 22px; }
+.fy-col { min-width: 0; }
+@container (min-width: 640px) {
+  .fy-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fy-cols .fy-sub { margin-top: 2px; padding-top: 0; border-top: 0; }
+}
