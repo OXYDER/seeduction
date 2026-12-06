@@ -1371,7 +1371,7 @@ export class MetadataService {
    * correspondance sûre ou en cas d'erreur : on ne rattache jamais une fiche au hasard (les cas douteux sont proposés à la vérification manuelle).
    * La comparaison ignore les accents, la casse, la ponctuation, les ligatures (« Cœur » = « Coeur »), « & » = « and » et l'article du début (« The », « Le »...).
    */
-  async tmdbMatch(type: 'movie' | 'tv', title: string, year?: number): Promise<{ id: string; genreIds: number[]; title: string; year?: string } | null> {
+  async tmdbMatch(type: 'movie' | 'tv', title: string, year?: number): Promise<{ id: string; genreIds: number[]; title: string; year?: string; originalLanguage?: string } | null> {
     if (!this.tmdbKey || !title.trim()) return null;
     const wanted = titleKey(title);
     if (!wanted) return null;
@@ -1388,7 +1388,7 @@ export class MetadataService {
         for (const [language, query] of [...(['fr-CA', 'fr-FR', 'en-US'] as const).map((l) => [l, title] as const), ...(/oe/i.test(title) ? [['fr-CA', title.replace(/oe/gi, 'œ')] as const] : [])]) {
           const res = await this.fetchJson(`${TMDB_API}/search/${type}?query=${encodeURIComponent(query)}&language=${language}${extra}&api_key=${this.tmdbKey}`, 'TMDB');
           const hit = (res.results ?? []).find((r: any) => sameTitle(r) && yearOk(r, type === 'tv' && !!year && extra === ''));
-          if (hit) return { id: String(hit.id), genreIds: Array.isArray(hit.genre_ids) ? hit.genre_ids : [], title: String(hit.title ?? hit.name ?? title), year: dateOf(hit).slice(0, 4) || undefined };
+          if (hit) return { id: String(hit.id), genreIds: Array.isArray(hit.genre_ids) ? hit.genre_ids : [], title: String(hit.title ?? hit.name ?? title), year: dateOf(hit).slice(0, 4) || undefined, originalLanguage: hit.original_language ? String(hit.original_language) : undefined };
         }
       }
       // Second passage, toujours prudent : même titre au pluriel / singulier près, ou titre identique une fois le sous-titre retiré
@@ -1399,13 +1399,23 @@ export class MetadataService {
       for (const v of queries) {
         for (const hit of await this.tmdbPool(type, v.q)) {
           if (!hit.titles.some((t) => accepted.has(looseKey(t))) || !yearOk(hit.r, type === 'tv' && !!year)) continue;
-          return { id: hit.id, genreIds: Array.isArray(hit.r.genre_ids) ? hit.r.genre_ids : [], title: String(hit.r.title ?? hit.r.name ?? title), year: dateOf(hit.r).slice(0, 4) || undefined };
+          return { id: hit.id, genreIds: Array.isArray(hit.r.genre_ids) ? hit.r.genre_ids : [], title: String(hit.r.title ?? hit.r.name ?? title), year: dateOf(hit.r).slice(0, 4) || undefined, originalLanguage: hit.r.original_language ? String(hit.r.original_language) : undefined };
         }
       }
       return null;
     } catch {
       return null;
     }
+  }
+
+  /** Certains animés (surtout les adultes) n'ont aucun genre « Animation » sur TMDB mais portent le mot-clé « anime » : à vérifier pour une œuvre japonaise sans genre d'animation. */
+  async tmdbIsAnime(type: 'movie' | 'tv', id: string): Promise<boolean> {
+    if (!this.tmdbKey || !/^\d+$/.test(id)) return false;
+    try {
+      const res = await this.fetchJson(`${TMDB_API}/${type}/${id}/keywords?api_key=${this.tmdbKey}`, 'TMDB');
+      const list: { id?: number; name?: string }[] = res.results ?? res.keywords ?? [];
+      return list.some((k) => k.id === 210024 || /^(anime|hentai)$/i.test(String(k.name ?? '')));
+    } catch { return false; }
   }
 
   private async fetchJson(url: string, sourceName: string, headers?: Record<string, string>, body?: unknown): Promise<any> {

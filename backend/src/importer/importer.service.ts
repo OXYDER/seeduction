@@ -392,6 +392,14 @@ export class ImporterService {
     return null;
   }
 
+  /** Affine un film ou une série d'après sa fiche TMDB : les genres, puis, pour une œuvre japonaise sans genre d'animation, le mot-clé « anime ». */
+  private async refineWithTmdb(type: 'FILM' | 'SERIE', match: { id: string; genreIds: number[]; originalLanguage?: string }): Promise<ContentType> {
+    const refined = refineWithGenres(type, match.genreIds);
+    if (refined !== type || match.originalLanguage !== 'ja') return refined;
+    if (match.genreIds.some((g) => [99, 10764, 10767, 10763].includes(g))) return refined; // documentaire, téléréalité : déjà classé
+    return (await this.metadata.tmdbIsAnime(type === 'SERIE' ? 'tv' : 'movie', match.id)) ? (type === 'SERIE' ? 'ANIMATION_SERIE' : 'ANIMATION') : refined;
+  }
+
   /** Type de fiche à chercher pour un type de contenu (TMDB film / série, ThePornDB pour l'adulte), null si ce type n'a pas de fiche ou si la source n'est pas configurée. */
   ficheKindOf(type?: ContentType): 'FILM' | 'SERIE' | 'XXX' | null {
     if (!type) return null;
@@ -515,7 +523,7 @@ export class ImporterService {
         if (match) {
           meta = { kind: series ? 'SERIE' : 'FILM', id: match.id, title: match.title, year: match.year };
           if (cfg.autoCategory !== false && (type === 'FILM' || type === 'SERIE')) {
-            const refined = refineWithGenres(type, match.genreIds);
+            const refined = await this.refineWithTmdb(type, match);
             if (refined !== type) { how = how === 'flux RSS' ? 'flux RSS + TMDB' : 'TMDB'; type = refined; info.type = type; }
           }
         }
@@ -683,7 +691,7 @@ export class ImporterService {
       const match = await this.metadata.tmdbMatch(series ? 'tv' : 'movie', title, year);
       if (match) {
         meta = { kind: series ? 'SERIE' : 'FILM', id: match.id, title: match.title, year: match.year };
-        if (type === 'FILM' || type === 'SERIE') type = refineWithGenres(type, match.genreIds);
+        if (type === 'FILM' || type === 'SERIE') type = await this.refineWithTmdb(type, match);
       }
     }
     const leaves = await this.leaves();

@@ -65,4 +65,17 @@ describe('correspondance TMDB (import automatique)', () => {
     expect(res.length).toBeGreaterThan(0);
     expect(res[0]).toMatchObject({ id: '55', title: 'Zombie Car' });
   });
+
+  it("anime sans genre « Animation » : la langue d'origine est rendue, et le mot-clé « anime » le reconnaît", async () => {
+    (global as any).fetch = jest.fn(async (url: string) => {
+      if (url.includes('/tv/321/keywords')) return { ok: true, json: async () => ({ results: [{ id: 210024, name: 'anime' }] }) };
+      if (url.includes('/tv/322/keywords')) return { ok: true, json: async () => ({ results: [{ id: 1, name: 'drama' }] }) };
+      return reply([{ id: 321, name: 'The Guts', original_name: 'The Guts', first_air_date: '2005-01-01', genre_ids: [], original_language: 'ja' }]);
+    });
+    const svc = service();
+    expect(await svc.tmdbMatch('tv', 'The Guts', 2005)).toMatchObject({ id: '321', genreIds: [], originalLanguage: 'ja' });
+    expect(await svc.tmdbIsAnime('tv', '321')).toBe(true);
+    expect(await svc.tmdbIsAnime('tv', '322')).toBe(false);
+    expect(await svc.tmdbIsAnime('tv', '../x')).toBe(false);
+  });
 });
