@@ -57,3 +57,19 @@ describe('historique de visionnement', () => {
     expect(out.next).toEqual(new Date('2026-12-01T10:00:00Z'));
   });
 });
+
+describe('mon historique', () => {
+  it('sans profil : seulement mes propres visionnements', async () => {
+    const { service, prisma } = make([row({ userId: 'solo' })]);
+    await service.mine({ userId: 'solo', accountId: 'solo' }, {});
+    expect(prisma.playbackPosition.findMany.mock.calls[0][0].where.userId).toEqual({ in: ['solo'] });
+  });
+  it('profil principal : toute la famille ; un profil : seulement lui, même s\'il demande un autre profil', async () => {
+    const a = make([row({})]);
+    await a.service.mine({ userId: 'acc', accountId: 'acc' }, {});
+    expect(a.prisma.playbackPosition.findMany.mock.calls[0][0].where.userId).toEqual({ in: ['acc', 'kid'] });
+    const b = make([row({})]);
+    await b.service.mine({ userId: 'kid', accountId: 'acc' }, { profileId: 'acc' });
+    expect(b.prisma.playbackPosition.findMany.mock.calls[0][0].where.userId).toEqual({ in: ['kid'] });
+  });
+});

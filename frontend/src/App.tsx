@@ -59,6 +59,7 @@ const Admin = lazyPage(() => import('./pages/Admin'));
 const Moderation = lazyPage(() => import('./pages/Moderation'));
 import Profiles from './pages/Profiles';
 const Family = lazyPage(() => import('./pages/Family'));
+const MyHistory = lazyPage(() => import('./pages/MyHistory'));
 const Roadmap = lazyPage(() => import('./pages/Roadmap'));
 const Teams = lazyPage(() => import('./pages/Teams'));
 const TeamDetail = lazyPage(() => import('./pages/TeamDetail'));
@@ -131,6 +132,7 @@ export default function App() {
           <Route path="/admin" element={<Admin />} />
           <Route path="/moderation" element={<Moderation />} />
           <Route path="/family" element={<Family />} />
+          <Route path="/historique" element={<MyHistory />} />
           <Route path="/roadmap" element={<Roadmap />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/teams/:id" element={<TeamDetail />} />

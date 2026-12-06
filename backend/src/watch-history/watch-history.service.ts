@@ -25,6 +25,12 @@ export class WatchHistoryService {
     return this.list(query.profileId ? ids.filter((id) => id === query.profileId) : ids, query);
   }
 
+  /** Mon historique : un membre sans profil ne voit que ses propres visionnements ; le profil principal d'un compte famille voit aussi ceux de ses profils ; un profil voit les siens. */
+  async mine(user: { userId: string; accountId?: string }, query: HistoryQuery) {
+    if (!user.accountId || user.accountId === user.userId) return this.family(user.userId, query);
+    return this.list([user.userId], { ...query, profileId: undefined });
+  }
+
   /** L'équipe : tous les membres, ou ceux dont le pseudo (ou le nom de profil) contient la recherche, avec les profils de leur famille. */
   async everyone(query: HistoryQuery) {
     const q = String(query.q ?? '').trim().slice(0, 40);

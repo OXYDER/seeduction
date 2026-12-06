@@ -169,6 +169,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/jeux/defis', icon: '🏆', cls: 'c-chat', label: 'Défis', match: starts('/jeux/defis'), group: 'jeux', sideOnly: true },
   { to: '/jeux/quiz', icon: '❓', cls: 'c-chat', label: 'Quiz', match: starts('/jeux/quiz'), group: 'jeux', sideOnly: true },
   { to: '/profile', icon: '🪪', cls: 'c-home', label: 'Mon profil', match: starts('/profile'), group: 'perso', sideOnly: true },
+  { to: '/historique', icon: '🎬', cls: 'c-home', label: 'Mon historique', match: starts('/historique'), group: 'perso', sideOnly: true },
   { to: '/bonus', icon: '✦', cls: 'c-rules', label: 'Points bonus', match: starts('/bonus'), group: 'perso', sideOnly: true },
   { to: '/referrals', icon: '🎟️', cls: 'c-rules', label: 'Inviter un ami', match: starts('/referrals'), group: 'perso', sideOnly: true },
   { to: '/wiki', icon: '📖', cls: 'c-rules', label: 'Wiki', match: (p) => starts('/wiki')(p) || starts('/rules')(p), group: 'aide' },
