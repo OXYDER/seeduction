@@ -25,6 +25,7 @@ export default function BrowserNotifications() {
   const [perm, setPerm] = useState(notifyPermission());
   const [snoozed, setSnoozed] = useState(promptSnoozed);
   const [show, setShow] = useState(false);
+  const [blockedHint, setBlockedHint] = useState(false);
   const baseline = useRef<string | null>(null);
 
   // La demande n'apparaît qu'après quelques secondes de navigation, pas dès l'arrivée sur la page.
@@ -70,15 +71,29 @@ export default function BrowserNotifications() {
     let p: NotificationPermission = 'denied';
     try { p = await Notification.requestPermission(); } catch { /* navigateur ancien */ }
     setPerm(p);
+    // Le navigateur n'a rien accordé ni refusé (demande masquée, fermée ou bloquée en silence) : on ne redemande pas à chaque visite, on explique où l'autoriser.
+    if (p === 'default') { setBlockedHint(true); snooze(30); return; }
     if (p === 'granted') {
       try { localStorage.removeItem(SITE_NOTIFY_KEY); } catch { /* préférence facultative */ }
       useMessenger.getState().setSettings({ desktop: true });
       try { new Notification('Seeduction', { body: 'Notifications activées : tu seras prévenu des nouveaux messages et notifications.', icon: '/favicon.ico' }); } catch { /* idem */ }
     }
   }
-  function later() { setShow(false); setSnoozed(true); try { localStorage.setItem(PROMPT_KEY, String(Date.now() + LATER_MS)); } catch { /* idem */ } }
+  function snooze(days: number) { setSnoozed(true); try { localStorage.setItem(PROMPT_KEY, String(Date.now() + days * 24 * 3600 * 1000)); } catch { /* idem */ } }
+  function later() { setShow(false); snooze(LATER_MS / (24 * 3600 * 1000)); }
   function never() { setShow(false); setSnoozed(true); try { localStorage.setItem(PROMPT_KEY, 'never'); } catch { /* idem */ } }
 
+  if (blockedHint) {
+    return (
+      <div className="panel ornate notify-prompt" role="status">
+        <strong>🔔 Ton navigateur n'a pas affiché sa demande</strong>
+        <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 10px' }}>
+          Clique sur le cadenas à gauche de l'adresse du site, choisis « Notifications » puis « Autoriser ». Je ne te le redemanderai pas de sitôt.
+        </p>
+        <button type="button" className="secondary" onClick={() => setBlockedHint(false)}>OK</button>
+      </div>
+    );
+  }
   if (perm !== 'default' || snoozed || !show) return null;
   return (
     <div className="panel ornate notify-prompt" role="dialog" aria-label="Activer les notifications">

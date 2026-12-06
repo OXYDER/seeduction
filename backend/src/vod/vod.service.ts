@@ -192,7 +192,20 @@ export class VodService {
     const d = await this.decision(accountId);
     const reason = d.reason;
     const label = !reason ? null : isTemporaryAccess(reason) ? `${VOD_REASON_LABELS[reason]} : ${d.opening!.name}` : VOD_REASON_LABELS[reason];
-    return { eligible: !!reason, reason, label, rule: d.blocked ? this.refusal(d) : VOD_RULE_TEXT, blocked: d.blocked, until: isTemporaryAccess(reason) ? this.openingUntil(d) : null, promo: await this.promo().catch(() => null) };
+    return { eligible: !!reason, reason, label, rule: d.blocked ? this.refusal(d) : VOD_RULE_TEXT, blocked: d.blocked, until: isTemporaryAccess(reason) ? this.openingUntil(d) : null, appUsed: reason ? await this.appUsed(accountId) : null, promo: await this.promo().catch(() => null) };
+  }
+
+  /** Ce compte (ou un de ses profils) s'est-il déjà servi de l'application Android ? Un appareil connecté ou une lecture faite depuis l'application. Sert au bandeau qui invite à l'essayer. */
+  private async appUsed(accountId: string): Promise<boolean> {
+    try {
+      const profiles = await this.prisma.user.findMany({ where: { parentId: accountId }, select: { id: true } });
+      const ids = [accountId, ...profiles.map((p) => p.id)];
+      const [device, use] = await Promise.all([
+        this.prisma.vodDevice.findFirst({ where: { userId: accountId }, select: { id: true } }),
+        this.prisma.playerUse.findFirst({ where: { userId: { in: ids }, platform: 'ANDROID' }, select: { id: true } }),
+      ]);
+      return !!(device || use);
+    } catch { return true; } // dans le doute, on n'insiste pas
   }
 
   /** Ce que l'application demande, même sans droit au catalogue, pour prévenir quand il s'ouvre à tous. */

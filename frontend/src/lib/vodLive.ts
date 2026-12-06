@@ -14,7 +14,7 @@ export function backgroundWarning(d: Device): string | null {
   return `Seeduction TV est en arrière-plan sur « ${deviceLabel(d)} » : quelqu'un utilise peut-être autre chose. ${effect}`;
 }
 export interface VodPromo { movies: number; series: number; fresh: number; hoursWeek: number; covers: string[]; watchingNow: number }
-export interface VodStatus { eligible: boolean; reason: string | null; label: string | null; rule: string; blocked?: string | null; promo: VodPromo | null }
+export interface VodStatus { eligible: boolean; reason: string | null; label: string | null; rule: string; blocked?: string | null; /** Fin de l'ouverture à tous (accès temporaire seulement). */ until?: string | null; /** Le compte s'est déjà servi de l'application (null : pas d'accès). */ appUsed?: boolean | null; promo: VodPromo | null }
 
 /** Nom de l'appareil suivi de son emplacement s'il en a un : « Télé Google TV Streamer · Salon ». */
 export const deviceLabel = (d: { name: string; room?: string | null }) => (d.room ? `${d.name} · ${d.room}` : d.name);
