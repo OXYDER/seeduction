@@ -232,6 +232,7 @@ export default function Live() {
   const [skew, setSkew] = useState(0);
   const [archives, setArchives] = useState<LiveArchive[]>([]);
   const [selectedArchive, setSelectedArchive] = useState<LiveArchive | null>(null);
+  const [archivesOpen, setArchivesOpen] = useState(false);
   const loadArchives = useCallback(() => api.get('/live/archives').then((r) => {
     const items = Array.isArray(r.data?.items) ? r.data.items as LiveArchive[] : [];
     setArchives(items.filter((x) => x.ready));
@@ -332,6 +333,39 @@ export default function Live() {
         </div>
       )}
 
+      {archives.length > 0 && (
+        <section className="panel" style={{ display: 'grid', gap: 10 }}>
+          <div className="row" style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className={archivesOpen ? 'secondary' : ''} onClick={() => setArchivesOpen((v) => !v)}>
+              📼 {archivesOpen ? 'Masquer les reprises' : `Voir les reprises (${archives.length})`}
+            </button>
+            <button type="button" className="secondary" onClick={() => void loadArchives()} title="Actualiser les reprises">↻</button>
+          </div>
+          {archivesOpen && (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {archives.map((a) => (
+                <div key={a.id} style={{ display: 'grid', gap: 8, padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'grid', gap: 3, minWidth: 0 }}>
+                      <strong>{a.title}</strong>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        {a.startedAt ? longDate(a.startedAt, tz) + ' · ' + hm(a.startedAt, tz) : 'Date inconnue'}
+                        {' · '}{Math.floor(a.durationSeconds / 60)} min
+                        {' · '}{(a.sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} Go
+                      </span>
+                    </div>
+                    <button type="button" className={selectedArchive?.id === a.id ? 'secondary' : ''} onClick={() => setSelectedArchive(selectedArchive?.id === a.id ? null : a)}>
+                      {selectedArchive?.id === a.id ? 'Fermer' : '▶ Revoir'}
+                    </button>
+                  </div>
+                  {selectedArchive?.id === a.id && <ArchivePlayer url={a.playbackUrl} />}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {page.showCalendar && (
         <LiveCalendar
           events={s.events}
@@ -358,42 +392,6 @@ export default function Live() {
         </div>
       )}
 
-      <section className="panel" style={{ display: 'grid', gap: 10 }}>
-        <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <strong>📼 Matchs et diffusions enregistrés</strong>
-          <button type="button" className="secondary" onClick={() => void loadArchives()}>↻ Actualiser</button>
-        </div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Les diffusions programmées sont enregistrées automatiquement, même lorsqu'aucun membre ne regarde le direct.
-        </p>
-        {archives.length === 0 ? (
-          <span className="muted">Aucune archive terminée pour le moment.</span>
-        ) : (
-          <div style={{ display: 'grid', gap: 8 }}>
-            {archives.map((a) => (
-              <div key={a.id} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--border)' }}>
-                <div style={{ display: 'grid', gap: 3, minWidth: 0 }}>
-                  <strong>{a.title}</strong>
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    {a.startedAt ? longDate(a.startedAt, tz) + ' · ' + hm(a.startedAt, tz) : 'Date inconnue'}
-                    {' · '}{Math.floor(a.durationSeconds / 60)} min
-                    {' · '}{(a.sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} Go
-                  </span>
-                </div>
-                <button type="button" className={selectedArchive?.id === a.id ? 'secondary' : ''} onClick={() => setSelectedArchive(selectedArchive?.id === a.id ? null : a)}>
-                  {selectedArchive?.id === a.id ? 'Fermer' : '▶ Revoir'}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {selectedArchive && (
-          <div style={{ display: 'grid', gap: 8 }}>
-            <strong>{selectedArchive.title}</strong>
-            <ArchivePlayer url={selectedArchive.playbackUrl} />
-          </div>
-        )}
-      </section>
     </div>
   );
 }

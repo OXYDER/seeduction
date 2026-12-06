@@ -1,6 +1,7 @@
 package org.seeduction.player
 
 import android.content.Intent
+import androidx.appcompat.app.AlertDialog
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.Gravity
@@ -135,7 +136,13 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         if (!d.available) col.addView(note("Les données de la LNH sont momentanément indisponibles."))
         var main: View? = null
         if (g != null) main = featuredCard(d, g, now)
-        else if (d.direct.live) main = act.pillButton("En direct : " + d.direct.title, R.drawable.ic_play, true) { open(0) }.also { col.addView(it, LinearLayout.LayoutParams(WC, WC)) }
+        else if (d.direct.live) main = act.pillButton("En direct : " + d.direct.title, R.drawable.ic_play, true) { open(0) }
+        if (main != null || archives.isNotEmpty()) {
+            val actions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false }
+            main?.let { actions.addView(it, LinearLayout.LayoutParams(WC, WC).apply { rightMargin = act.dp(if (archives.isNotEmpty()) 8 else 0) }) }
+            if (archives.isNotEmpty()) actions.addView(archiveButton())
+            col.addView(actions, LinearLayout.LayoutParams(WC, WC).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        }
 
         val upcoming = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         upcoming.addView(heading("Prochains matchs"))
@@ -152,45 +159,28 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
             two.addView(past, LinearLayout.LayoutParams(0, WC, 1f))
             col.addView(two, LinearLayout.LayoutParams(MP, WC))
         } else { col.addView(upcoming); col.addView(past) }
-        col.addView(archiveSection(), LinearLayout.LayoutParams(MP, WC))
         tick()
         if (!first) scroller.post { scroller.scrollTo(0, y) }
         if (tv && (first || hadFocus)) main?.let { m -> m.post { if (m.isAttachedToWindow) m.requestFocus() } }
     }
 
-    /** Les reprises des diffusions de hockey, directement sous les résultats. */
-    private fun archiveSection(): View = LinearLayout(act).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(heading("Reprises des matchs"))
-        addView(note("Les trois dernières diffusions enregistrées sont conservées sur le serveur."))
-        if (archives.isEmpty()) {
-            addView(note(archiveError ?: "Aucune reprise disponible pour le moment. Les matchs enregistrés apparaîtront ici après leur diffusion."))
-        } else {
-            archives.forEach { archive ->
-                val card = LinearLayout(act).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = roundRect(Ui.SURFACE, act.dpf(8f), Ui.LINE, act.dp(1))
-                    setPadding(act.dp(14), act.dp(12), act.dp(14), act.dp(12))
-                    clipChildren = false
-                    layoutParams = LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = act.dp(8) }
-                }
-                card.addView(act.label(archive.title, if (tv) 17f else 15f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
+    /** Bouton d'accès aux reprises : absent quand aucune archive prête n'est disponible. */
+    private fun archiveButton(): View = act.pillButton("Reprises (${archives.size})", R.drawable.ic_play, true) {
+        val items = archives
+        AlertDialog.Builder(act)
+            .setTitle("Reprises des matchs")
+            .setItems(items.map { archive ->
                 val date = archive.startedAt?.let { parseIso(it)?.let { ms -> gameDay(ms) + " · " + gameTime(ms) } } ?: "Date inconnue"
-                val duration = if (archive.durationSeconds > 0) {
-                    val mins = archive.durationSeconds / 60
-                    if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "${mins} min"
-                } else "Durée inconnue"
-                val size = if (archive.sizeBytes >= 1024L * 1024 * 1024) String.format(java.util.Locale.CANADA, "%.2f Go", archive.sizeBytes / (1024.0 * 1024 * 1024))
-                    else String.format(java.util.Locale.CANADA, "%.0f Mo", archive.sizeBytes / (1024.0 * 1024))
-                card.addView(act.label("$date  ·  $duration  ·  $size", 11.5f, Ui.MUTED).apply { setPadding(0, act.dp(5), 0, act.dp(10)) })
-                card.addView(act.pillButton("Regarder la reprise", R.drawable.ic_play, true) {
+                "${archive.title}  ·  $date"
+            }.toTypedArray()) { _, which ->
+                items.getOrNull(which)?.let { archive ->
                     act.startActivity(Intent(act, LiveActivity::class.java)
                         .putExtra(LiveActivity.EXTRA_ARCHIVE_URL, archive.playbackUrl)
                         .putExtra(LiveActivity.EXTRA_ARCHIVE_TITLE, archive.title))
-                }, LinearLayout.LayoutParams(WC, WC))
-                addView(card)
+                }
             }
-        }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun heading(text: String) = act.sectionTitle(text, 12.5f).apply { layoutParams = LinearLayout.LayoutParams(WC, WC).apply { topMargin = act.dp(20); bottomMargin = act.dp(8) } }
@@ -233,7 +223,12 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         if (watch) main = act.pillButton("Regarder en direct", R.drawable.ic_play, true) { open(g.id) }
         else if (g.broadcast && waitingRoomOpen(g, now)) main = act.pillButton("Salle d'attente du direct", R.drawable.ic_play, true) { open(g.id) }
         else if (d.direct.live) main = act.pillButton("En direct : " + d.direct.title, R.drawable.ic_play, false) { open(0) }
-        main?.let { card.addView(it, LinearLayout.LayoutParams(WC, WC).apply { topMargin = act.dp(10) }) }
+        if (main != null || archives.isNotEmpty()) {
+            val actions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false }
+            main?.let { actions.addView(it, LinearLayout.LayoutParams(WC, WC).apply { rightMargin = act.dp(if (archives.isNotEmpty()) 8 else 0) }) }
+            if (archives.isNotEmpty()) actions.addView(archiveButton())
+            card.addView(actions, LinearLayout.LayoutParams(WC, WC).apply { topMargin = act.dp(10) })
+        }
 
         val lines = mutableListOf<String>()
         if (g.state != "FINAL" && g.state != "PPD") {
