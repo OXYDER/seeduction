@@ -90,7 +90,8 @@ export default function Browse() {
   const listSeq = useRef(0);
   const [scroll, setScroll] = useState({ key: '', page: 1 });
   // Les filtres sont ouverts par défaut sur ordinateur, fermés sur téléphone (ils prendraient tout l'écran avant la liste) ; le choix du membre est ensuite retenu.
-  const [showFilters, setShowFilters] = useState(() => { try { const saved = localStorage.getItem('browse-filters'); return saved ? saved === 'open' : !window.matchMedia('(max-width: 760px)').matches; } catch { return true; } });
+  // Fermés à la première visite : le membre trouve le bouton « Filtres » s'il en veut ; ensuite, son dernier choix est retenu.
+  const [showFilters, setShowFilters] = useState(() => { try { return localStorage.getItem('browse-filters') === 'open'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem('browse-filters', showFilters ? 'open' : 'closed'); } catch { /* navigation privée */ } }, [showFilters]);
   const [showSort, setShowSort] = useState(false);
   const [closedCatId, setClosedCatId] = useState<string | null>(null);
