@@ -85,9 +85,19 @@ class VodHomeActivity : AppCompatActivity() {
         root = FrameLayout(this).apply { background = AmbientDrawable() }
         val outer = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         setContentView(outer)
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (prefs.vodToken != null && !gateShown && current != "home") select("home") else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
-        })
+        val back = object : OnBackPressedCallback(true) {
+            /** Retour : d'abord remonter en haut d'un long défilement, puis revenir à l'Accueil, et à l'Accueil demander avant de quitter. */
+            override fun handleOnBackPressed() {
+                when (backStep(scrolledFar(), current == "home" || !catalogShown())) {
+                    BackStep.TOP -> goToTop()
+                    BackStep.HOME -> select("home")
+                    BackStep.CONFIRM_EXIT -> confirmExit()
+                }
+            }
+        }
+        backCallback = back
+        onBackPressedDispatcher.addCallback(this, back)
+        outer.viewTreeObserver.addOnScrollChangedListener { topPill?.update(scrolledFar()) }
         render()
         // Noté avant le traitement du lien, qui retire ses indications une fois lues.
         val opening = savedInstanceState == null
@@ -108,6 +118,45 @@ class VodHomeActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("askingPermissions", askingPermissions)
+    }
+
+    private var backCallback: OnBackPressedCallback? = null
+    private var topPill: TopPill? = null
+    private var exitDialog: AlertDialog? = null
+
+    /** Le catalogue est à l'écran (pas la connexion, ni le choix du profil). */
+    private fun catalogShown() = prefs.vodToken != null && !gateShown && holder != null
+
+    private fun scrolledFar() = catalogShown() && farFromTop(screens[current]?.scrollOffset() ?: 0, screenH())
+
+    /** Remonte l'écran en haut et, à la télécommande, remet la sélection sur l'onglet du menu. */
+    private fun goToTop() {
+        screens[current]?.scrollToTop()
+        topPill?.update(false)
+        if (isTv()) navItems.firstOrNull { it.key == current }?.box?.requestFocus()
+    }
+
+    /** « Quitter Seeduction TV ? » : la sélection est sur « Rester », pour qu'un Retour de trop ne ferme pas l'application. */
+    private fun confirmExit() {
+        if (exitDialog?.isShowing == true) return
+        val dialog = AlertDialog.Builder(this).setTitle("Quitter Seeduction TV ?").setMessage("L'application va se fermer.")
+            .setPositiveButton("Rester", null)
+            .setNegativeButton("Quitter") { _, _ ->
+                val back = backCallback ?: return@setNegativeButton
+                // Le Retour habituel (fermer, ou passer en arrière-plan) ; la confirmation revient ensuite pour le prochain Retour.
+                back.isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                back.isEnabled = true
+            }.create()
+        exitDialog = dialog
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
+    }
+
+    /** La touche Menu : tout en haut, sur le menu. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU && intro == null && catalogShown() && event.repeatCount == 0) { goToTop(); return true }
+        return super.onKeyDown(keyCode, event)
     }
 
     /** Pendant l'intro, une touche de la télécommande la passe (sans agir sur l'écran caché derrière). */
@@ -349,7 +398,7 @@ class VodHomeActivity : AppCompatActivity() {
         deviceJob?.cancel()
         root.removeAllViews()
         screens.clear()
-        holder = null; nav = null; navItems = emptyList()
+        holder = null; nav = null; navItems = emptyList(); topPill = null
         gateShown = false
         if (prefs.vodToken == null) { AdultGate.lock(); ProfileGate.chosen = false; current = "home"; renderLogin(); return }
         if (ProfileGate.pending(prefs)) { renderGate(); return }
@@ -374,6 +423,8 @@ class VodHomeActivity : AppCompatActivity() {
             col.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))); col.addView(bar)
         }
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Au doigt : la pastille « Haut » par-dessus l'écran, au-dessus de la barre du bas.
+        topPill = if (tv) null else TopPill(this) { goToTop() }.also { it.attachTo(root, 76) }
         drawNav()
         if (current == "xxx" && !AdultGate.isOpen) current = "home"
         select(current)
@@ -481,6 +532,7 @@ class VodHomeActivity : AppCompatActivity() {
             if (changed) target.view.riseIn(0, 22)
         }
         paintNav()
+        topPill?.update(scrolledFar())
         target.onShow()
     }
 

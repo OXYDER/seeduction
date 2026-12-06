@@ -429,6 +429,10 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
 
     val isEmpty: Boolean get() = adapter.itemCount == 0 && !loading
 
+    /** De combien de pixels la grille est défilée, et retour immédiat au début (la liste peut compter des centaines de titres : pas d'animation). */
+    fun offset(): Int = recycler.computeVerticalScrollOffset()
+    fun toTop() { recycler.stopScroll(); recycler.scrollToPosition(0) }
+
     private fun say(text: String, retry: (() -> Unit)? = null) {
         message.text = text; message.visibility = View.VISIBLE
         message.setOnClickListener(if (retry == null) null else View.OnClickListener { retry() })

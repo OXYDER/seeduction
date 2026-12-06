@@ -689,6 +689,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Quand une autre version du même film ou épisode existe, un bouton propose de [b]continuer au même moment[/b] (ta langue d’abord, ou une version plus légère si ta connexion est lente). La qualité et la taille peuvent différer ; sur une version longue ou montée autrement, la position est approximative et l’application le dit. Rien ne change sans que tu le choisisses.\n` +
         `• La position suit aussi quand tu reviens plus tard : une version que personne ne partage plus laisse sa place à la plus proche, au même moment.\n` +
         `• [b]Sans le site[/b] : un film ou un épisode complet sur l’appareil se lit quand même, sans seeders. Si Seeduction ne répond pas, l’accueil montre [b]Disponible sur cet appareil[/b] (pas sur un profil enfant, ni la section XXX ; un compte famille doit d’abord avoir choisi son profil, ce qui demande le site). Une version retirée du site est supprimée de l’appareil, avec un message.\n` +
+        `• [b]Après une coupure[/b] (version 1.15.1 ou plus) : si la lecture s’arrête parce qu’une partie du film n’est pas arrivée, elle repart [b]toute seule au même moment[/b] dès que les données reviennent (trois fois au plus).\n` +
         `\n` +
         `[b]Installer et se connecter[/b]\n` +
         `1. Télécharge l'application sur la page [url=/player]Seeduction TV[/url] et installe-la (autorise les « sources inconnues » : elle n'est pas sur le Play Store). Sur une télé ou une box, l'application [b]Downloader[/b] avec le code [b]3052561[/b] est la plus simple : [url=/wiki/guide-installer-sdtv]le tutoriel pas à pas[/url].\n` +
@@ -699,6 +700,16 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Les onglets : [b]Accueil[/b], [b]Films[/b], [b]Séries[/b] et [b]Recherche[/b] (et [b]XXX[/b] si tu as activé le contenu pour adultes, voir plus bas). En haut à droite : ton [b]statut[/b] (VIP Donateur avec sa date de fin, ou Uploader, Membre fondateur…, sans expiration) et ton [b]avatar[/b] du site (ton initiale si tu n'en as pas), qui ouvre les [b]Paramètres[/b].\n` +
         `• [b]Ma liste[/b] : sur la fiche d'un titre, « + Ma liste » le garde sur l'accueil. Ce sont les mêmes [url=/favorites]favoris[/url] que sur le site.\n` +
         `• Sur télé, la grande image du haut suit l'affiche sélectionnée : son décor, son année, ses genres et son résumé.\n` +
+        `• [b]Remonter en haut[/b] (version 1.16.0 ou plus) : après un long défilement, la touche [b]Retour[/b] (ou [b]Menu[/b]) remonte d'un coup tout en haut et met la sélection sur le menu ; un deuxième Retour revient à l'Accueil. Les listes « Tout voir » font de même. Au doigt, une pastille [b]Haut[/b] apparaît.\n` +
+        `• [b]Quitter[/b] : à l'Accueil, Retour demande « Quitter Seeduction TV ? » ([b]Rester[/b] est sélectionné d'avance), pour qu'un Retour de trop ne ferme pas l'application.\n` +
+        `\n` +
+        `[b]Passer les débuts et les génériques[/b] (version 1.16.0 ou plus pour les deux derniers points)\n` +
+        `• Quand l'intro ou le générique est connu (chapitres du fichier, sinon repères de la base communautaire TheIntroDB gardés sur Seeduction), le bouton [b]Passer l'intro[/b] ou [b]Passer le générique[/b] apparaît ; sur télé, OK le déclenche.\n` +
+        `• Quand aucun repère d'intro n'est connu, les premières minutes d'un film ou d'un épisode long proposent [b]Avancer de 90 s[/b] avec les commandes (sur télé : OK, puis flèche haut).\n` +
+        `• Dans les [b]Paramètres > Intros[/b], [b]Passer automatiquement[/b] saute l'intro toute seule, une fois par lecture, quand elle est connue. Les génériques de fin restent à toi.\n` +
+        `\n` +
+        `[b]Et maintenant ?[/b] (version 1.16.0 ou plus)\n` +
+        `• À la fin d'un film (ou du dernier épisode d'une série), un écran propose jusqu'à quatre titres proches de ce que tu viens de regarder, avec la raison de chacun (« Même saga que… », « Réalisé par… », « Comme … · genre »). Seulement ce que ton profil a le droit de voir ; rien depuis la section XXX, et rien du tout quand aucun titre ne ressemble vraiment.\n` +
         `\n` +
         `[b]Profils de la famille : « Qui regarde ? »[/b]\n` +
         `• Si le [url=/wiki/guide-compte-famille]compte famille[/url] est activé, l'application demande [b]qui regarde[/b] à son ouverture (et après 30 minutes loin d'elle). Chaque profil garde ses [b]lectures en cours[/b] et ses favoris. Pour en changer : Paramètres > Changer de profil.\n` +

@@ -912,6 +912,24 @@ export class VodService {
     return { removed, seeders: removed ? 0 : current.seeders, bitrateMbps: Math.round((size * 8) / (minutes * 60) / 1e5) / 10, best: out(best), lighter: out(lighter) };
   }
 
+  /**
+   * « Et maintenant ? » à la fin d'un film : quelques titres proches de celui qu'on vient de regarder, chacun avec sa raison (« Même saga que… », « Réalisé par… »).
+   * Seulement ce que ce profil a le droit de voir ; rien pour la section XXX (le titre ne s'affiche pas hors de sa section). Liste vide quand rien ne ressemble vraiment.
+   */
+  async after(viewer: VodViewer, torrentId: string) {
+    await this.assertAccess(viewer.accountId);
+    const id = String(torrentId ?? '');
+    const group = await this.loadGroup(viewer, id, true).catch((e) => { if (e instanceof NotFoundException) return null; throw e; });
+    if (!group || group.xxx) return { items: [] as (VodItem & { reason: string })[] };
+    const found = (await this.recommendations.forUser(viewer.userId, { basedOn: id, limit: 16 }).catch(() => [] as any[])) as any[];
+    const picks = found.filter((x) => x?.id && x.reason && x.reason !== 'Populaire en ce moment' && !group.rows.some((r: any) => r.id === x.id));
+    const cards = await this.idsRail(group.scope, picks.map((x) => x.id), 16);
+    const reasons = new Map<string, string>(picks.map((x) => [x.id as string, String(x.reason)]));
+    // Il faut une image pour faire de l'effet : celles qui en ont une d'abord, quatre au plus.
+    const shown = [...cards.filter((c) => c.backdrop || c.cover), ...cards.filter((c) => !c.backdrop && !c.cover)].slice(0, 4);
+    return { items: shown.map((c) => ({ ...c, reason: reasons.get(c.id) ?? '' })) };
+  }
+
   /** Les épisodes disponibles de la série à laquelle appartient ce torrent, avec la taille des saisons d'après la fiche. */
   private async seriesState(viewer: VodViewer, torrentId: string) {
     const { t, rows, xxx } = await this.loadGroup(viewer, torrentId);

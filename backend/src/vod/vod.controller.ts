@@ -215,6 +215,13 @@ export class VodController {
     return this.vod.alternatives(viewerOf(req), torrentId, fileIndex);
   }
 
+  /** Fin d'un film : des titres proches de celui qu'on vient de regarder, avec la raison de chacun. */
+  @UseGuards(JwtAuthGuard)
+  @Get('after')
+  after(@Query('torrentId') torrentId: string, @Req() req: any) {
+    return this.vod.after(viewerOf(req), torrentId);
+  }
+
   /** L'épisode suivant (sans en sauter un) ; dit s'il en manque un, et si une demande existe déjà. */
   @UseGuards(JwtAuthGuard)
   @Get('next')

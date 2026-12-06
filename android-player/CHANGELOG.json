@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.16.0",
+    "date": "2026-12-06",
+    "notes": [
+      "La touche Retour (ou Menu) remonte tout en haut d'un long défilement, sur le menu ; au doigt, une pastille « Haut » apparaît.",
+      "Quitter l'application demande d'abord une confirmation.",
+      "Sans repère d'intro connu, un bouton « Avancer de 90 s » est proposé au début d'un film ou d'un épisode. Nouveau réglage : passer automatiquement les intros.",
+      "À la fin d'un film, « Et maintenant ? » propose des titres proches de celui que tu viens de regarder, avec la raison de chacun."
+    ]
+  },
+  {
     "version": "1.15.2",
     "date": "2026-12-05",
     "notes": [

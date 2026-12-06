@@ -68,6 +68,7 @@
         </activity>
         <activity android:name=".VodTitleActivity" android:exported="false" />
         <activity android:name=".VodListActivity" android:exported="false" />
+        <activity android:name=".AfterActivity" android:exported="false" />
         <activity android:name=".VodSettingsActivity" android:exported="false" />
         <activity android:name=".PermissionsActivity" android:exported="false" />
         <activity android:name=".NetworkActivity" android:exported="false" />

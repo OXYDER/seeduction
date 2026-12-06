@@ -293,6 +293,11 @@ class Prefs(ctx: Context) {
         get() = p.getString("deviceKey", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("deviceKey", it).apply() }
 
     /** Version qu'on a choisi d'ignorer (« Ignorer cette version » dans la proposition de mise à jour). */
+    /** « Passer automatiquement les intros » : quand le repère de l'intro est connu, l'application la saute sans qu'on appuie. */
+    var autoSkipIntro: Boolean
+        get() = p.getBoolean("autoSkipIntro", false)
+        set(v) { p.edit().putBoolean("autoSkipIntro", v).apply() }
+
     var skippedVersion: String?
         get() = p.getString("skippedVersion", null)
         set(v) { p.edit().putString("skippedVersion", v).apply() }

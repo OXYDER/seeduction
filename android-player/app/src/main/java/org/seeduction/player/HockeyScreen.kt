@@ -49,6 +49,9 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         view.addView(veil, FrameLayout.LayoutParams(MP, MP))
     }
 
+    override fun scrollOffset() = scroller.scrollY
+    override fun scrollToTop() { scroller.smoothScrollTo(0, 0) }
+
     override fun onShow() {
         nextFetch = 0
         if (job?.isActive == true) return

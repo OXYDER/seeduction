@@ -114,6 +114,14 @@ class VodSettingsActivity : AppCompatActivity() {
             choice("Toujours la recommandée", "Lit tout de suite la plus belle qualité qui démarre vite et se lit sans coupure, d'après la taille, les partageurs et ta connexion.", !prefs.askQuality) { prefs.askQuality = false; render() },
         ))
 
+        // --- Intros
+        col.addView(section("Intros"))
+        col.addView(card(
+            choice("Me proposer de passer", "Le bouton « Passer l'intro » apparaît quand l'intro est connue : tu décides. Sinon, un bouton « Avancer de 90 s » est proposé au début.", !prefs.autoSkipIntro) { prefs.autoSkipIntro = false; render() },
+            divider(),
+            choice("Passer automatiquement", "Quand l'intro est connue, l'application la saute toute seule (une fois par lecture). Les génériques de fin restent à toi.", prefs.autoSkipIntro) { prefs.autoSkipIntro = true; render() },
+        ))
+
         // --- Langue et connexion
         col.addView(section("Langue et connexion"))
         fun setLang(v: String) { prefs.audioPref = v; render() }

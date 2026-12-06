@@ -6,9 +6,12 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,7 +52,8 @@ class VodListActivity : AppCompatActivity() {
         grid = list
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = AmbientDrawable() }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(10), dp(16), dp(6)) }
-        bar.addView(icon(R.drawable.ic_back, 24, Ui.TEXT).apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; contentDescription = "Retour"; tvFocus(24f) })
+        val backArrow = icon(R.drawable.ic_back, 24, Ui.TEXT)
+        bar.addView(backArrow.apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; contentDescription = "Retour"; tvFocus(24f) })
         bar.addView(ShimmerText(this).apply { text = title; textSize = 21f; typeface = Ui.black; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         col.addView(bar)
         if (search) {
@@ -70,7 +74,16 @@ class VodListActivity : AppCompatActivity() {
             field.requestFocus()
         }
         col.addView(list.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(col)
+        // Une longue liste : Retour remonte d'abord au début (puis quitte la liste), et au doigt la pastille « Haut » fait de même.
+        val far = { farFromTop(list.offset(), screenH()) }
+        val pill = TopPill(this) { list.toTop() }
+        list.recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() { override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { pill.update(far()) } })
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (far()) { list.toTop(); pill.update(false); if (isTv()) backArrow.requestFocus() } else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
+        })
+        setContentView(FrameLayout(this).apply { addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); pill.attachTo(this, 24) })
         if (xxx && !AdultGate.isOpen) unlockThenReload() else list.reset()
     }
 

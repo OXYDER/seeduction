@@ -120,7 +120,10 @@ class PlayerActivity : AppCompatActivity() {
     private var chapterPeekIndex = -1
     private val hidePeek = Runnable { chapterPeek?.visibility = View.GONE; chapterPeekIndex = -1 }
     private lateinit var skipBtn: TextView
-    private var skipMode = 0 // 0 : aucun bouton, 1 : « Passer l'intro », 2 : « Passer le générique »
+    private var skipMode = 0 // 0 : aucun bouton, 1 : « Passer l'intro », 2 : « Passer le générique », 3 : « Avancer de 90 s » (aucun repère d'intro connu)
+    /** Réglage « Passer automatiquement les intros » (lu au début de chaque lecture) ; `autoSkipped` : déjà fait pour cette lecture. */
+    private var autoSkipIntro = false
+    private var autoSkipped = false
     private var scaleIndex = 0
     /** Épisode de série : le lecteur propose le bon épisode suivant (jamais en sauter un) ; `scope` : « all », « season » ou vide. */
     private var series = false
@@ -571,7 +574,7 @@ class PlayerActivity : AppCompatActivity() {
                 watchedToEnd = true
                 info?.let { Prefs(this).savePosition(it.torrentId, it.fileIndex, 0) }
                 sendPing(finalPosition = true, playing = false)
-                if (series) resolveNext(auto = true) else finish()
+                if (series) resolveNext(auto = true) else endOfFilm()
             }
             MediaPlayer.Event.EncounteredError -> if (!resumeAfterCut()) showError("VLC n'arrive pas à lire ce fichier.")
         }
@@ -772,6 +775,7 @@ class PlayerActivity : AppCompatActivity() {
     /** Une fois la durée connue : chapitres du fichier, puis repères du site (TheIntroDB, déjà gardés sur le serveur). Sans repère sûr, aucun bouton n'apparaît. */
     private fun loadSegments(i: SessionInfo) {
         skip = null; skipMode = 0; skipBtn.visibility = View.GONE
+        autoSkipIntro = Prefs(this).autoSkipIntro; autoSkipped = false
         clearChapters()
         val token = Prefs(this).vodToken; val tid = i.torrentId
         lifecycleScope.launch {
@@ -798,11 +802,15 @@ class PlayerActivity : AppCompatActivity() {
             s == null || len <= 0 || loading.visibility == View.VISIBLE -> 0
             intro != null && pos >= intro.startMs && pos < (intro.endMs ?: 0L) - 1500 -> 1
             credits != null && pos >= credits.startMs && pos < len - 3000 -> 2
+            // Aucun repère d'intro : un saut simple, proposé avec les commandes pendant les premières minutes (OK, puis haut, à la télécommande).
+            intro == null && controls.visibility == View.VISIBLE && aheadOffered(pos, len) -> 3
             else -> 0
         }
+        // « Passer automatiquement » : une fois par lecture, sans bouton.
+        if (mode == 1 && autoSkipIntro && !autoSkipped) { autoSkipped = true; skipMode = 1; skipNow(); return }
         if (mode == skipMode) return
         skipMode = mode
-        skipBtn.text = if (mode == 1) "Passer l'intro" else "Passer le générique"
+        skipBtn.text = when (mode) { 1 -> "Passer l'intro"; 2 -> "Passer le générique"; else -> "Avancer de 90 s" }
         skipBtn.visibility = if (mode == 0) View.GONE else View.VISIBLE
     }
 
@@ -813,6 +821,7 @@ class PlayerActivity : AppCompatActivity() {
         when (skipMode) {
             1 -> s.intro?.endMs?.let { mp.time = it; flash("Intro passée") }
             2 -> if (lengthMs > 0) { lastPosMs = lengthMs; mp.time = lengthMs - 300 }
+            3 -> seekBy(90_000)
         }
         skipMode = 0; skipBtn.visibility = View.GONE
     }
@@ -849,7 +858,7 @@ class PlayerActivity : AppCompatActivity() {
         if (player == null || loading.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
         val visible = controls.visibility == View.VISIBLE
         // un bouton « Passer… » est affiché : OK le déclenche tout de suite (comme sur les grandes plateformes)
-        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && !visible && skipBtn.visibility == View.VISIBLE) { skipNow(); return true }
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && !visible && skipBtn.visibility == View.VISIBLE && skipMode != 3) { skipNow(); return true }
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { togglePause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
@@ -960,7 +969,7 @@ class PlayerActivity : AppCompatActivity() {
                         if (scope == "season" && curSeason != null && n.season != curSeason) { askNextSeason(r, n); return@launch }
                         if (auto) countdown(r, n) else playNextRef(r)
                     }
-                    r.status == "end" -> { Toast.makeText(this@PlayerActivity, "C'est la fin : plus d'épisode après celui-ci.", Toast.LENGTH_LONG).show(); if (auto) finish() }
+                    r.status == "end" -> if (auto) endOfFilm("C'est la fin : plus d'épisode après celui-ci.") else Toast.makeText(this@PlayerActivity, "C'est la fin : plus d'épisode après celui-ci.", Toast.LENGTH_LONG).show()
                     else -> showMissingDialog(r, auto, null)
                 }
             } catch (e: CancellationException) {
@@ -971,6 +980,20 @@ class PlayerActivity : AppCompatActivity() {
                 Toast.makeText(this@PlayerActivity, "Épisode suivant indisponible. " + userMessage(e), Toast.LENGTH_LONG).show()
                 if (auto) finish()
             }
+        }
+    }
+
+    /** Fin d'un film ou du dernier épisode : « Et maintenant ? » avec des titres proches s'il y en a, sinon on referme (avec le message, s'il y en a un). */
+    private fun endOfFilm(message: String? = null) {
+        val tid = info?.torrentId
+        val token = Prefs(this).vodToken
+        if (tid == null || token == null || isFinishing) { if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); finish(); return }
+        nextJob?.cancel()
+        nextJob = lifecycleScope.launch {
+            val items = try { VodApi.after(token, tid) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            if (items.isNotEmpty()) { AfterActivity.pending = items; startActivity(Intent(this@PlayerActivity, AfterActivity::class.java)) }
+            else if (message != null) Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_LONG).show()
+            finish()
         }
     }
 

@@ -32,6 +32,8 @@ class VodItem(
     val backdrop: String? = null, val epLabel: String? = null, val remainingMin: Int? = null,
     /** Section XXX. */
     val adult: Boolean = false,
+    /** « Et maintenant ? » : ce qui apparente ce titre à celui qu'on vient de regarder (« Même saga que… »). */
+    val reason: String? = null,
 )
 
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
@@ -128,7 +130,7 @@ private fun itemOf(o: JSONObject): VodItem {
         seeders = o.optInt("seeders"), health = o.str("health"), quality = o.str("quality"), percent = o.intOrNull("percent"),
         playTorrentId = play?.optString("torrentId")?.ifEmpty { null }, playFileIndex = play?.optInt("fileIndex", 0) ?: 0,
         type = o.str("type"), genres = (0 until gs.length()).map { gs.getString(it) }, synopsis = o.str("synopsis"), versions = o.optInt("versions"),
-        backdrop = o.str("backdrop"), epLabel = o.str("epLabel"), remainingMin = o.intOrNull("remainingMin"), adult = o.optBoolean("adult"),
+        backdrop = o.str("backdrop"), epLabel = o.str("epLabel"), remainingMin = o.intOrNull("remainingMin"), adult = o.optBoolean("adult"), reason = o.str("reason"),
     )
 }
 
@@ -422,6 +424,11 @@ object VodApi {
         val o = call("/alternatives?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=" + fileIndex, token, timeoutMs = 12000)
         fun alternative(key: String) = o.optJSONObject(key)?.let { Alternative(it.getString("torrentId"), it.optInt("fileIndex"), it.optLong("size"), it.optInt("seeders"), it.optString("quality"), it.str("language")) }
         Alternatives(o.optBoolean("removed"), o.optInt("seeders", -1), o.optDouble("bitrateMbps", 0.0).toFloat(), alternative("best"), alternative("lighter"))
+    }
+
+    /** Fin d'un film : quelques titres proches de celui qu'on vient de regarder, avec leur raison. Liste vide quand rien ne ressemble vraiment. */
+    suspend fun after(token: String, torrentId: String): List<VodItem> = withContext(Dispatchers.IO) {
+        itemsOf(call("/after?torrentId=" + SiteApi.enc(torrentId), token, timeoutMs = 6000).optJSONArray("items"))
     }
 
     suspend fun play(token: String, torrentId: String, fileIndex: Int): String = withContext(Dispatchers.IO) {

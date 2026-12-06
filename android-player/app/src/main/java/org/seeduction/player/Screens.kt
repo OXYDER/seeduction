@@ -30,6 +30,9 @@ import kotlin.coroutines.cancellation.CancellationException
 interface VodScreen {
     val view: View
     fun onShow() {}
+    /** De combien de pixels l'écran est défilé vers le bas (0 : en haut) ; sert à « remonter en haut » avec Retour, Menu ou la pastille. */
+    fun scrollOffset(): Int = 0
+    fun scrollToTop() {}
 }
 
 private fun fill() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -176,6 +179,9 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         veil.visibility = if (v == null) View.GONE else View.VISIBLE
         body.visibility = if (v == null) View.VISIBLE else View.INVISIBLE
     }
+
+    override fun scrollOffset() = scroller.scrollY
+    override fun scrollToTop() { scroller.smoothScrollTo(0, 0) }
 
     override fun onShow() {
         // Un chargement en cours se termine : le relancer l'annulerait pour rien.
@@ -390,6 +396,9 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
         }
     }
 
+    override fun scrollOffset() = grid.offset()
+    override fun scrollToTop() = grid.toTop()
+
     override fun onShow() { if (!started) { started = true; grid.reset() } }
 }
 
@@ -439,6 +448,9 @@ class SearchScreen(private val act: VodHomeActivity) : VodScreen {
         heading.text = if (q.isEmpty()) "Les plus regardés" else "Résultats"
         grid.reset()
     }
+
+    override fun scrollOffset() = grid.offset()
+    override fun scrollToTop() = grid.toTop()
 
     override fun onShow() {
         if (asked == null || grid.isEmpty) { asked = null; search(query) }
