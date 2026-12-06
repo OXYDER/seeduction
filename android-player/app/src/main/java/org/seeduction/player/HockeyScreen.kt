@@ -137,7 +137,7 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         var main: View? = null
         if (g != null) main = featuredCard(d, g, now)
         else if (d.direct.live) main = act.pillButton("En direct : " + d.direct.title, R.drawable.ic_play, true) { open(0) }
-        if (main != null || archives.isNotEmpty()) {
+        if (g == null && (main != null || archives.isNotEmpty())) {
             val actions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false }
             main?.let { actions.addView(it, LinearLayout.LayoutParams(WC, WC).apply { rightMargin = act.dp(if (archives.isNotEmpty()) 8 else 0) }) }
             if (archives.isNotEmpty()) actions.addView(archiveButton())
