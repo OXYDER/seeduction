@@ -12,6 +12,10 @@ Un lien `seeduction://live/<jeton>` (bouton « Ouvrir dans le lecteur Seeduction
 
 ## Construire l'APK
 
+**Règle impérative :** compiler le projet complet, avec tous les fichiers source présents. Ne jamais retirer, déplacer, renommer, commenter temporairement ou restaurer ensuite des fichiers pour « faire passer » la compilation. Cela produirait un APK incomplet et pourrait supprimer des fonctions, notamment les reprises des matchs dans Hockey.
+
+Si la compilation échoue, conserver tous les fichiers et corriger la vraie erreur Kotlin/Gradle. Relancer ensuite `./gradlew --no-daemon clean assembleRelease` et vérifier que les reprises de matchs sont toujours incluses. La CI GitHub compile désormais aussi l'APK complet à chaque push.
+
 Il faut Android Studio (ou le SDK Android 34 et un JDK 17+) ; rien d'autre n'est à installer, Gradle télécharge le reste.
 
 ```bash

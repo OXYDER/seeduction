@@ -102,3 +102,17 @@ jobs:
       - name: Journal du backend (en cas d'échec)
         if: failure()
         run: tail -n 120 /tmp/backend.log
+
+  android:
+    name: Android — compilation complète
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Compiler l'APK avec toutes les fonctionnalités
+        working-directory: android-player
+        run: ./gradlew --no-daemon assembleRelease
