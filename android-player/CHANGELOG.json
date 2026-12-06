@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.15.0",
+    "date": "2026-12-05",
+    "notes": [
+      "Quand la lecture bloque, l'application dit pourquoi en mots simples (connexion, site, version retirée, plus de partageurs, trop lent).",
+      "Une autre version du même film ou épisode est proposée, pour continuer au même moment.",
+      "Un film complet sur l'appareil se lit même si Seeduction ne répond pas ; l'accueil montre alors ce qui est disponible sur l'appareil.",
+      "Un message prévient quand une version retirée du site est supprimée de l'appareil.",
+      "L'écran de chargement n'affiche plus de détails techniques."
+    ]
+  },
+  {
     "version": "1.14.2",
     "date": "2026-12-05",
     "notes": [

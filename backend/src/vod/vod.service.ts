@@ -9,6 +9,7 @@ import { AdultService } from '../adult/adult.service';
 import { StreamService } from '../stream/stream.service';
 import { RecommendationsService } from '../torrents/recommendations.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
+import { episodeRefOf, matchingFile, pickAlternatives, type Alternative, type EpisodeRef } from '../common/utils/vod-switch';
 import { numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
 import { VOD_GRACE_MS } from '../common/utils/vod-event';
@@ -455,7 +456,7 @@ export class VodService {
     if (all.length === 0) return [];
     const [adultIds, rows] = await Promise.all([
       this.adult.adultCategoryIds(),
-      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } }),
+      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true, seeders: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } }),
     ]);
     const rowOf = new Map(rows.map((r) => [r.id, r]));
     const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && adultIds.includes(row.categoryId as string) === xxx && (!kids || isKidRelease(row.genres, row.metadata)); };
@@ -466,7 +467,9 @@ export class VodService {
     return [
       ...(cont.resume ?? []).filter(keep).map((r: any) => ({
         id: r.torrentId, title: titleFor(r), subtitle: [r.season != null && r.episode != null ? episodeLabel(r.season, r.episode) : '', r.percent != null ? `${r.percent} %` : ''].filter(Boolean).join(' · ') || undefined,
-        cover: r.cover ?? null, percent: r.percent ?? null, play: { torrentId: r.torrentId, fileIndex: r.fileIndex ?? 0 }, ...(r.season != null && r.episode != null ? { kind: 'serie' as const } : {}),
+        cover: r.cover ?? null, percent: r.percent ?? null,
+        // Plus personne ne partage cette version : la carte ouvre la fiche, qui propose les autres à la même position.
+        ...(rowOf.get(r.torrentId)?.seeders === 0 ? {} : { play: { torrentId: r.torrentId, fileIndex: r.fileIndex ?? 0 } }), ...(r.season != null && r.episode != null ? { kind: 'serie' as const } : {}),
         backdrop: backdropOf(r.torrentId),
         epLabel: r.season != null && r.episode != null ? `S${r.season}:E${r.episode}` : null,
         remainingMin: r.durationSeconds && r.positionSeconds != null ? Math.max(1, Math.round((r.durationSeconds - r.positionSeconds) / 60)) : null,
@@ -652,9 +655,10 @@ export class VodService {
   }
 
   /** Un contenu et toutes ses versions disponibles (même fiche, ou même titre) : la version demandée, la clé du contenu, les versions avec au moins un seeder. */
-  private async loadGroup(viewer: VodViewer, id: string) {
+  private async loadGroup(viewer: VodViewer, id: string, anyStatus = false) {
     const adultIds = await this.adult.adultCategoryIds();
-    const t: any = await this.prisma.torrent.findFirst({ where: { id, status: 'APPROVED' }, select: DETAIL_SELECT });
+    // `anyStatus` : retrouver les autres versions d'une release retirée (elle-même n'est jamais proposée à la lecture).
+    const t: any = await this.prisma.torrent.findFirst({ where: { id, ...(anyStatus ? {} : { status: 'APPROVED' as const }) }, select: DETAIL_SELECT });
     if (!t) throw new NotFoundException('Titre introuvable');
     const xxx = adultIds.includes(t.categoryId);
     const kid = await this.isKid(viewer);
@@ -700,7 +704,8 @@ export class VodService {
       where: { userId: viewer.userId, torrentId: { in: rows.map((r) => r.id) } }, // chaque profil a ses positions
       select: { torrentId: true, fileIndex: true, positionSeconds: true, durationSeconds: true },
     });
-    const progress = new Map(positions.map((p) => [`${p.torrentId}:${p.fileIndex}`, p]));
+    const progress = new Map<string, { positionSeconds: number; durationSeconds: number | null }>(positions.map((p) => [`${p.torrentId}:${p.fileIndex}`, p]));
+    await this.carryPositions(viewer.userId, t, rows, progress);
     const progressOf = (torrentId: string, fileIndex: number) => {
       const p = progress.get(`${torrentId}:${fileIndex}`);
       return p ? { percent: percentOf(p.positionSeconds, p.durationSeconds), remainingMin: remainingOf(p.positionSeconds, p.durationSeconds), positionSeconds: p.positionSeconds } : { percent: null, remainingMin: null, positionSeconds: 0 };
@@ -856,6 +861,55 @@ export class VodService {
       versions: versionsOut, ...(episodes ? { episodes } : {}), saga, similar,
       connection: { mbps: prefs.mbps ?? null, minutes },
     };
+  }
+
+  /** Les autres releases offertes qui contiennent le même film ou le même épisode. */
+  private sameContentOptions(rows: any[], ref: EpisodeRef | null): Alternative[] {
+    return rows.filter((r) => r.seeders >= 1).flatMap((r) => {
+      const file = matchingFile({ name: r.name, season: r.season, episode: r.episode, fileList: r.fileList, size: Number(r.size) }, ref);
+      return file ? [{ torrentId: r.id as string, fileIndex: file.fileIndex, size: file.size, seeders: r.seeders as number, resolution: r.resolution ?? null, language: r.language ?? null }] : [];
+    });
+  }
+
+  /** Une position prise sur une version qui n'est plus offerte (plus de seeder, retirée) passe à la version offerte la plus proche : « Reprendre » reste proposé. */
+  private async carryPositions(userId: string, t: any, rows: any[], progress: Map<string, { positionSeconds: number; durationSeconds: number | null }>) {
+    if (!t.metaSource || !t.metaExternalId) return;
+    const offered = rows.filter((r) => r.seeders >= 1);
+    if (!offered.length) return;
+    const left = await this.prisma.playbackPosition.findMany({
+      where: { userId, torrentId: { notIn: offered.map((r) => r.id as string) }, torrent: { metaSource: t.metaSource, metaExternalId: t.metaExternalId } },
+      orderBy: { updatedAt: 'desc' }, take: 40,
+      select: { fileIndex: true, positionSeconds: true, durationSeconds: true, torrent: { select: { id: true, name: true, season: true, episode: true, fileList: true, size: true, resolution: true, language: true } } },
+    });
+    for (const p of left) {
+      const options = this.sameContentOptions(offered, episodeRefOf(p.torrent, p.fileIndex));
+      if (options.some((o) => progress.has(`${o.torrentId}:${o.fileIndex}`))) continue; // une version offerte a déjà sa position
+      const { best } = pickAlternatives({ torrentId: p.torrent.id, size: Number(p.torrent.size), resolution: p.torrent.resolution, language: p.torrent.language }, options);
+      if (best) progress.set(`${best.torrentId}:${best.fileIndex}`, p);
+    }
+  }
+
+  /**
+   * La lecture d'une version bloque : combien la partagent encore, ce qu'elle demande comme débit, et quoi proposer à la place (même film ou même épisode).
+   * Demandé par l'application seulement quand ça bloque, une fois.
+   */
+  async alternatives(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown) {
+    await this.assertAccess(viewer.accountId);
+    const id = String(torrentId ?? '');
+    const current = await this.prisma.torrent.findUnique({ where: { id }, select: { name: true, season: true, episode: true, fileList: true, size: true, seeders: true, status: true, resolution: true, language: true, durationMinutes: true, metadata: true } });
+    const none = { removed: true, seeders: 0, bitrateMbps: null as number | null, best: null, lighter: null };
+    if (!current) return none;
+    const removed = current.status !== 'APPROVED';
+    // Un titre qui n'est pas offert à ce profil (ou qui n'est pas une vidéo) : rien à proposer. Le NIP manquant (423) remonte tel quel.
+    const group = await this.loadGroup(viewer, id, true).catch((e) => { if (e instanceof NotFoundException) return null; throw e; });
+    if (!group) return { ...none, removed };
+    const fileIndex = Math.max(0, Math.floor(Number(fileIndexRaw)) || 0);
+    const ref = episodeRefOf(current, fileIndex);
+    const size = matchingFile({ ...current, size: Number(current.size) }, ref)?.size ?? Number(current.size);
+    const minutes = Number(current.durationMinutes) || Number(metaOf(current).runtime) || (ref ? 45 : 110);
+    const { best, lighter } = pickAlternatives({ torrentId: id, size, resolution: current.resolution, language: current.language }, this.sameContentOptions(group.rows, ref));
+    const out = (o: Alternative | null) => (o ? { torrentId: o.torrentId, fileIndex: o.fileIndex, size: o.size, seeders: o.seeders, quality: qualityLabel(o.resolution), language: o.language } : null);
+    return { removed, seeders: removed ? 0 : current.seeders, bitrateMbps: Math.round((size * 8) / (minutes * 60) / 1e5) / 10, best: out(best), lighter: out(lighter) };
   }
 
   /** Les épisodes disponibles de la série à laquelle appartient ce torrent, avec la taille des saisons d'après la fiche. */

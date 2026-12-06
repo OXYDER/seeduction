@@ -159,7 +159,10 @@ class TorrentService : Service(), StreamSource {
         val ids = known.values.mapNotNull { it.torrentId }.distinct()
         if (ids.isEmpty()) return
         val gone = try { VodApi.gone(token, ids) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("vérification des partages impossible : " + e.message); return }
-        for (s in known.values.toList()) if (s.torrentId in gone && s.id != playingId) { Journal.log("plus offert sur le site, supprimé : " + shown(s)); remove(s.id, true) }
+        var removed = 0
+        for (s in known.values.toList()) if (s.torrentId in gone && s.id != playingId) { Journal.log("plus offert sur le site, supprimé : " + shown(s)); remove(s.id, true); removed++ }
+        // Dit clairement ce qui s'est passé, sans nom (certains titres peuvent être privés).
+        if (removed > 0) android.os.Handler(mainLooper).post { Toast.makeText(applicationContext, if (removed == 1) "Une version retirée du site a été supprimée de cet appareil." else "$removed versions retirées du site ont été supprimées de cet appareil.", Toast.LENGTH_LONG).show() }
     }
 
     private fun shown(s: SessionInfo) = if (s.adult) "vidéo privée" else s.name
@@ -206,7 +209,7 @@ class TorrentService : Service(), StreamSource {
             coverImage = play.coverImage ?: existing?.coverImage, passkey = passkey ?: existing?.passkey, addedAt = existing?.addedAt ?: now,
             completedAt = existing?.completedAt ?: 0, adult = play.adult || existing?.adult == true,
             vod = announce?.contains("vod=1") == true, usedAt = now, progress = existing?.progress ?: 0f, size = map.size,
-            uploaded = existing?.uploaded ?: 0, seededSeconds = existing?.seededSeconds ?: 0, torrentSize = existing?.torrentSize ?: 0,
+            uploaded = existing?.uploaded ?: 0, seededSeconds = existing?.seededSeconds ?: 0, torrentSize = existing?.torrentSize ?: 0, label = existing?.label,
         )
         val entry = Entry(info, handle, map)
         known[id] = info

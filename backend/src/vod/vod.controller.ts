@@ -208,6 +208,13 @@ export class VodController {
     res.end(SPEEDTEST_BYTES);
   }
 
+  /** La lecture d'une version bloque : son état et les autres versions à proposer. */
+  @UseGuards(JwtAuthGuard)
+  @Get('alternatives')
+  alternatives(@Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Req() req: any) {
+    return this.vod.alternatives(viewerOf(req), torrentId, fileIndex);
+  }
+
   /** L'épisode suivant (sans en sauter un) ; dit s'il en manque un, et si une demande existe déjà. */
   @UseGuards(JwtAuthGuard)
   @Get('next')

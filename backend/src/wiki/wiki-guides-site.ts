@@ -684,6 +684,12 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Ce que tu télécharges pendant une lecture n'est [b]pas compté[/b] dans ton ratio, et aucune obligation de partage ni « hit & run » n'en naît.\n` +
         `• Seuls ceux qui [b]seedent[/b] comptent : leur envoi est compté comme d'habitude. Plus un titre est seedé, mieux il démarre : pense à garder tes torrents en seed.\n` +
         `\n` +
+        `[b]Quand la lecture bloque[/b] (version 1.15.0 ou plus)\n` +
+        `• Si la vidéo n’avance plus alors qu’il en manque une partie, l’application cherche pourquoi et le dit en mots simples : [b]connexion Internet coupée[/b], [b]Seeduction ne répond pas[/b], [b]version retirée[/b], [b]plus personne ne la partage[/b], [b]ta connexion est trop lente[/b] pour cette qualité, ou [b]les partageurs ne répondent pas[/b] (cela peut venir d’eux ou de ton réseau).\n` +
+        `• Quand une autre version du même film ou épisode existe, un bouton propose de [b]continuer au même moment[/b] (ta langue d’abord, ou une version plus légère si ta connexion est lente). La qualité et la taille peuvent différer ; sur une version longue ou montée autrement, la position est approximative et l’application le dit. Rien ne change sans que tu le choisisses.\n` +
+        `• La position suit aussi quand tu reviens plus tard : une version que personne ne partage plus laisse sa place à la plus proche, au même moment.\n` +
+        `• [b]Sans le site[/b] : un film ou un épisode complet sur l’appareil se lit quand même, sans seeders. Si Seeduction ne répond pas, l’accueil montre [b]Disponible sur cet appareil[/b] (pas sur un profil enfant, ni la section XXX ; un compte famille doit d’abord avoir choisi son profil, ce qui demande le site). Une version retirée du site est supprimée de l’appareil, avec un message.\n` +
+        `\n` +
         `[b]Installer et se connecter[/b]\n` +
         `1. Télécharge l'application sur la page [url=/player]Seeduction TV[/url] et installe-la (autorise les « sources inconnues » : elle n'est pas sur le Play Store). Sur une télé ou une box, l'application [b]Downloader[/b] avec le code [b]3052561[/b] est la plus simple : [url=/wiki/guide-installer-sdtv]le tutoriel pas à pas[/url].\n` +
         `2. Ouvre Seeduction et connecte-toi avec ton [b]identifiant (ou courriel) et ton mot de passe[/b]. Un compte avec double authentification demande le code à 6 chiffres ; un compte famille demande le profil (et son NIP s'il en a un).\n` +

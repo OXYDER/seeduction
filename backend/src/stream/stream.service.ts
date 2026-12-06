@@ -5,6 +5,7 @@ import { TorrentsService } from '../torrents/torrents.service';
 import { AdultService } from '../adult/adult.service';
 import { PrismaService } from '../common/prisma.service';
 import { isFinished, isResumable, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from '../common/utils/watch-progress';
+import { episodeRefOf, sameEpisode } from '../common/utils/vod-switch';
 
 // webtorrent 3.x est en ESM pur (Node 22 et plus) : on le charge à la demande avec un import() dynamique, que TypeScript ne transforme pas en require().
 // eslint-disable-next-line @typescript-eslint/no-implied-eval
@@ -158,10 +159,26 @@ export class StreamService {
   async resumeByPasskey(passkey: string, torrentId: string, fileIndex: number, profileId?: string) {
     const user = passkey ? await this.prisma.user.findUnique({ where: { passkey }, select: { id: true, parentId: true } }) : null;
     if (!user || !torrentId) return { positionSeconds: 0, durationSeconds: 0 };
-    const row = await this.prisma.playbackPosition.findUnique({ where: { userId_torrentId_fileIndex: { userId: await this.positionOwner(user.id, profileId), torrentId, fileIndex } } });
+    const owner = await this.positionOwner(user.id, profileId);
+    const own = await this.prisma.playbackPosition.findUnique({ where: { userId_torrentId_fileIndex: { userId: owner, torrentId, fileIndex } } });
+    const other = await this.positionElsewhere(owner, torrentId, fileIndex, own?.updatedAt ?? null);
+    const row = other ?? own;
     if (!row) return { positionSeconds: 0, durationSeconds: 0 };
     const finished = row.durationSeconds != null && row.positionSeconds >= row.durationSeconds - 30;
-    return { positionSeconds: finished ? 0 : row.positionSeconds, durationSeconds: row.durationSeconds ?? 0 };
+    return { positionSeconds: finished ? 0 : row.positionSeconds, durationSeconds: row.durationSeconds ?? 0, ...(other ? { otherVersion: true } : {}) };
+  }
+
+  /** Le même film ou le même épisode regardé plus récemment sur une AUTRE version : sa position suit (changement de version). */
+  private async positionElsewhere(owner: string, torrentId: string, fileIndex: number, since: Date | null) {
+    const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { name: true, season: true, episode: true, fileList: true, metaSource: true, metaExternalId: true } });
+    if (!t?.metaSource || !t.metaExternalId) return null;
+    const rows = await this.prisma.playbackPosition.findMany({
+      where: { userId: owner, torrentId: { not: torrentId }, torrent: { metaSource: t.metaSource, metaExternalId: t.metaExternalId }, ...(since ? { updatedAt: { gt: since } } : {}) },
+      orderBy: { updatedAt: 'desc' }, take: 40,
+      select: { fileIndex: true, positionSeconds: true, durationSeconds: true, torrent: { select: { name: true, season: true, episode: true, fileList: true } } },
+    });
+    const ref = episodeRefOf(t, fileIndex);
+    return rows.find((r) => sameEpisode(episodeRefOf(r.torrent, r.fileIndex), ref)) ?? null;
   }
 
   /**

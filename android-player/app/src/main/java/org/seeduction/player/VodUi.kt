@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -173,6 +174,13 @@ fun AppCompatActivity.openMore(title: String, more: VodMore) {
  */
 fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean = false, scope: String = "", title: String = "", sub: String = "", ask: Boolean = true, busy: (Boolean) -> Unit = {}) {
     val token = Prefs(this).vodToken ?: return
+    // Le fichier complet est déjà sur l'appareil : la lecture n'a pas besoin du site (profil enfant : le site garde son filtre).
+    val local = if (Prefs(this).kids) null else completeCopy(Prefs(this).sessions(), torrentId, fileIndex)
+    if (local != null && (!local.adult || AdultGate.isOpen)) {
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_SESSION, local.id).putExtra(PlayerActivity.EXTRA_SERIES, series)
+            .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask))
+        return
+    }
     busy(true)
     lifecycleScope.launch {
         try {
@@ -562,6 +570,25 @@ fun AppCompatActivity.errorPanel(title: String, message: String, retry: () -> Un
     addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     if (isTv()) button.post { button.requestFocus() }
     riseIn()
+}
+
+/** Le site ne répond pas : ce qui est complet sur l'appareil se regarde quand même, sans chercher dans les réglages. */
+fun AppCompatActivity.offlinePanel(videos: List<SessionInfo>, retry: () -> Unit): View {
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(28), dp(26), dp(28), dp(30)); clipChildren = false; clipToPadding = false }
+    col.addView(label("Pas de connexion à Seeduction", 18f, Ui.TEXT, Ui.black).apply { gravity = Gravity.CENTER })
+    col.addView(label("Disponible sur cet appareil", 13.5f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(14)) })
+    val width = minOf(dp(460), resources.displayMetrics.widthPixels - dp(56))
+    var first: View? = null
+    for (video in videos.take(30)) {
+        val button = pillButton(video.label ?: prettyTitle(video.name), R.drawable.ic_play, false) {
+            startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_SESSION, video.id).putExtra(PlayerActivity.EXTRA_TITLE, video.label ?: ""))
+        }
+        if (first == null) first = button
+        col.addView(button, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+    }
+    col.addView(pillButton("Réessayer la connexion", null, true) { retry() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+    if (isTv()) first?.let { f -> f.post { f.requestFocus() } }
+    return ScrollView(this).apply { addView(col); isFillViewport = true; clipChildren = false }
 }
 
 /** Une entrée d'un panneau de choix : son nom et, à droite, un nombre. */

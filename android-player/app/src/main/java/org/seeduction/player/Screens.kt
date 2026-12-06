@@ -199,7 +199,12 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
             } catch (e: Exception) {
                 Journal.log("catalogue : " + e.message)
                 // Un rafraîchissement raté ne chasse pas ce qui est déjà affiché.
-                if (signature == null) show(act.errorPanel("Catalogue indisponible", userMessage(e)) { onShow() }.apply { setBackgroundColor(Ui.BG) })
+                if (signature == null) {
+                    // Sans le site, ce qui est complet sur l'appareil reste à portée de la télécommande (jamais sur un profil enfant).
+                    val local = if (xxx || kids || Prefs(act).kids) emptyList() else watchableOffline(Prefs(act).sessions())
+                    val panel = if (local.isEmpty()) act.errorPanel("Catalogue indisponible", userMessage(e)) { onShow() } else act.offlinePanel(local) { onShow() }
+                    show(panel.apply { setBackgroundColor(Ui.BG) })
+                }
             }
         }
     }

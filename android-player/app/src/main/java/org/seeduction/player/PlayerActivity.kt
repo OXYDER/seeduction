@@ -78,6 +78,16 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var seekToast: TextView
 
     private var info: SessionInfo? = null
+    // Lecture qui bloque : où on en est, et l'écran qui l'explique
+    private var resumeAt = 0
+    private var knownDuration = 0
+    /** Position venue d'une autre version : (position, durée d'origine), convertie dès que la durée de celle-ci est connue. */
+    private var convertFrom: Pair<Int, Int>? = null
+    private var buffering = false
+    private var lastPosMs = 0L
+    private var troubleJob: Job? = null
+    private var troubleDialog: android.app.Dialog? = null
+    private var troubleQuietUntil = 0L
     private var loadJob: Job? = null
     private var tickJob: Job? = null
     private var hideJob: Job? = null
@@ -257,13 +267,17 @@ class PlayerActivity : AppCompatActivity() {
         pendingNext = null
         // Épisode enchaîné ou lecture lancée depuis le site : on ne demande rien, on continue.
         val ask = i.getBooleanExtra(EXTRA_ASK, true)
+        // Changement de version : on repart au même moment, sans redemander.
+        val forced = i.getIntExtra(EXTRA_START, -1).takeIf { it >= 0 }
+        val forcedDuration = i.getIntExtra(EXTRA_OLD_DURATION, 0)
         findViewById<View>(R.id.next).visibility = if (series) View.VISIBLE else View.GONE
         findViewById<View>(R.id.nextBanner).visibility = View.GONE; nextJob?.cancel()
         if (token == null && existing == null) { showError("Aucune lecture à ouvrir : clique sur « Ouvrir dans le lecteur Seeduction » depuis le site."); return }
         loadJob?.cancel()
         releasePlayer()
         closeCurrent()
-        showLoading("Connexion à Seeduction…", "")
+        resumeAt = 0; knownDuration = 0; convertFrom = null; lengthMs = 0L; lastPosMs = 0L; troubleQuietUntil = 0L
+        showLoading(if (token != null) "Connexion à Seeduction…" else "Ouverture…", "")
         loadJob = lifecycleScope.launch {
             try {
                 val svc = ensureService()
@@ -275,17 +289,25 @@ class PlayerActivity : AppCompatActivity() {
                 info = entryInfo
                 lastEntryId = entryInfo.id
                 // Jamais le nom de la release : le titre du catalogue (et « Saison 1 · Épisode 5 »), sinon un nom nettoyé.
-                val pretty = if (showTitle.isNotEmpty()) (if (showSub.isNotEmpty()) "$showTitle · $showSub" else showTitle) else prettyTitle(entryInfo.name)
+                val pretty = if (showTitle.isNotEmpty()) (if (showSub.isNotEmpty()) "$showTitle · $showSub" else showTitle) else entryInfo.label ?: prettyTitle(entryInfo.name)
+                if (showTitle.isNotEmpty() && !entryInfo.adult) entryInfo.label = pretty
                 titleText.text = pretty; loadTitle.text = pretty
                 Images.load(bgCover, entryInfo.coverImage, 900)
                 withContext(Dispatchers.IO) { svc.resume(entryInfo.id) }
                 // Une lecture déjà commencée : continuer, ou revoir du début (le téléchargement, lui, continue pendant qu'on choisit).
-                var start = startPosition(entryInfo)
-                if (ask && start > 30) {
+                var start = forced ?: startPosition(entryInfo)
+                if (forced != null) {
+                    Prefs(this@PlayerActivity).savePosition(entryInfo.torrentId, entryInfo.fileIndex, forced)
+                    if (forcedDuration > 0) convertFrom = forced to forcedDuration
+                }
+                resumeAt = start
+                if (ask && forced == null && start > 30) {
                     val choice = askResume(pretty, start)
                     if (choice == null) { finish(); return@launch }
                     if (choice == 0) Prefs(this@PlayerActivity).savePosition(entryInfo.torrentId, entryInfo.fileIndex, 0)
                     start = choice
+                    resumeAt = choice
+                    if (choice == 0) convertFrom = null
                 }
                 waitForBuffer(svc, entryInfo)
                 // Réglage « Lecteur externe » : on confie la lecture à une autre application vidéo installée (le flux est prêt) ; sans application, on lit ici.
@@ -322,40 +344,147 @@ class PlayerActivity : AppCompatActivity() {
     /** Attend le début du fichier (et sa fin, où se trouve souvent l'index) : la lecture démarre ensuite sans à-coups. */
     private suspend fun waitForBuffer(svc: TorrentService, info: SessionInfo) {
         val t0 = System.currentTimeMillis()
+        var since = t0
+        var from = withContext(Dispatchers.Default) { svc.stats(info.id) }?.progress ?: 0f
         while (true) {
             val ready = withContext(Dispatchers.Default) { svc.prebuffer(info.id) }
             val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
             val waited = (System.currentTimeMillis() - t0) / 1000
-            val peers = st?.peers ?: 0
-            if (ready >= 0.999f || (waited > 90 && ready >= 0.5f)) return
+            if (ready >= 0.999f || (waited > 90 && ready >= 0.5f)) { dismissTrouble(); return }
             val percent = (ready * 100).toInt()
             loadBar.visibility = View.VISIBLE; loadBar.progress = percent
+            val receiving = (st?.downRate ?: 0) > 0
             setLoading(
-                if (peers == 0 && waited > 8) "Recherche de pairs…" else "Mise en mémoire tampon… $percent %",
-                (if (peers > 0) "$peers pair(s) · ↓ ${formatSpeed(st?.downRate ?: 0)}" else "Connexion au swarm") +
-                    (if (peers == 0 && waited > 8) "\n" + diagnostic(svc, info) else "") +
-                    (if (waited > 60 && peers == 0) "\nAucun pair pour l'instant. S'il y a des seeders sur le site, ils sont peut-être injoignables depuis ce réseau (essaie en Wi-Fi). Touche « Partager le journal » dans l'application pour me l'envoyer." else ""),
+                if (!receiving && waited > 8) "Recherche en cours…" else "Mise en mémoire tampon… $percent %",
+                if (receiving) "↓ " + formatSpeed(st?.downRate ?: 0) else "Connexion…",
             )
+            // Longtemps sans être prêt : on cherche pourquoi (puis de nouveau toutes les 45 secondes).
+            val elapsed = (System.currentTimeMillis() - since) / 1000
+            if (elapsed >= TROUBLE_LOADING_S && st != null) {
+                logState(svc, info)
+                checkTrouble(info, (st.progress - from).coerceAtLeast(0f) * st.fileSize, elapsed)
+                since = System.currentTimeMillis(); from = st.progress
+            }
             delay(500)
         }
     }
 
-    /** Ce que fait le moteur quand aucun pair n'arrive : état du torrent, tracker contacté ou non (et sa réponse), pairs connus. Aussi écrit dans le journal. */
-    private fun diagnostic(svc: TorrentService, info: SessionInfo): String {
-        val h = svc.entry(info.id)?.handle ?: return ""
+    /** L'état du moteur dans le journal (pour le dépannage), jamais à l'écran. */
+    private fun logState(svc: TorrentService, info: SessionInfo) {
+        val h = svc.entry(info.id)?.handle ?: return
         val st = try { h.status() } catch (_: Exception) { null }
         val lines = mutableListOf<String>()
         if (st != null) lines.add("État : " + st.state().name + " · pairs connus : " + st.listPeers() + " · seeders vus : " + st.listSeeds())
         lines.addAll(svc.engine.trackerLines(h))
         lines.addAll(svc.engine.recentEvents(2))
         Journal.log("diagnostic : " + lines.joinToString(" | "))
-        return lines.joinToString("\n") { it.take(170) }
+    }
+
+    // ------------------------------------------------------------------ quand ça bloque
+
+    private fun currentPosition(): Int = (lastPosMs / 1000).toInt().takeIf { it > 0 } ?: resumeAt
+
+    private fun dismissTrouble() {
+        troubleJob?.cancel(); troubleJob = null
+        troubleDialog?.dismiss(); troubleDialog = null
+    }
+
+    /** Une seule vérification à la fois : l'extérieur d'abord, puis une demande au site, puis un écran en mots simples. La lecture, elle, continue d'essayer derrière. */
+    private fun checkTrouble(info: SessionInfo, receivedBytes: Float, seconds: Long) {
+        if (troubleJob?.isActive == true || troubleDialog != null || System.currentTimeMillis() < troubleQuietUntil) return
+        if (info.completedAt > 0 || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        val prefs = Prefs(this)
+        troubleJob = lifecycleScope.launch {
+            val internet = measurePing() != null
+            val token = prefs.vodToken
+            val site: Alternatives? = if (!internet) null else if (token == null || info.torrentId == null) Alternatives.UNKNOWN else try {
+                VodApi.alternatives(token, info.torrentId, info.fileIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: java.io.IOException) {
+                null
+            } catch (e: Exception) {
+                Journal.log("autres versions : " + e.message); Alternatives.UNKNOWN
+            }
+            val receivingMbps = if (seconds > 0) receivedBytes * 8f / seconds / 1_000_000f else 0f
+            val trouble = diagnose(internet, site, receivingMbps, prefs.speedMbps) ?: return@launch
+            Journal.log("lecture bloquée : " + trouble.kind.name)
+            showTrouble(info, trouble)
+        }
+    }
+
+    private fun showTrouble(info: SessionInfo, trouble: Trouble) {
+        if (isFinishing || isDestroyed) return
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
+        fun close(quietMs: Long) { troubleQuietUntil = System.currentTimeMillis() + quietMs; troubleDialog = null; dialog.dismiss() }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(26), dp(22), dp(26), dp(24)); clipChildren = false; clipToPadding = false
+            background = roundRect(Ui.SURFACE, dpf(14f), Ui.LINE, dp(1))
+        }
+        box.addView(TextView(this).apply { text = trouble.title; textSize = 20f; setTextColor(Ui.TEXT); typeface = Ui.black })
+        box.addView(TextView(this).apply { text = trouble.detail; textSize = 13.5f; setTextColor(Ui.MUTED); setPadding(0, dp(6), 0, dp(18)) })
+        val buttons = mutableListOf<View>()
+        // Le profil qui regarde par un lien du site n'a pas de catalogue : pas de changement de version.
+        trouble.offer?.takeIf { Prefs(this).vodToken != null }?.let { offer ->
+            buttons.add(pillButton(offerText(offer, currentPosition()), R.drawable.ic_play, true) { close(60_000); switchTo(offer) })
+        }
+        buttons.add(pillButton(if (trouble.retryable) "Réessayer" else "Attendre", R.drawable.ic_replay, buttons.isEmpty()) {
+            close(if (trouble.retryable) 5_000 else 180_000)
+            val svc = service
+            if (svc != null) lifecycleScope.launch(Dispatchers.IO) { svc.resume(info.id) }
+        })
+        buttons.add(pillButton("Retour", null, false) { close(0); finish() })
+        buttons.forEachIndexed { n, v -> box.addView(v, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (n > 0) topMargin = dp(12) }) }
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#D906080F")); clipChildren = false }
+        root.addView(box, android.widget.FrameLayout.LayoutParams(minOf(dp(420), resources.displayMetrics.widthPixels - dp(32)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER))
+        dialog.setContentView(root)
+        dialog.setOnCancelListener { close(180_000) }
+        troubleDialog = dialog
+        dialog.show()
+        buttons.first().let { b -> b.post { b.requestFocus() } }
+    }
+
+    /** L'autre version, au même moment. */
+    private fun switchTo(offer: Alternative) {
+        val token = Prefs(this).vodToken ?: return
+        val position = currentPosition()
+        val duration = if (lengthMs > 0) (lengthMs / 1000).toInt() else knownDuration
+        lifecycleScope.launch {
+            try {
+                val play = VodApi.play(token, offer.torrentId, offer.fileIndex)
+                handleIntent(Intent().putExtra(EXTRA_TOKEN, play).putExtra(EXTRA_SERIES, series).putExtra(EXTRA_SCOPE, scope).putExtra(EXTRA_TITLE, showTitle).putExtra(EXTRA_SUB, showSub)
+                    .putExtra(EXTRA_SEASON, curSeason ?: -1).putExtra(EXTRA_ASK, false).putExtra(EXTRA_START, switchStart(position)).putExtra(EXTRA_OLD_DURATION, duration))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdultLockedException) {
+                askAdultPin { switchTo(offer) }
+            } catch (e: Exception) {
+                Toast.makeText(this@PlayerActivity, userMessage(e), Toast.LENGTH_LONG).show()
+                troubleQuietUntil = 0L
+            }
+        }
+    }
+
+    /** La position d'une autre version est convertie quand la durée de celle-ci est connue. */
+    private fun convertPosition(newLengthMs: Long) {
+        val (position, oldDuration) = convertFrom ?: return
+        if (newLengthMs <= 0) return
+        convertFrom = null
+        val (converted, approximate) = adjustPosition(position, oldDuration, (newLengthMs / 1000).toInt())
+        if (converted != position) player?.time = (converted - 5).coerceAtLeast(0) * 1000L
+        if (approximate) Toast.makeText(this, "Cette version n'a pas tout à fait la même durée : la position est approximative.", Toast.LENGTH_LONG).show()
     }
 
     private suspend fun startPosition(info: SessionInfo): Int {
         val local = Prefs(this).position(info.torrentId, info.fileIndex)
-        val remote = if (info.passkey != null && info.torrentId != null) SiteApi.serverPosition(info.passkey, info.torrentId, info.fileIndex, Prefs(this).profileId) else 0
-        return maxOf(local, remote)
+        val remote = if (info.passkey != null && info.torrentId != null) SiteApi.serverPosition(info.passkey, info.torrentId, info.fileIndex, Prefs(this).profileId) else null
+        knownDuration = remote?.duration ?: 0
+        // Regardé plus récemment sur une autre version : c'est cette position qui compte.
+        if (remote != null && remote.otherVersion && remote.position > 0) {
+            if (remote.duration > 0) convertFrom = remote.position to remote.duration
+            return remote.position
+        }
+        return maxOf(local, remote?.position ?: 0)
     }
 
     /** « Continuer à 23:10 » ou « Recommencer du début ». Renvoie la position de départ (0 : début), ou null si on renonce (Retour). */
@@ -431,11 +560,21 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun onVlcEvent(ev: MediaPlayer.Event) {
         when (ev.type) {
-            MediaPlayer.Event.Playing -> { loading.visibility = View.GONE; bufferSpinner.visibility = View.GONE; playPause.setImageResource(R.drawable.ic_pause); showControls() }
+            MediaPlayer.Event.Playing -> { buffering = false; loading.visibility = View.GONE; bufferSpinner.visibility = View.GONE; playPause.setImageResource(R.drawable.ic_pause); showControls() }
             MediaPlayer.Event.Paused -> { playPause.setImageResource(R.drawable.ic_play) }
-            MediaPlayer.Event.Buffering -> bufferSpinner.visibility = if (ev.buffering < 100f && loading.visibility != View.VISIBLE) View.VISIBLE else View.GONE
-            MediaPlayer.Event.LengthChanged -> lengthMs = ev.lengthChanged
+            MediaPlayer.Event.Buffering -> { buffering = ev.buffering < 100f; bufferSpinner.visibility = if (buffering && loading.visibility != View.VISIBLE) View.VISIBLE else View.GONE }
+            MediaPlayer.Event.LengthChanged -> { lengthMs = ev.lengthChanged; convertPosition(lengthMs) }
             MediaPlayer.Event.EndReached -> {
+                // Le flux s'est arrêté loin de la fin d'un fichier incomplet : ce n'est pas « regardé jusqu'au bout ».
+                val current = info
+                val st = current?.let { service?.stats(it.id) }
+                if (current != null && st != null && !st.finished && lengthMs > 0 && lastPosMs < lengthMs * 9 / 10) {
+                    Prefs(this).savePosition(current.torrentId, current.fileIndex, currentPosition())
+                    showError("La lecture s'est interrompue : une partie du film n'est pas arrivée.")
+                    troubleQuietUntil = 0L
+                    checkTrouble(current, 0f, TROUBLE_PLAYING_S)
+                    return
+                }
                 watchedToEnd = true
                 info?.let { Prefs(this).savePosition(it.torrentId, it.fileIndex, 0) }
                 sendPing(finalPosition = true, playing = false)
@@ -450,12 +589,35 @@ class PlayerActivity : AppCompatActivity() {
     private suspend fun tick(svc: TorrentService, info: SessionInfo) {
         var n = 0
         var wasPlaying = false
+        var stuck = 0 // secondes d'attente additionnées (les saccades répétées comptent)
+        var smooth = 0 // secondes d'affilée qui avancent
+        var stuckSince = 0L
+        var stuckFrom = 0f
+        var previous = -1L
         while (true) {
             delay(1000)
             n++
             val mp = player ?: continue
             val pos = mp.time; val len = mp.length
-            if (len > 0) lengthMs = len
+            if (len > 0) { lengthMs = len; convertPosition(len) }
+            // Image figée en attente de données (pas une pause) : après 30 secondes d'attente, on cherche pourquoi.
+            if (buffering && pos == previous) {
+                smooth = 0
+                val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
+                if (st != null && !st.finished) {
+                    if (stuck == 0) { stuckSince = System.currentTimeMillis(); stuckFrom = st.progress }
+                    stuck++
+                    if (stuck >= TROUBLE_PLAYING_S) {
+                        logState(svc, info)
+                        checkTrouble(info, (st.progress - stuckFrom).coerceAtLeast(0f) * st.fileSize, ((System.currentTimeMillis() - stuckSince) / 1000).coerceAtLeast(1))
+                        stuck = 0
+                    }
+                }
+            } else if (pos != previous) {
+                if (pos > 0) lastPosMs = pos
+                if (++smooth == 10) { stuck = 0; dismissTrouble() }
+            }
+            previous = pos
             if (!userSeeking && lengthMs > 0) {
                 seek.progress = (pos * 1000 / lengthMs).toInt().coerceIn(0, 1000)
                 timeText.text = timeLine(pos)
@@ -923,6 +1085,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun releasePlayer() {
         tickJob?.cancel(); hideJob?.cancel(); nextJob?.cancel()
+        dismissTrouble()
+        buffering = false
         try { player?.stop() } catch (_: Exception) { /* déjà arrêté */ }
         try { player?.detachViews() } catch (_: Exception) { /* déjà détaché */ }
         try { player?.release() } catch (_: Exception) { /* déjà libéré */ }
@@ -979,5 +1143,10 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_SEASON = "season"
         /** Faux : ne pas demander « continuer ou recommencer » (épisode enchaîné, lecture lancée depuis le site). */
         const val EXTRA_ASK = "ask"
+        /** Changement de version : la seconde où reprendre et la durée de la version quittée. */
+        const val EXTRA_START = "startAt"
+        const val EXTRA_OLD_DURATION = "oldDuration"
+        private const val TROUBLE_LOADING_S = 45L
+        private const val TROUBLE_PLAYING_S = 30L
     }
 }

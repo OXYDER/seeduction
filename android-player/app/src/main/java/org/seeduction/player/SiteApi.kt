@@ -131,13 +131,17 @@ object SiteApi {
         }
     }
 
-    /** Dernière position connue du site pour ce fichier (une reprise qui suit le membre d'un appareil à l'autre) ; 0 si inconnue. */
-    suspend fun serverPosition(passkey: String, torrentId: String, fileIndex: Int, profileId: String? = null): Int = withContext(Dispatchers.IO) {
+    /** `otherVersion` : la position vient d'une autre version du même titre (`duration` sert alors à la convertir). */
+    class ResumePoint(val position: Int, val duration: Int, val otherVersion: Boolean)
+
+    /** Dernière position connue du site pour ce titre (une reprise qui suit le membre d'un appareil, ou d'une version, à l'autre) ; 0 si inconnue. */
+    suspend fun serverPosition(passkey: String, torrentId: String, fileIndex: Int, profileId: String? = null): ResumePoint = withContext(Dispatchers.IO) {
         try {
             val c = open(Config.SITE + "/api/stream/resume?passkey=" + enc(passkey) + "&torrentId=" + enc(torrentId) + "&fileIndex=" + fileIndex + (if (profileId != null) "&profileId=" + enc(profileId) else ""), timeoutMs = 6000)
             val text = readAll(c)
-            if (c.responseCode !in 200..299) 0 else JSONObject(text).optInt("positionSeconds", 0)
-        } catch (_: Exception) { 0 }
+            if (c.responseCode !in 200..299) ResumePoint(0, 0, false)
+            else JSONObject(text).let { ResumePoint(it.optInt("positionSeconds", 0), it.optInt("durationSeconds", 0), it.optBoolean("otherVersion")) }
+        } catch (_: Exception) { ResumePoint(0, 0, false) }
     }
 
     /** Sous-titres partagés par les membres sur la fiche du torrent, copiés dans le dossier de cache. Jamais bloquant. */

@@ -417,6 +417,13 @@ object VodApi {
     }
 
     /** Jeton de lecture (à ouvrir comme seeduction://stream/<jeton>) : le .torrent remis porte le marqueur du catalogue, le téléchargement n'est pas compté pour le spectateur. */
+    /** Demandé seulement quand une lecture bloque : l'état de cette version et les autres à proposer. */
+    suspend fun alternatives(token: String, torrentId: String, fileIndex: Int): Alternatives = withContext(Dispatchers.IO) {
+        val o = call("/alternatives?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=" + fileIndex, token, timeoutMs = 12000)
+        fun alternative(key: String) = o.optJSONObject(key)?.let { Alternative(it.getString("torrentId"), it.optInt("fileIndex"), it.optLong("size"), it.optInt("seeders"), it.optString("quality"), it.str("language")) }
+        Alternatives(o.optBoolean("removed"), o.optInt("seeders", -1), o.optDouble("bitrateMbps", 0.0).toFloat(), alternative("best"), alternative("lighter"))
+    }
+
     suspend fun play(token: String, torrentId: String, fileIndex: Int): String = withContext(Dispatchers.IO) {
         call("/play", token, "POST", JSONObject().put("torrentId", torrentId).put("fileIndex", fileIndex).toString()).getString("token")
     }
