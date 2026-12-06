@@ -24,6 +24,7 @@ import { cleanGenres, countGenres, genreKey, canonicalGenres, type GenreCount } 
 import { createMemo } from '../common/utils/memo';
 import { loadPerms } from '../common/utils/family-perms';
 import { ageLabel, isKidRelease, KID_AGE_LIMIT, KID_BANNED_WRITINGS, KID_GENRE_WRITINGS } from '../common/utils/kids';
+import { vodPlays } from '../common/utils/vod-plays';
 
 /** Qui regarde : le profil actif (famille) et le compte (ratio, positions de lecture, droits). */
 export interface VodViewer { userId: string; accountId: string; username: string; role: string; fam: boolean; adultPass?: string | null }
@@ -1056,6 +1057,7 @@ export class VodService {
       throw new ConflictException("L'accès libre est terminé : tu peux finir ce que tu avais commencé, mais plus lancer de nouveau titre.");
     }
     const token = this.streams.createPlaySession(viewer.accountId, String(torrentId), fileIndex, viewer.userId, true);
+    vodPlays.mark(viewer.accountId, String(torrentId)); // le tracker ne tient pour « non compté » que ce que l'application vient de lancer
     return { token };
   }
 }

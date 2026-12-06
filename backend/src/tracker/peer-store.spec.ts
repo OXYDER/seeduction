@@ -1,4 +1,5 @@
-import { FLUSH_SOON_MS, PeerStore } from './peer-store.service';
+import { FLUSH_SOON_MS, MAX_PEERS_PER_USER, PeerStore } from './peer-store.service';
+import { vodPlays } from '../common/utils/vod-plays';
 import { REPEAT_MS, TrackerService } from './tracker.service';
 
 const GB = 1_000_000_000;
@@ -174,5 +175,54 @@ describe('PeerStore : le tracker garde les pairs en mémoire et écrit par lots'
     await tracker.announce(announce({ left: GB, downloaded: 50 * GB }));
     later(REPEAT_MS + 1000);
     await expect(tracker.announce(announce({ left: GB / 2, downloaded: 51 * GB }))).rejects.toThrow('Ratio insuffisant');
+  });
+});
+
+describe('Tracker : annonces abusives', () => {
+  let now = Date.now();
+  beforeEach(() => { now = Date.now(); jest.spyOn(Date, 'now').mockImplementation(() => now); jest.useFakeTimers({ now, doNotFake: ['nextTick', 'setImmediate'] }); });
+  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+
+  it('un « started » avec un peer_id neuf ne crédite pas ce que le client prétend avoir déjà envoyé', async () => {
+    const { state, prisma } = fakeDb();
+    const { tracker, store } = makeTracker(prisma);
+    await tracker.announce(announce({ event: 'started', peerId: '-qB4600-nouveau000001', uploaded: 5_000 * GB, downloaded: 0 }));
+    await store.flush();
+    expect(state.uploaded).toBe(0n);
+  });
+
+  it('un membre ne peut pas faire vivre des centaines de pairs sur un torrent', async () => {
+    const { prisma } = fakeDb();
+    const { tracker, store } = makeTracker(prisma);
+    for (let i = 0; i < 40; i++) await tracker.announce(announce({ event: 'started', peerId: '-XX0001-' + String(i).padStart(12, '0'), left: GB }));
+    expect(store.countsOf('t1').leechers).toBeLessThanOrEqual(MAX_PEERS_PER_USER);
+  });
+
+  it("une passkey inventée ne coûte qu'une lecture de la base par minute", async () => {
+    const { prisma } = fakeDb();
+    const lookups = jest.fn(async () => null);
+    prisma.user.findUnique = lookups;
+    const { tracker } = makeTracker(prisma);
+    for (let i = 0; i < 20; i++) await expect(tracker.announce(announce({ passkey: 'inventee', event: 'started' }))).rejects.toThrow('Passkey invalide');
+    expect(lookups).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Seeduction TV : trace des lectures lancées', () => {
+  it("seule une lecture lancée par l'application rend un téléchargement « non compté »", () => {
+    const boot = 1_000_000;
+    vodPlays.reset(boot);
+    const later = boot + 2 * 3_600_000; // après le délai de grâce du redémarrage
+    expect(vodPlays.recent('u1', 't1', later)).toBe(false);
+    vodPlays.mark('u1', 't1', later);
+    expect(vodPlays.recent('u1', 't1', later + 1000)).toBe(true);
+    expect(vodPlays.recent('u1', 't2', later + 1000)).toBe(false);
+    expect(vodPlays.recent('u2', 't1', later + 1000)).toBe(false);
+    expect(vodPlays.recent('u1', 't1', later + 8 * 86_400_000)).toBe(false);
+  });
+  it('juste après un redémarrage du serveur, les appareils en cours de lecture ne sont pas pénalisés', () => {
+    vodPlays.reset(5_000_000);
+    expect(vodPlays.recent('u1', 't1', 5_000_000 + 10 * 60_000)).toBe(true);
+    expect(vodPlays.recent('u1', 't1', 5_000_000 + 60 * 60_000)).toBe(false);
   });
 });

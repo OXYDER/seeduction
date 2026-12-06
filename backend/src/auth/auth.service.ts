@@ -28,6 +28,10 @@ const NO_ACCOUNT_HASH = bcrypt.hashSync(randomBytes(24).toString('hex'), 12);
 export class AuthService {
   private accountLimiter = new AttemptLimiter(8, 15 * 60_000);
   private ipLimiter = new AttemptLimiter(40, 15 * 60_000);
+  /** Codes d'invitation refusés à l'inscription : 10 par adresse IP et par 15 minutes. */
+  private registerLimiter = new AttemptLimiter(10, 15 * 60_000);
+  /** Codes 2FA déjà utilisés (compte:code -> instant) : un code ne sert pas deux fois. */
+  private usedTotp = new Map<string, number>();
 
   constructor(
     private prisma: PrismaService,
@@ -64,12 +68,20 @@ export class AuthService {
    */
   async register(inviteCode: string, username: string, email: string, password: string, ip: string | null = null) {
     email = String(email ?? '').trim();
+    username = String(username ?? '');
     this.assertPassword(password, { username, email });
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Courriel invalide');
+    // Courriel : une seule adresse (une virgule ferait partir les courriels du site vers deux destinataires), de longueur raisonnable.
+    if (email.length > 254 || !/^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/.test(email)) throw new BadRequestException('Courriel invalide');
+    // Pseudo : 3 à 32 caractères (lettres, chiffres, point, tiret, soulignement) : pas d'espaces, de caractères invisibles ni de texte démesuré.
+    if (!/^[\p{L}\p{N}._-]{3,32}$/u.test(username.trim()) && !username.includes('·')) throw new BadRequestException('Pseudo invalide (3 à 32 caractères : lettres, chiffres, . _ -)');
+    username = username.trim();
+    if (ip) this.registerLimiter.assertAllowed(ip);
     // « · » sépare le nom d'un profil famille du pseudo de son compte : un pseudo ordinaire ne peut pas le contenir.
     if (String(username ?? '').includes('·')) throw new BadRequestException("Le caractère « · » n'est pas autorisé dans un pseudo");
     const isFirstUser = (await this.prisma.user.count()) === 0;
-    const passwordHash = await bcrypt.hash(password, 12);
+    // Le hachage du mot de passe est coûteux (c'est voulu) : il n'est fait qu'une fois le code d'invitation vérifié, pour qu'on ne puisse pas saturer le serveur avec de faux codes.
+    let hashed: Promise<string> | null = null;
+    const hashPassword = () => (hashed ??= bcrypt.hash(password, 12));
     // Cadeau de bienvenue : un peu d'upload de départ (pour ne pas commencer à 0/∞) et un freeleech personnel
     // temporaire, pour découvrir le site sans se soucier du ratio dès les premiers téléchargements.
     const welcomeGift = {
@@ -79,7 +91,7 @@ export class AuthService {
 
     if (isFirstUser) {
       const created = await this.prisma.user.create({
-        data: { username, email, passwordHash, role: 'ADMIN', ...welcomeGift },
+        data: { username, email, passwordHash: await hashPassword(), role: 'ADMIN', ...welcomeGift },
       });
       return { id: created.id, username: created.username, passkey: created.passkey };
     }
@@ -90,16 +102,16 @@ export class AuthService {
       const open = await this.openRegistration();
       if (open.enabled) {
         await this.assertUsernameFree(username);
-        return this.registerOpen(open, username, email, passwordHash, welcomeGift, ip);
+        return this.registerOpen(open, username, email, await hashPassword(), welcomeGift, ip);
       }
     }
     const invite = (await this.prisma.inviteCode.findUnique({ where: { code: typed } }))
       ?? (typed ? await this.prisma.inviteCode.findUnique({ where: { code: typed.toUpperCase() } }) : null); // les codes de l'administration sont en majuscules
-    if (!invite || invite.used || invite.disabled || invite.useCount >= invite.maxUses) throw new BadRequestException('Code d\'invitation invalide ou déjà utilisé');
-    if (invite.startsAt && invite.startsAt > new Date()) throw new BadRequestException("Ce code d'invitation n'est pas encore actif");
-    if (invite.expiresAt && invite.expiresAt < new Date()) {
-      throw new BadRequestException('Code d\'invitation expiré');
-    }
+    // Un code refusé compte contre l'adresse IP (10 par 15 minutes) : on ne peut pas deviner les codes de l'administration, ni distinguer « inconnu », « utilisé » et « expiré ».
+    const refused = () => { if (ip) this.registerLimiter.fail(ip); return new BadRequestException("Code d'invitation invalide, expiré ou déjà utilisé"); };
+    if (!invite || invite.used || invite.disabled || invite.useCount >= invite.maxUses) throw refused();
+    if (invite.startsAt && invite.startsAt > new Date()) throw refused();
+    if (invite.expiresAt && invite.expiresAt < new Date()) throw refused();
     if (invite.perIpOnce) {
       if (!ip) throw new BadRequestException("Impossible de vérifier ton adresse IP : ce code est limité à une inscription par connexion");
       if (await this.prisma.inviteUse.findFirst({ where: { inviteId: invite.id, ipKey: ip }, select: { id: true } })) {
@@ -108,6 +120,7 @@ export class AuthService {
     }
 
     await this.assertUsernameFree(username);
+    const passwordHash = await hashPassword();
 
     let user;
     try {
@@ -264,12 +277,21 @@ export class AuthService {
   private async verifySecondFactor(user: { id: string; twoFactorSecret: string | null; twoFactorRecovery: string[] }, token: string): Promise<boolean> {
     const clean = token.replace(/\s/g, '');
     if (user.twoFactorSecret && /^\d{6}$/.test(clean)) {
-      if (speakeasy.totp.verify({ secret: user.twoFactorSecret, encoding: 'base32', token: clean, window: 1 })) return true;
+      if (speakeasy.totp.verify({ secret: user.twoFactorSecret, encoding: 'base32', token: clean, window: 1 })) {
+        // Un code à usage unique ne sert qu'une fois : le même code, rejoué dans sa minute, est refusé.
+        const used = `${user.id}:${clean}`;
+        const now = Date.now();
+        if ((this.usedTotp.get(used) ?? 0) > now - 120_000) return false;
+        if (this.usedTotp.size > 2000) for (const [k, at] of this.usedTotp) if (now - at > 120_000) this.usedTotp.delete(k);
+        this.usedTotp.set(used, now);
+        return true;
+      }
     }
     const hash = sha256(clean.toLowerCase());
     if (user.twoFactorRecovery.includes(hash)) {
-      await this.prisma.user.update({ where: { id: user.id }, data: { twoFactorRecovery: user.twoFactorRecovery.filter((h) => h !== hash) } });
-      return true;
+      // Consommé de façon atomique : deux connexions simultanées avec le même code de secours ne passent pas toutes les deux.
+      const done = await this.prisma.user.updateMany({ where: { id: user.id, twoFactorRecovery: { has: hash } }, data: { twoFactorRecovery: user.twoFactorRecovery.filter((h) => h !== hash) } });
+      return done.count === 1;
     }
     return false;
   }
@@ -280,15 +302,18 @@ export class AuthService {
     this.accountLimiter.assertAllowed(accountKey);
     this.ipLimiter.assertAllowed(ipKey);
 
+    // L'essai est compté AVANT la vérification (qui prend du temps) : mille essais lancés en même temps ne passent pas tous la limite. Il est annulé si le mot de passe est bon.
+    this.accountLimiter.fail(accountKey);
+    this.ipLimiter.fail(ipKey);
     let user;
     try {
       user = await this.validateUser(usernameOrEmail, password);
     } catch (err) {
-      this.accountLimiter.fail(accountKey);
-      this.ipLimiter.fail(ipKey);
       await this.audit.log(null, 'LOGIN_FAILED', { username: String(usernameOrEmail).slice(0, 64) }, ip);
       throw err;
     }
+    this.accountLimiter.unfail(accountKey);
+    this.ipLimiter.unfail(ipKey);
 
     if (user.mustResetPassword) {
       // Un seul courriel : tant que le lien reçu est valable (24 h), on n'en renvoie pas ; il n'y a jamais d'envoi automatique, seulement quand le membre essaie de se connecter et que son lien a expiré.
@@ -301,12 +326,14 @@ export class AuthService {
 
     if (user.twoFactorEnabled) {
       if (!totpToken) throw new UnauthorizedException('Code 2FA requis');
+      this.accountLimiter.fail(accountKey); // compté d'avance, comme le mot de passe
+      this.ipLimiter.fail(ipKey);
       if (!(await this.verifySecondFactor(user, totpToken))) {
-        this.accountLimiter.fail(accountKey);
-        this.ipLimiter.fail(ipKey);
         await this.audit.log(user.id, 'LOGIN_FAILED', { username: user.username, reason: '2FA' }, ip);
         throw new UnauthorizedException('Code 2FA invalide');
       }
+      this.accountLimiter.unfail(accountKey);
+      this.ipLimiter.unfail(ipKey);
     }
 
     if (user.status === 'PENDING_EMAIL') {

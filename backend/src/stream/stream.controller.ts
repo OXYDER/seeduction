@@ -4,6 +4,8 @@ import { Request, Response } from 'express';
 import { PrismaService } from '../common/prisma.service';
 import { StreamService } from './stream.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RateGate } from '../common/utils/rate-gate';
+import { clientIp } from '../common/utils/client-ip';
 
 const MIME_BY_EXT: Record<string, string> = {
   mp4: 'video/mp4',
@@ -19,6 +21,11 @@ function mimeFor(name: string) {
 
 // La passkey (comme pour le tracker et les téléchargements) identifie le spectateur : une balise <video> ne peut pas
 // envoyer l'en-tête Authorization, elle ne fait qu'une requête GET simple — d'où l'identifiant dans l'URL.
+/** Routes identifiées par passkey (sans jeton de session) : limitées par passkey et par adresse IP. */
+const pingGate = new RateGate(120, 60_000);
+const streamGate = new RateGate(900, 60_000);
+const gate = (g: RateGate, passkey: unknown, req: any) => { g.take('k:' + String(passkey ?? '').slice(0, 64)); g.take('ip:' + clientIp(req)); };
+
 @Controller('stream')
 export class StreamController {
   constructor(private prisma: PrismaService, private streamService: StreamService) {}
@@ -48,19 +55,22 @@ export class StreamController {
    * transporte aussi la position de lecture courante (voir StreamService.pingWatching).
    */
   @Post('watching')
-  watching(@Body() body: { passkey: string; torrentId: string; positionSeconds?: number; durationSeconds?: number; fileIndex?: number; profileId?: string; playing?: boolean }, @Headers('user-agent') ua?: string) {
+  watching(@Body() body: { passkey: string; torrentId: string; positionSeconds?: number; durationSeconds?: number; fileIndex?: number; profileId?: string; playing?: boolean }, @Headers('user-agent') ua: string | undefined, @Req() req: any) {
+    gate(pingGate, body?.passkey, req);
     return this.streamService.pingWatching(body?.passkey, body?.torrentId, body?.positionSeconds, body?.durationSeconds, body?.fileIndex, ua, body?.profileId, body?.playing);
   }
 
   /** Dernière position connue pour ce fichier, identifiée par la passkey (lecteur Android) : la reprise suit le membre d'un appareil à l'autre. */
   @Get('resume')
-  resume(@Query('passkey') passkey: string, @Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Query('profileId') profileId?: string) {
+  resume(@Query('passkey') passkey: string, @Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Req() req: any, @Query('profileId') profileId?: string) {
+    gate(pingGate, passkey, req);
     return this.streamService.resumeByPasskey(passkey, String(torrentId ?? ''), Math.max(0, Math.floor(Number(fileIndex) || 0)), profileId);
   }
 
   /** Appelé une fois à la fermeture du lecteur : revient au statut immédiatement plutôt que d'attendre l'expiration. */
   @Post('watching/stop')
-  stopWatching(@Body() body: { passkey: string }) {
+  stopWatching(@Body() body: { passkey: string }, @Req() req: any) {
+    gate(pingGate, body?.passkey, req);
     return this.streamService.stopWatching(body?.passkey);
   }
 
@@ -93,6 +103,7 @@ export class StreamController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    gate(streamGate, passkey, req);
     const user = passkey ? await this.prisma.user.findUnique({ where: { passkey } }) : null;
     if (!user || user.status === 'BANNED') throw new ForbiddenException('Accès refusé');
 

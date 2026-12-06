@@ -33,6 +33,9 @@ const ACTION_LABEL: Record<string, string> = {
 export class FamilyService {
   /** Essais de NIP du profil principal faits depuis un autre profil : 5 par 10 minutes, 20 par jour. */
   private escapeShort = new AttemptLimiter(5, 10 * 60_000);
+  /** Essais de NIP d'un profil (en plus du verrou en base) : 5 par 10 minutes, 20 par jour. */
+  private pinShort = new AttemptLimiter(5, 10 * 60_000);
+  private pinLong = new AttemptLimiter(20, 24 * 3_600_000);
   private escapeLong = new AttemptLimiter(20, 24 * 3_600_000);
 
   constructor(private prisma: PrismaService, private jwt: JwtService) {}
@@ -195,6 +198,11 @@ export class FamilyService {
       this.escapeShort.reset(owner.id);
       this.escapeLong.reset(owner.id);
     } else if (p.pinHash) {
+      // En plus du verrou en base : essais comptés d'avance en mémoire (des essais simultanés lisent tous « 0 échec » dans la base).
+      this.pinShort.assertAllowed(p.id);
+      this.pinLong.assertAllowed(p.id);
+      this.pinShort.fail(p.id);
+      this.pinLong.fail(p.id);
       if (p.pinLockedUntil && p.pinLockedUntil > new Date()) {
         const mins = Math.ceil((p.pinLockedUntil.getTime() - Date.now()) / 60_000);
         throw new ForbiddenException(`Trop d'essais : ce profil est verrouillé encore ${mins} minute${mins > 1 ? 's' : ''}`);
@@ -207,6 +215,8 @@ export class FamilyService {
         if (lock) throw new ForbiddenException(`NIP incorrect : profil verrouillé ${LOCK_MINUTES} minutes`);
         throw new ForbiddenException(`NIP incorrect (${MAX_PIN_FAILURES - failures} essai${MAX_PIN_FAILURES - failures > 1 ? 's' : ''} restant${MAX_PIN_FAILURES - failures > 1 ? 's' : ''})`); // 403 (pas 401) : le navigateur ne doit pas fermer la session sur une erreur de PIN
       }
+      this.pinShort.reset(p.id);
+      this.pinLong.unfail(p.id);
     }
     await this.prisma.user.update({ where: { id: p.id }, data: { pinFailures: 0, pinLockedUntil: null, lastSeenAt: new Date(), lastIp: ip ?? undefined } });
     await this.record(accountId, p.id, 'login', null, null, null, ip);

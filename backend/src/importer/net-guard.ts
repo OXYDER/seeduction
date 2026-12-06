@@ -1,5 +1,6 @@
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
+import { expandV6 } from '../common/utils/ip';
 
 /**
  * Protection contre le détournement du serveur : un membre qui donne l'adresse de SON client ne doit pas pouvoir faire interroger
@@ -35,14 +36,16 @@ export function isPrivateIp(ip: string): boolean {
   // IPv6 : boucle locale, non spécifiée, locale unique (fc00::/7), lien local (fe80::/10)
   if (addr === '::' || addr === '::1') return true;
   if (/^f[cd]/.test(addr) || /^fe[89ab]/.test(addr)) return true;
-  // IPv4 incluse dans une adresse IPv6 (::ffff:10.0.0.1, 64:ff9b::10.0.0.1) : on juge l'adresse IPv4
-  const tail = addr.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
-  if (tail) { const p = v4Parts(tail[1]); return p ? privateV4(p) : true; }
-  const mapped = addr.match(/^(?:0:0:0:0:0:ffff|::ffff):([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (mapped) {
-    const hi = parseInt(mapped[1], 16), lo = parseInt(mapped[2], 16);
-    return privateV4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
-  }
+  // IPv4 incluse dans une adresse IPv6, quelle que soit la façon de l'écrire (::ffff:10.0.0.1, ::ffff:a00:1, 0:0:0:0:0:ffff:a00:1, ::a00:1, NAT64 64:ff9b::..., 6to4 2002:...) : on juge l'adresse IPv4.
+  const g = expandV6(addr);
+  if (!g) return true; // illisible : on refuse
+  const v4of = (hi: number, lo: number) => privateV4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+  const first5Zero = g.slice(0, 5).every((x) => x === 0);
+  if (first5Zero && (g[5] === 0xffff || g[5] === 0)) return v4of(g[6], g[7]);
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return v4of(g[6], g[7]);
+  if (g[0] === 0x2002) return v4of(g[1], g[2]);
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true; // Teredo, documentation
+  if ((g[0] & 0xffc0) === 0xfec0 || (g[0] & 0xff00) === 0xff00) return true; // site local, multidiffusion
   return false;
 }
 

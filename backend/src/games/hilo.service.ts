@@ -110,7 +110,15 @@ export class HiLoService {
   }
 
   /** Commence une partie : la mise est débitée (sauf partie gratuite quotidienne) et une première carte est tirée. */
+  /** Les vérifications du jour (tour gratuit déjà joué ? limite de pertes ?) et la partie elle-même forment un bloc : deux requêtes simultanées du même compte ne passent pas ensemble les vérifications. */
+  private entering = new Set<string>();
   async start(accountId: string, input: { stake?: number; daily?: boolean }) {
+    if (this.entering.has(accountId)) throw new BadRequestException('Une action est déjà en cours');
+    this.entering.add(accountId);
+    try { return await this.startChecked(accountId, input); } finally { this.entering.delete(accountId); }
+  }
+
+  private async startChecked(accountId: string, input: { stake?: number; daily?: boolean }) {
     const cfg = await this.config();
     const account = await this.prisma.user.findUnique({ where: { id: accountId }, select: { status: true, createdAt: true, gamesOptOut: true, parentId: true } });
     if (!account || account.parentId) throw new ForbiddenException('Réservé au compte principal');

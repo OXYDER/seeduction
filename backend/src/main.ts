@@ -19,7 +19,19 @@ import { MemberActivityService } from './member-activity/member-activity.service
 // Arrêt brutal (exception ou promesse rejetée jamais traitée) : la cause est notée avant la mort du processus, pour Admin > Erreurs. N'empêche pas l'arrêt, ne change rien d'autre.
 process.on('uncaughtExceptionMonitor', (err, origin) => noteCrash(err, origin));
 
+/** Le secret de session ne doit jamais être la valeur publique du code ou de l'exemple : avec elle, n'importe qui fabrique une session administrateur. Le serveur refuse de démarrer. */
+function assertSessionSecret() {
+  const s = process.env.JWT_SECRET;
+  const publicValue = !s || ['change-me-in-.env', 'change-me-generate-a-long-random-string', 'changeme', 'change-me', 'secret', 'password'].includes(s.trim().toLowerCase());
+  if (publicValue && process.env.NODE_ENV !== 'test') {
+    console.error("⛔ JWT_SECRET est absent ou resté à une valeur publique : le site refuse de démarrer (n'importe qui pourrait fabriquer une session administrateur).");
+    console.error('   Mets une longue valeur aléatoire dans backend/.env (ex. : openssl rand -hex 48), puis relance. Les membres devront se reconnecter.');
+    process.exit(1);
+  }
+}
+
 async function bootstrap() {
+  assertSessionSecret();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, logger: new CapturingLogger() });
   app.useGlobalFilters(new ErrorCaptureFilter(app.get(HttpAdapterHost).httpAdapter));
 

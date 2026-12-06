@@ -201,8 +201,8 @@ export class TorrentsController {
 
   @UseGuards(JwtAuthGuard)
   @Get(':id/related')
-  related(@Param('id') id: string) {
-    return this.torrentsService.related(id);
+  related(@Param('id') id: string, @Request() req: any) {
+    return this.torrentsService.related(id, req.user);
   }
 
   @UseGuards(OptionalJwtAuthGuard)

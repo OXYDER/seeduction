@@ -645,9 +645,13 @@ export class TorrentsService implements OnModuleInit {
    * Films de la même saga / saisons et épisodes de la même série, avec ce qui
    * est disponible sur Seeduction (torrents approuvés liés à la même fiche TMDB).
    */
-  async related(id: string) {
-    const t = await this.prisma.torrent.findUnique({ where: { id }, select: { metaSource: true, metaExternalId: true, metadata: true } });
+  async related(id: string, viewer?: { userId: string; accountId?: string; role?: string }) {
+    const t = await this.prisma.torrent.findUnique({ where: { id }, select: { metaSource: true, metaExternalId: true, metadata: true, categoryId: true } });
     if (!t || t.metaSource !== 'tmdb' || !t.metaExternalId) return { kind: null };
+    // Les catégories adultes que ce profil ne doit pas voir restent cachées ici aussi (sinon « les autres films de la saga » les nommait).
+    const hidden = await this.adult.hiddenFor(viewer?.userId);
+    if (hidden.includes(t.categoryId)) return { kind: null };
+    const visible = hidden.length ? { categoryId: { notIn: hidden } } : {};
     const info = (t.metadata ?? {}) as any;
     const card = { id: true, name: true, size: true, year: true, resolution: true, language: true, seeders: true, leechers: true, coverImage: true, source: true, codec: true, audio: true, subtitles: true, hdr: true, containerFormat: true, origin: true, season: true, episode: true, releaseDate: true, createdAt: true };
 
@@ -656,7 +660,7 @@ export class TorrentsService implements OnModuleInit {
       const ids = parts.map((p) => String(p.tmdbId));
       const found = ids.length
         ? await this.prisma.torrent.findMany({
-            where: { status: 'APPROVED', metaSource: 'tmdb', metaExternalId: { in: ids }, metadata: { path: ['kind'], equals: 'movie' } },
+            where: { status: 'APPROVED', ...visible, metaSource: 'tmdb', metaExternalId: { in: ids }, metadata: { path: ['kind'], equals: 'movie' } },
             select: { ...card, metaExternalId: true },
             orderBy: { seeders: 'desc' },
           })
@@ -671,7 +675,7 @@ export class TorrentsService implements OnModuleInit {
 
     if (info.kind === 'tv') {
       const same = await this.prisma.torrent.findMany({
-        where: { status: 'APPROVED', metaSource: 'tmdb', metaExternalId: t.metaExternalId, metadata: { path: ['kind'], equals: 'tv' } },
+        where: { status: 'APPROVED', ...visible, metaSource: 'tmdb', metaExternalId: t.metaExternalId, metadata: { path: ['kind'], equals: 'tv' } },
         select: { ...card, fileList: true },
         orderBy: { createdAt: 'asc' },
       });

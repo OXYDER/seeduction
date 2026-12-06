@@ -1,5 +1,6 @@
 import { Injectable, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { vodDownloadIsFree } from '../common/utils/vod-gate';
+import { vodPlays } from '../common/utils/vod-plays';
 import { PrismaService } from '../common/prisma.service';
 import { PeerEvent } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
@@ -205,6 +206,7 @@ export class TrackerService {
     if (resolvesHnr) await dropHnrWarnings(this.prisma, userId, torrent.id).catch(() => undefined);
   }
 
+  private unknownPasskeys = new Map<string, number>();
   private robotCache: { at: number; id: string | null } | null = null;
   /** Le robot « Seeduction » (compte qui publie et seede les torrents importés), distinct du compte « [compte supprimé] ». */
   private async robotId(): Promise<string | null> {
@@ -228,6 +230,7 @@ export class TrackerService {
     const repeat = this.repeatAnswer(params);
     if (repeat) return repeat;
 
+    if (this.unknownPasskeys.has(params.passkey) && Date.now() - (this.unknownPasskeys.get(params.passkey) as number) < 60_000) throw new ForbiddenException('Passkey invalide');
     let user = await this.prisma.user.findUnique({ where: { passkey: params.passkey } });
     // Avant un correctif, le robot pouvait être confondu avec le compte « [compte supprimé] » : des torrents ont été ajoutés dans qBittorrent avec SA passkey. Ces seeds sont ceux du robot :
     // on les compte pour le robot (la passkey du compte supprimé n'a jamais été donnée à personne d'autre, ce compte n'ayant aucune session).
@@ -235,7 +238,12 @@ export class TrackerService {
       const robot = await this.robotId();
       if (robot) user = await this.prisma.user.findUnique({ where: { id: robot } });
     }
-    if (!user) throw new ForbiddenException('Passkey invalide');
+    if (!user) {
+      // Une passkey inventée ne coûte plus une lecture de la base à chaque requête : on s'en souvient une minute.
+      if (this.unknownPasskeys.size > 5000) this.unknownPasskeys.clear();
+      this.unknownPasskeys.set(params.passkey, Date.now());
+      throw new ForbiddenException('Passkey invalide');
+    }
     if (user.status === 'BANNED') throw new ForbiddenException('Compte banni');
 
     const torrent = await this.prisma.torrent.findUnique({ where: { infoHash: params.infoHash }, select: ANNOUNCE_TORRENT });
@@ -248,7 +256,7 @@ export class TrackerService {
       this.prisma.personalFreeleech.findUnique({ where: { userId_torrentId: { userId: user.id, torrentId: torrent.id } } }),
     ]);
     // Lecture du catalogue vidéo : le spectateur n'a pas de ratio à gérer (ni de ratio minimum ni de hit & run), seuls ceux qui seedent comptent. Le marqueur ne vaut que pour un compte qui a droit au catalogue.
-    const vodFree = params.vod === true && (await vodDownloadIsFree(this.prisma, user, torrent.id));
+    const vodFree = params.vod === true && vodPlays.recent(user.id, torrent.id) && (await vodDownloadIsFree(this.prisma, user, torrent.id));
     const isFree = torrent.freeleech || !!globalFreeleech || (!!personal && personal.expiresAt > new Date())
       || (!!user.freeleechUntil && user.freeleechUntil > new Date()) || vodFree;
 
@@ -307,6 +315,9 @@ export class TrackerService {
     // Ligne de pair absente alors que le client n'annonce pas « started » : la ligne a été purgée (45 min sans annonce : déploiement, mise en veille, réseau coupé) en pleine session.
     // Ses compteurs sont cumulatifs depuis le début de la session et ont déjà été comptés : on les adopte comme point de départ au lieu de tout recréditer une deuxième fois.
     if (!existingPeer && params.event !== 'started') { deltaUp = 0n; deltaDown = 0n; }
+    // Un pair que le serveur ne connaît pas encore « démarre » : ses compteurs sont ceux d'une session qui commence, donc nuls. Ce qu'il prétend avoir déjà envoyé n'est pas crédité
+    // (sinon un `started` avec un peer_id neuf et `uploaded=5000000000000` s'inscrivait tel quel, et se répétait à volonté).
+    if (!existingPeer && params.event === 'started') { deltaUp = 0n; deltaDown = 0n; }
 
     const creditedUp = staffExempt ? 0n : deltaUp * BigInt(multiplier);
     const now = new Date();

@@ -114,10 +114,12 @@ export class RequestsService {
     if (request.filledById && !isStaff) throw new BadRequestException('Une demande comblée ne peut plus être supprimée');
     // Remboursement seulement si personne d'autre n'a contribué (sinon les points des autres seraient rendus au demandeur).
     const refund = !request.filledById && request.backers <= 1 ? request.bounty : 0;
-    await this.prisma.$transaction([
-      this.prisma.torrentRequest.delete({ where: { id: requestId } }),
-      ...(refund > 0 ? [this.prisma.user.update({ where: { id: request.requestedById }, data: { bonusPoints: { increment: refund } } })] : []),
-    ]);
+    // Le remboursement n'a lieu que si la demande est encore ouverte AU MOMENT de la suppression (sinon l'envoyeur serait payé et le demandeur remboursé).
+    await this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.torrentRequest.deleteMany({ where: { id: requestId, ...(refund > 0 || !isStaff ? { filledById: null } : {}) } });
+      if (deleted.count === 0) throw new BadRequestException("Cette demande vient d'être comblée ou supprimée");
+      if (refund > 0) await tx.user.update({ where: { id: request.requestedById }, data: { bonusPoints: { increment: refund } } });
+    });
     return { ok: true, refunded: refund };
   }
 
@@ -211,17 +213,19 @@ export class RequestsService {
     const finder = finderId && finderId !== torrent.uploaderId && finderId !== request.requestedById ? finderId : null;
     const finderPoints = finder && request.bounty >= MIN_BOUNTY_FOR_SHARE ? Math.max(1, Math.floor((request.bounty * FINDER_PERCENT) / 100)) : 0;
     const uploaderPoints = request.bounty - finderPoints;
-    await this.prisma.$transaction([
-      this.prisma.torrentRequest.update({
-        where: { id: request.id },
+    // La demande est « réclamée » d'abord (une seule fois, même si vingt appels arrivent en même temps), et la récompense n'est versée que par celui qui l'a réclamée.
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.torrentRequest.updateMany({
+        where: { id: request.id, filledById: null },
         data: {
           filledById: torrent.uploaderId, filledTorrentId: torrent.id, finderId: finderPoints > 0 || finder ? finder : null, finderPoints, uploaderPoints,
           proposedTorrentId: null, proposedById: null, proposedAt: null,
         },
-      }),
-      this.prisma.user.update({ where: { id: torrent.uploaderId }, data: { bonusPoints: { increment: uploaderPoints } } }),
-      ...(finderPoints > 0 && finder ? [this.prisma.user.update({ where: { id: finder }, data: { bonusPoints: { increment: finderPoints } } })] : []),
-    ]);
+      });
+      if (claimed.count === 0) throw new BadRequestException('Demande déjà comblée ou introuvable');
+      await tx.user.update({ where: { id: torrent.uploaderId }, data: { bonusPoints: { increment: uploaderPoints } } });
+      if (finderPoints > 0 && finder) await tx.user.update({ where: { id: finder }, data: { bonusPoints: { increment: finderPoints } } });
+    });
 
     const link = `/torrents/${torrent.id}`;
     if (request.requestedById !== torrent.uploaderId && request.requestedById !== actorId) {

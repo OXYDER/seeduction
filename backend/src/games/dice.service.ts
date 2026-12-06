@@ -77,7 +77,15 @@ export class DiceService {
   }
 
   /** Lance les dés : le pari est vérifié, la mise débitée, les dés tirés et le gain versé en une seule transaction. */
+  /** Les vérifications du jour (tour gratuit déjà joué ? limite de pertes ?) et la partie elle-même forment un bloc : deux requêtes simultanées du même compte ne passent pas ensemble les vérifications. */
+  private entering = new Set<string>();
   async roll(accountId: string, input: { kind?: string; n?: number; stake?: number; daily?: boolean }) {
+    if (this.entering.has(accountId)) throw new BadRequestException('Un lancer est déjà en cours');
+    this.entering.add(accountId);
+    try { return await this.rollChecked(accountId, input); } finally { this.entering.delete(accountId); }
+  }
+
+  private async rollChecked(accountId: string, input: { kind?: string; n?: number; stake?: number; daily?: boolean }) {
     const cfg = await this.config();
     const bet: Bet = { kind: String(input.kind) as Kind, n: Math.floor(Number(input.n ?? 0)) };
     if (!KINDS.includes(bet.kind)) throw new BadRequestException('Pari invalide');

@@ -119,7 +119,15 @@ export class SlotsService {
   }
 
   /** Un tour (ou le tour gratuit quotidien). Renvoie le déroulement complet pour que le navigateur l'anime. */
+  /** Les vérifications du jour (tour gratuit déjà joué ? limite de pertes ?) et la partie elle-même forment un bloc : deux requêtes simultanées du même compte ne passent pas ensemble les vérifications. */
+  private entering = new Set<string>();
   async spin(accountId: string, input: { machine: string; stake?: number; daily?: boolean }) {
+    if (this.entering.has(accountId)) throw new BadRequestException('Un tour est déjà en cours');
+    this.entering.add(accountId);
+    try { return await this.spinChecked(accountId, input); } finally { this.entering.delete(accountId); }
+  }
+
+  private async spinChecked(accountId: string, input: { machine: string; stake?: number; daily?: boolean }) {
     const cfg = await this.config();
     const machine = input.machine as MachineId;
     if (!MACHINES.includes(machine) || !cfg.machines[machine]) throw new BadRequestException('Cette machine n\'est pas disponible');

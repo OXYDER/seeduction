@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { permsOf } from '../common/utils/family-perms';
 import { ADULT_LOCKED_CODE, ADULT_PIN_LOCK_MINUTES, ADULT_PIN_MAX_FAILURES, ADULT_UNLOCK_MS, DEFAULT_ADULT_PIN, isAdultPin } from '../common/utils/adult-vod';
+import { AttemptLimiter } from '../common/utils/attempt-limiter';
 
 const USER_SELECT = { showAdult: true, parentId: true, profilePerms: true, profileType: true, adultPinHash: true, adultPinFailures: true, adultPinLockedUntil: true } as const;
 
@@ -59,13 +60,23 @@ export class VodAdultService {
     if (!this.holds(userId, pass)) throw new HttpException({ statusCode: 423, code: ADULT_LOCKED_CODE, message: 'Entre ton NIP pour ouvrir la section XXX.' }, 423);
   }
 
+  private pinShort = new AttemptLimiter(5, 10 * 60_000);
+  private pinLong = new AttemptLimiter(20, 24 * 3_600_000);
+
   /** Compte les essais ratés et bloque quelques minutes après trop d'erreurs (4 chiffres se devinent vite sinon). */
   private async attempt(userId: string, u: { adultPinFailures: number; adultPinLockedUntil: Date | null }, ok: () => Promise<boolean>, wrong: string): Promise<void> {
     if (u.adultPinLockedUntil && u.adultPinLockedUntil > new Date()) {
       const minutes = Math.ceil((u.adultPinLockedUntil.getTime() - Date.now()) / 60_000);
       throw new HttpException(`Trop d'essais : réessaie dans ${minutes} minute${minutes > 1 ? 's' : ''}.`, HttpStatus.TOO_MANY_REQUESTS);
     }
+    // Comptés AVANT la vérification (essais simultanés) : 5 par 10 minutes et 20 par jour, en mémoire ; annulés si le NIP est bon. Le verrou en base ci-dessous reste en place.
+    this.pinShort.assertAllowed(userId);
+    this.pinLong.assertAllowed(userId);
+    this.pinShort.fail(userId);
+    this.pinLong.fail(userId);
     if (await ok()) {
+      this.pinShort.reset(userId);
+      this.pinLong.unfail(userId);
       if (u.adultPinFailures || u.adultPinLockedUntil) await this.prisma.user.update({ where: { id: userId }, data: { adultPinFailures: 0, adultPinLockedUntil: null } });
       return;
     }

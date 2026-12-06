@@ -43,3 +43,14 @@ describe('net-guard : adresses autorisées pour le client d\'un membre', () => {
     try { await expect(assertPublicHost('127.0.0.1')).resolves.toBeUndefined(); } finally { delete process.env.MEMBER_IMPORT_ALLOW_PRIVATE; }
   });
 });
+
+describe('net-guard : adresses IPv6 déguisées', () => {
+  it('refuse une adresse interne écrite sous toutes ses formes IPv6', () => {
+    for (const ip of ['::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1', '0000:0000:0000:0000:0000:ffff:7f00:0001', '0::ffff:7f00:1', '::7f00:1', '::ffff:10.0.0.1', '64:ff9b::a00:1', '2002:c0a8:101::', 'fec0::1', 'ff02::1', '[::ffff:c0a8:101]']) {
+      expect([ip, isPrivateIp(ip)]).toEqual([ip, true]);
+    }
+  });
+  it('accepte une adresse IPv6 ou IPv4 publique', () => {
+    for (const ip of ['2606:4700:4700::1111', '::ffff:8.8.8.8', '::ffff:808:808', '1.1.1.1']) expect([ip, isPrivateIp(ip)]).toEqual([ip, false]);
+  });
+});

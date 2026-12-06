@@ -100,7 +100,9 @@ export class Qbit {
     if (filter.tag) q.set('tag', filter.tag);
     const res = await this.req('/torrents/info?' + q);
     if (!res.ok) throw new Error(`qBittorrent a répondu ${res.status} à la liste des torrents`);
-    return res.json() as Promise<QbitTorrent[]>;
+    // Le serveur qBittorrent est celui du membre : on ne croit pas ce qu'il renvoie. Un « hash » n'est qu'un identifiant hexadécimal (il sert à nommer des fichiers temporaires).
+    const list = (await res.json()) as QbitTorrent[];
+    return Array.isArray(list) ? list.filter((t) => typeof t?.hash === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(t.hash)) : [];
   }
 
   /**

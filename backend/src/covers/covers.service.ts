@@ -42,20 +42,43 @@ export class CoversService implements OnApplicationBootstrap {
     // le site ne télécharge jamais depuis une adresse interne (réseau du NAS, autres conteneurs, service de métadonnées d'un cloud)
     try { url = await assertPublicUrl(url); } catch { throw new BadRequestException("Adresse d'image refusée"); }
 
-    let res: Response;
+    // Les redirections sont suivies à la main (3 au plus) et chaque adresse est revérifiée : une adresse publique ne doit pas pouvoir renvoyer vers le réseau interne.
+    let res: Response | undefined;
     try {
-      res = await fetch(url);
+      for (let hop = 0; hop <= 3; hop++) {
+        res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+        if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+          if (hop === 3) throw new Error('trop de redirections');
+          url = await assertPublicUrl(new URL(res.headers.get('location') as string, url).toString());
+          continue;
+        }
+        break;
+      }
     } catch {
       throw new BadRequestException("Impossible de télécharger l'image");
     }
-    if (!res.ok) throw new BadRequestException(`Téléchargement de l'image échoué (${res.status})`);
+    if (!res || !res.ok) throw new BadRequestException(`Téléchargement de l'image échoué (${res?.status ?? 'aucune réponse'})`);
 
     const contentType = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
     const ext = EXT_BY_MIME[contentType];
     if (!ext) throw new BadRequestException('Type de fichier non supporté (jpeg/png/webp uniquement)');
 
-    const buffer = Buffer.from(await res.arrayBuffer());
-    if (buffer.length > MAX_INCOMING) throw new BadRequestException('Image trop volumineuse (25 Mo max)');
+    // Lecture par morceaux : on s'arrête dès que la limite est dépassée (au lieu de charger un flux sans fin en mémoire).
+    const declared = Number(res.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_INCOMING) throw new BadRequestException('Image trop volumineuse (25 Mo max)');
+    const chunks: Buffer[] = [];
+    let total = 0;
+    try {
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        total += chunk.length;
+        if (total > MAX_INCOMING) throw new BadRequestException('Image trop volumineuse (25 Mo max)');
+        chunks.push(Buffer.from(chunk));
+      }
+    } catch (e) {
+      if (e instanceof BadRequestException) throw e;
+      throw new BadRequestException("Impossible de télécharger l'image");
+    }
+    const buffer = Buffer.concat(chunks);
 
     return this.saveBuffer(buffer, ext);
   }

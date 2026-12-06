@@ -60,6 +60,9 @@ export function normalizeSportsConfig(raw: any, previous?: SportsConfig): Sports
  * (rafraîchi chaque minute autour d'un match, sinon tous les quarts d'heure) et le tableau des scores du jour (toutes les 15 secondes pendant un match).
  * Si la LNH ne répond pas, la dernière réponse connue est servie (« périmée ») plutôt qu'une erreur.
  */
+/** Abréviations des équipes de la LNH (logos servis par le site). */
+const NHL_TEAMS = new Set(['ANA', 'ARI', 'BOS', 'BUF', 'CAR', 'CBJ', 'CGY', 'CHI', 'COL', 'DAL', 'DET', 'EDM', 'FLA', 'LAK', 'MIN', 'MTL', 'NJD', 'NSH', 'NYI', 'NYR', 'OTT', 'PHI', 'PIT', 'SEA', 'SJS', 'STL', 'TBL', 'TOR', 'UTA', 'VAN', 'VGK', 'WPG', 'WSH']);
+
 @Injectable()
 export class SportsService {
   private readonly logger = new Logger(SportsService.name);
@@ -169,7 +172,7 @@ export class SportsService {
 
   /** Logo d'une équipe de la LNH (SVG en couleurs), gardé en mémoire : les membres ne contactent jamais la LNH directement. */
   async logo(abbrev: string): Promise<string | null> {
-    if (!/^[A-Z]{2,3}$/.test(abbrev)) return null;
+    if (!NHL_TEAMS.has(abbrev)) return null; // pas de requête vers la LNH pour une abréviation inventée
     const hit = this.logos.get(abbrev);
     if (hit && Date.now() - hit.at < 7 * 86400_000) return hit.svg;
     const ctrl = new AbortController();

@@ -1,4 +1,5 @@
 import { execFile } from 'child_process';
+import { randomBytes } from 'crypto';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -296,7 +297,8 @@ export async function nfoFor(cfg: ImportConfig, secrets: ImportSecrets, memKey: 
 async function videoMediainfo(cfg: ImportConfig, secrets: ImportSecrets, t: QbitTorrent, video: { path: string; name: string; size: number }): Promise<string> {
   const headBytes = (cfg.ftp!.headMB ?? 16) * 1024 * 1024;
   const head = await readHead(cfg, secrets, video.path, headBytes);
-  const tmp = path.join(os.tmpdir(), `seeduction-${t.hash.slice(0, 8)}-${path.posix.basename(video.path).replace(/[^\w.-]+/g, '_')}`);
+  // Nom temporaire : partie aléatoire (deux imports simultanés ne se marchent pas dessus) + nom nettoyé ; rien venant du serveur du membre ne sert de chemin.
+  const tmp = path.join(os.tmpdir(), `seeduction-${randomBytes(6).toString('hex')}-${path.posix.basename(video.path).replace(/[^\w.-]+/g, '_').slice(0, 80)}`);
   const tmpTail = tmp + '.tail';
   await fs.writeFile(tmp, head);
   try { return cleanPartialMediainfo(await mediainfoOf(tmp), video.name, video.size); }

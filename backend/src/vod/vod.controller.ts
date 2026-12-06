@@ -13,6 +13,9 @@ const SPEEDTEST_BYTES = randomBytes(4 * 1024 * 1024);
 const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId: req.user.accountId ?? req.user.userId, username: req.user.username, role: req.user.role, fam: !!req.user.fam, adultPass: String(req.headers?.['x-adult-pass'] ?? '').slice(0, 80) || null });
 
 /** « Seeduction TV » : catalogue vidéo de l'application Android, réservé aux donateurs, fondateurs et uploaders (voir VodService). */
+/** Dernier test de débit servi à chaque membre. */
+const speedtestAt = new Map<string, number>();
+
 @Controller('vod')
 export class VodController {
   constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService) {}
@@ -203,7 +206,13 @@ export class VodController {
   /** Anciennes versions de l'application seulement (les récentes mesurent hors du site) : l'appareil télécharge quelques Mo et calcule son débit (sert à recommander la qualité qui démarre vite). */
   @UseGuards(JwtAuthGuard)
   @Get('speedtest')
-  speedtest(@Res() res: any) {
+  speedtest(@Res() res: any, @Req() req: any) {
+    // Un essai toutes les 20 secondes par membre : sans limite, on pouvait vider la bande passante du NAS avec cette seule route.
+    const uid = String(req?.user?.accountId ?? req?.user?.userId ?? 'anon');
+    const now = Date.now();
+    if (now - (speedtestAt.get(uid) ?? 0) < 20_000) { res.status(429).json({ message: 'Un essai à la fois : patiente quelques secondes' }); return; }
+    if (speedtestAt.size > 2000) speedtestAt.clear();
+    speedtestAt.set(uid, now);
     res.set({ 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Encoding': 'identity', 'Content-Length': String(SPEEDTEST_BYTES.length) });
     res.end(SPEEDTEST_BYTES);
   }

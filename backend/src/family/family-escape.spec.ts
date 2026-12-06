@@ -54,3 +54,17 @@ describe('Compte famille : un enfant ne peut pas ouvrir le profil principal', ()
     expect(JSON.parse(jwt.sign.mock.results[1].value).viaProfile).toBeUndefined();
   });
 });
+
+describe('Compte famille : NIP des profils et essais simultanés', () => {
+  it('30 essais en parallèle sur un profil : au plus 5 vérifications', async () => {
+    const hash = await bcrypt.hash('4821', 4);
+    const owner = { id: 'm', username: 'parent', role: 'USER', parentId: null, familyEnabled: true, status: 'ACTIVE', pinHash: null, pinFailures: 0, pinLockedUntil: null, profileBlocked: false, passkey: 'pk', profileName: null };
+    const kid = { id: 'k', username: 'Léa·parent', role: 'USER', parentId: 'm', status: 'ACTIVE', pinHash: hash, pinFailures: 0, pinLockedUntil: null, profileBlocked: false, profileName: 'Léa', profilePerms: null, profileType: 'KID' };
+    const prisma: any = { user: { findUnique: jest.fn(async () => owner), findFirst: jest.fn(async () => kid), update: jest.fn(async () => ({})) }, familyActivity: { create: jest.fn(async () => ({})), findFirst: jest.fn(async () => null) } };
+    const svc = new FamilyService(prisma, { sign: jest.fn(() => 'jeton') } as any);
+    const tries = await Promise.allSettled(Array.from({ length: 30 }, (_, i) => svc.select('m', 'k', String(1000 + i), null, false)));
+    const checked = tries.filter((x) => x.status === 'rejected' && /NIP incorrect/.test(String((x as any).reason?.message))).length;
+    expect(checked).toBeLessThanOrEqual(5);
+    await expect(svc.select('m', 'k', '4821', null, false)).rejects.toThrow(/Trop de tentatives/);
+  });
+});

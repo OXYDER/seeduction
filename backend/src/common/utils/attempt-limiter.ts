@@ -25,6 +25,14 @@ export class AttemptLimiter {
     if (this.entries.size > 5000) for (const [k, v] of this.entries) if (now - v.windowStart >= this.windowMs) this.entries.delete(k);
   }
 
+  /** Annule un échec compté d'avance (le secret vérifié était le bon). */
+  unfail(key: string) {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    if (entry.count <= 1) this.entries.delete(key);
+    else entry.count--;
+  }
+
   reset(key: string) {
     this.entries.delete(key);
   }

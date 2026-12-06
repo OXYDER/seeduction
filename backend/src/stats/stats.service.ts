@@ -193,14 +193,6 @@ export class StatsService {
     };
   }
 
-  topTorrents(limit = 10) {
-    return this.prisma.torrent.findMany({
-      orderBy: { seeders: 'desc' },
-      take: limit,
-      where: { status: 'APPROVED' },
-    });
-  }
-
   /**
    * Toutes les nuits à 3h : fige un point de ratio par user pour les graphiques
    * d'évolution, puis réévalue les badges de tout le monde (ratio, volume seedé,

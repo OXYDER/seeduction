@@ -42,6 +42,9 @@ interface PendingPeer { torrentId: string; userId: string; peerId: string; peer:
 export const FLUSH_EVERY_MS = 30_000;
 /** Ce qui doit se voir tout de suite (Seeduction TV) n'attend pas le lot suivant. */
 export const FLUSH_SOON_MS = 2_000;
+/** Nombre maximal de pairs d'un même membre sur un même torrent. */
+export const MAX_PEERS_PER_USER = 6;
+
 /** Une ligne de torrent inchangée n'est rafraîchie qu'au plus une fois par ce délai (elle sert à trier par « activité »). */
 const TOUCH_AFTER = '10 minutes';
 
@@ -110,7 +113,17 @@ export class PeerStore implements OnModuleInit, OnModuleDestroy {
   set(peer: LivePeer) {
     let map = this.swarms.get(peer.torrentId);
     if (!map) this.swarms.set(peer.torrentId, (map = new Map()));
-    map.set(swarmKey(peer.userId, peer.peerId), peer);
+    const k = swarmKey(peer.userId, peer.peerId);
+    if (!map.has(k)) {
+      // Un membre n'a pas des centaines de clients sur un même torrent : au-delà de MAX_PEERS_PER_USER, le plus ancien est retiré (sinon des milliers de peer_id inventés gonflent la mémoire,
+      // les écritures et les compteurs de seeders, et cachent les vrais pairs).
+      const mine = [...map.values()].filter((p) => p.userId === peer.userId);
+      if (mine.length >= MAX_PEERS_PER_USER) {
+        mine.sort((a, b) => a.lastAnnounceAt.getTime() - b.lastAnnounceAt.getTime());
+        for (const old of mine.slice(0, mine.length - MAX_PEERS_PER_USER + 1)) this.remove(old.torrentId, old.userId, old.peerId);
+      }
+    }
+    map.set(k, peer);
     this.pendingPeers.set(fullKey(peer.torrentId, peer.userId, peer.peerId), { torrentId: peer.torrentId, userId: peer.userId, peerId: peer.peerId, peer });
   }
 
