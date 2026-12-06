@@ -176,7 +176,7 @@ class VodHomeActivity : AppCompatActivity() {
     /** Lien seeduction://vod/<code> (bouton du site) : on associe tout de suite. Notification d'une lecture protégée : on la lance (le NIP est demandé). */
     private fun handleLink(i: Intent?) {
         val code = if (i?.action == Intent.ACTION_VIEW) i.data?.lastPathSegment else null
-        if (!code.isNullOrBlank()) { i?.data = null; pairWithCode(code) }
+        if (!code.isNullOrBlank()) { i?.data = null; confirmLinkedPairing(code) }
         // « Qui regarde ? » d'abord : le reste du lien est traité une fois le profil choisi.
         if (ProfileGate.pending(prefs)) return
         // Rappel d'un match sans diffusion : on ouvre la section Hockey.
@@ -732,6 +732,21 @@ class VodHomeActivity : AppCompatActivity() {
         col.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
         col.addView(label("Retour à la connexion", 14f, Ui.GOLD, Ui.bold).apply { setPadding(dp(4), dp(22), dp(4), dp(8)); isClickable = true; tvFocus(6f); setOnClickListener { render() } })
         root.addView(ScrollView(this).apply { addView(col); isFillViewport = true })
+    }
+
+    /**
+     * Un lien seeduction://vod/<code> peut venir de n'importe quelle page ou application : sans confirmation, un inconnu pourrait connecter cet appareil à SON compte
+     * (le membre regarderait alors dans un compte qui n'est pas le sien). On demande donc toujours, et on ignore le lien sur un profil enfant.
+     */
+    private fun confirmLinkedPairing(code: String) {
+        if (prefs.vodToken != null && prefs.kids) return
+        val again = prefs.vodToken != null
+        AlertDialog.Builder(this).setTitle("Connecter cette application ?")
+            .setMessage((if (again) "Cette application est déjà connectée" + (prefs.vodUser?.let { " au compte « $it »" } ?: "") + ". " else "") +
+                "Un lien du site demande de la connecter à un compte Seeduction. Accepte seulement si tu viens de toucher « Connecter l'application » sur TON compte.")
+            .setPositiveButton("Connecter") { _, _ -> pairWithCode(code) }
+            .setNegativeButton("Refuser", null)
+            .show()
     }
 
     private fun pairWithCode(code: String) {

@@ -513,6 +513,23 @@ object Images {
     private val ui = Handler(Looper.getMainLooper())
     private val placeholder = ColorDrawable(Color.parseColor("#1B2342"))
 
+    private const val MAX_IMAGE_BYTES = 4L * 1024 * 1024
+
+    /** Lit au plus `max` octets : une image plus grosse est ignorée (null) au lieu de remplir la mémoire. */
+    private fun readCapped(input: java.io.InputStream, max: Long): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > max) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     fun absolute(url: String): String = if (url.startsWith("http", true)) url else Config.SITE + (if (url.startsWith("/")) url else "/$url")
 
     /**
@@ -539,17 +556,22 @@ object Images {
 
     /** `maxWidth` : largeur utile en pixels (l'image est réduite à peu près à cette taille pour ménager la mémoire). */
     private fun fetchOnce(full: String, maxWidth: Int): Bitmap? {
+        // Adresses sécurisées seulement, image de taille raisonnable, jamais de plantage : sans affiche, la carte reste simplement vide.
+        if (!full.startsWith("https://", true)) return null
         val c = URL(full).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "Seeduction-Android/" + Config.APP_VERSION)
-        val bytes = if (c.responseCode in 200..299) c.inputStream.use { it.readBytes() } else null
-        return if (bytes == null) null else {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-        }
+        return try {
+            val bytes = if (c.responseCode in 200..299 && c.contentLengthLong <= MAX_IMAGE_BYTES) c.inputStream.use { readCapped(it, MAX_IMAGE_BYTES) } else null
+            if (bytes == null) null else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8000 || bounds.outHeight > 8000) return null
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        } catch (_: OutOfMemoryError) { null } finally { c.disconnect() }
     }
 
     /** Charge une image en avance (affiches qui défilent) : elle s'affichera sans attente. */

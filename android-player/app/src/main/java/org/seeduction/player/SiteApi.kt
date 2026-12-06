@@ -31,6 +31,7 @@ object SiteApi {
     internal fun open(url: String, method: String = "GET", body: String? = null, timeoutMs: Int = 15000, token: String? = null, headers: Map<String, String> = emptyMap()): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
+        if (token != null) c.instanceFollowRedirects = false // la session ne suit jamais une redirection vers une autre adresse
         c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs
         c.setRequestProperty("User-Agent", "Seeduction-Android/" + Config.APP_VERSION)
         if (token != null) c.setRequestProperty("Authorization", "Bearer $token")

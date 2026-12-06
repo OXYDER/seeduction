@@ -43,7 +43,7 @@ object Updater {
     /** La version publiée si elle est plus récente que celle-ci, sinon null (et le fichier d'une ancienne mise à jour est effacé). */
     suspend fun available(c: Context): AppRelease? {
         val rel = SiteApi.latestAndroid()
-        if (rel != null && compareVersions(rel.version, Config.APP_VERSION) > 0) return rel
+        if (rel != null && Regex("^\\d{1,3}(\\.\\d{1,3}){1,3}$").matches(rel.version) && compareVersions(rel.version, Config.APP_VERSION) > 0) return rel
         withContext(Dispatchers.IO) { folder(c).deleteRecursively() }
         return null
     }
@@ -79,6 +79,8 @@ object Updater {
     /** Télécharge depuis le site (et lui seul), puis vérifie la taille, l'empreinte publiée et que c'est bien notre application. */
     private suspend fun downloadOnce(c: Context, rel: AppRelease, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         if (!rel.url.startsWith("/") || rel.url.startsWith("//")) throw SiteException("Adresse de mise à jour invalide.")
+        // Sans empreinte ni taille publiées, le fichier ne peut pas être vérifié : on refuse plutôt que d'installer à l'aveugle.
+        if (rel.sha256.isNullOrBlank() || rel.size <= 0) throw SiteException("La mise à jour n'est pas vérifiable pour l'instant. Réessaie plus tard.")
         val out = target(c, rel.version)
         if (out.isFile && rel.sha256 != null && fingerprint(out).equals(rel.sha256, true)) return@withContext out
         folder(c).deleteRecursively(); folder(c).mkdirs()

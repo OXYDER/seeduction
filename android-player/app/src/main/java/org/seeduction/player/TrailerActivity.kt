@@ -33,7 +33,15 @@ class TrailerActivity : AppCompatActivity() {
         web = w
         w.settings.apply { javaScriptEnabled = true; mediaPlaybackRequiresUserGesture = false; domStorageEnabled = true; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW }
         w.setBackgroundColor(Color.BLACK)
-        w.webViewClient = WebViewClient()
+        // Le lecteur n'a le droit d'aller que chez YouTube : tout autre lien (publicité, redirection) est refusé.
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                val u = request.url
+                val host = u.host?.lowercase() ?: return true
+                val ok = u.scheme == "https" && (host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") || host.endsWith(".google.com") || host.endsWith(".gstatic.com"))
+                return !ok
+            }
+        }
         w.webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View, cb: CustomViewCallback) {
                 custom = view; customCb = cb

@@ -80,7 +80,11 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     /** Les derniers événements utiles au diagnostic (réponses et erreurs du tracker, connexions de pairs), les plus récents en dernier. */
     fun recentEvents(n: Int): List<String> = synchronized(events) { events.toList().takeLast(n) }
 
-    private fun note(line: String) {
+    /** Le journal est montré et partageable : la passkey (dans l'adresse d'annonce) n'y apparaît jamais. */
+    private fun redact(line: String) = line.replace(Regex("(?i)(passkey=|/announce/|/tracker/)[0-9a-f]{16,}"), "$1•••")
+
+    private fun note(rawLine: String) {
+        val line = redact(rawLine)
         synchronized(events) { events.addLast(line); while (events.size > 40) events.removeFirst() }
         Journal.log(line)
     }

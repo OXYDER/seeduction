@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.16.1",
+    "date": "2026-12-06",
+    "notes": [
+      "Sécurité : un lien de connexion reçu d'ailleurs demande maintenant ta confirmation avant de connecter l'application à un compte.",
+      "Sécurité : les affiches ne se chargent que depuis des adresses sécurisées, avec une taille maximale ; une image trop lourde est ignorée sans faire planter l'application.",
+      "Sécurité : la mise à jour exige la taille et l'empreinte publiées par le site ; la bande-annonce ne peut aller que chez YouTube ; ta passkey n'apparaît plus dans le journal de diagnostic."
+    ]
+  },
+  {
     "version": "1.16.0",
     "date": "2026-12-06",
     "notes": [
