@@ -200,7 +200,7 @@ export function HomeActions({ canUpload }: { canUpload: boolean }) {
 // ------------------------------------------------------------------ onglet « Pour toi » : quatre cartes côte à côte
 
 interface SeedRow { torrentId: string; name: string; coverImage: string | null; status: 'seeding' | 'idle' | 'hnr' | 'repairing'; seedSeconds: number; requiredSeconds: number; remainingSeconds: number }
-interface NextEp { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number }
+interface NextEp { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number; afterSeason?: number; how?: 'regardé' | 'téléchargé' }
 const hoursOf = (s: number) => (s >= 3600 ? `${Math.round(s / 360) / 10} h`.replace('.', ',') : `${Math.max(0, Math.round(s / 60))} min`);
 const epCode = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
 
@@ -223,45 +223,74 @@ function Row({ to, cover, title, bar, sub, chip }: { to: string; cover: string |
   );
 }
 
-/** « Pour toi » : mes téléchargements, mes seeds à terminer, l'épisode suivant de mes séries et les nouveautés de mes abonnements, quatre cartes côte à côte. */
+/** Liste courte avec, si elle est plus longue, un bouton pour tout afficher (puis tout replier). */
+function More({ total, shown, open, onToggle }: { total: number; shown: number; open: boolean; onToggle: () => void }) {
+  if (total <= shown) return null;
+  return <button type="button" className="fy-more" onClick={onToggle} aria-expanded={open}>{open ? 'Voir moins' : `Voir les ${total - shown} autres`}</button>;
+}
+
+/** « Pour toi » : d'un côté mes téléchargements (derniers téléchargements, puis obligation de seeds), de l'autre l'épisode suivant de mes séries. */
 export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
   const [next, setNext] = useState<NextEp[] | null>(null);
   const [done, setDone] = useState<any[] | null>(null);
+  const [seeds, setSeeds] = useState<SeedRow[] | null>(null);
+  const [allDl, setAllDl] = useState(false);
+  const [allSeeds, setAllSeeds] = useState(false);
+  const [allNext, setAllNext] = useState(false);
   useEffect(() => {
-    api.get('/bonus/activity').then((r) => setDone((r.data.completed ?? []).filter((c: any) => !c.own).slice(0, 4))).catch(() => setDone([]));
+    api.get('/bonus/activity').then((r) => setDone((r.data.completed ?? []).filter((c: any) => !c.own).slice(0, 12))).catch(() => setDone([]));
+    api.get('/bonus/seeds').then((r) => setSeeds(r.data.items ?? [])).catch(() => setSeeds([]));
     api.get('/stream/continue').then((r) => setNext(r.data.next ?? [])).catch(() => setNext([]));
   }, []);
   const leeching = active.filter((t) => !t.isSeeder);
   const mb = (n: number) => { const g = n / 1024 ** 3; return g >= 1 ? `${g.toFixed(1).replace('.', ',')} Go` : `${Math.round(n / 1024 ** 2)} Mo`; };
 
+  const SHOWN = 3;
+  type DlItem = { key: string; node: JSX.Element };
+  const downloads: DlItem[] = [
+    ...leeching.map((t) => ({ key: `l${t.id}`, node: <Row key={t.id} to={`/torrents/${t.id}`} cover={t.coverImage} title={t.name} bar={{ pct: t.progress * 100, kind: 'dl' }} sub={`${mb(Number(t.size) || 0)} · ${Math.round(t.progress * 100)} %`} chip={{ text: 'En cours', tone: 'dl' }} /> })),
+    ...(done ?? []).map((c) => ({ key: `d${c.torrentId}`, node: <Row key={c.torrentId} to={`/torrents/${c.torrentId}`} cover={c.coverImage} title={c.name} sub={`${mb(Number(c.size) || 0)} · terminé ${timeAgo(c.completedAt)}`} chip={{ text: 'Terminé', tone: 'ok' }} /> })),
+  ];
+  const seedItems = seeds ?? [];
+  const seedRow = (r: SeedRow) => {
+    const chip = r.status === 'hnr' ? { text: 'Hit & run', tone: 'bad' as const } : r.status === 'repairing' ? { text: 'Réparation', tone: 'warn' as const } : { text: `Encore ${hoursOf(r.remainingSeconds)}`, tone: r.status === 'idle' ? ('warn' as const) : ('dl' as const) };
+    const sub = r.status === 'idle' ? 'Ne partage pas en ce moment : relance ton client' : r.status === 'hnr' ? 'Obligation manquée : reprends le partage' : r.status === 'repairing' ? 'Tu remets le partage en route' : 'Partage en cours';
+    return <Row key={r.torrentId} to={`/torrents/${r.torrentId}`} cover={r.coverImage} title={r.name} bar={{ pct: Math.min(100, (r.seedSeconds / Math.max(1, r.requiredSeconds)) * 100), kind: r.status === 'hnr' ? 'hnr' : r.status === 'seeding' ? 'seeding' : 'idle' }} sub={sub} chip={chip} />;
+  };
+  const nextList = next ?? [];
+  const nextShown = allNext ? nextList : nextList.slice(0, SHOWN);
+  const reason = (t: NextEp) => (t.afterSeason && t.afterEpisode ? `Suite de ${epCode(t.afterSeason, t.afterEpisode)}, que tu as ${t.how === 'téléchargé' ? 'téléchargé' : 'regardé'}` : null);
+
   return (
     <div className="fy-grid fy-2">
       <section className="fy-card">
         <SectionArt kind="down" />
-        <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Téléchargements<Link to="/activity?statut=leeching">Tout voir →</Link></h3>
-        {leeching.length === 0 && (done ?? []).length === 0 && <p className="fy-empty">Aucun téléchargement pour le moment : tes téléchargements en cours et complétés apparaîtront ici.</p>}
-        {leeching.slice(0, 2).map((t) => (
-          <Row key={t.id} to={`/torrents/${t.id}`} cover={t.coverImage} title={t.name} bar={{ pct: t.progress * 100, kind: 'dl' }} sub={`${mb(Number(t.size) || 0)} · ${Math.round(t.progress * 100)} %`} chip={{ text: 'En cours', tone: 'dl' }} />
-        ))}
-        {(done ?? []).slice(0, leeching.length > 0 ? 2 : 3).map((c) => {
-          const ok = c.satisfied;
-          const left = Math.max(0, c.requiredSeconds - c.seedSeconds);
-          const chip = ok ? { text: 'Seed ✓', tone: 'ok' as const } : c.hnr ? { text: 'Hit & run', tone: 'bad' as const } : { text: `Encore ${hoursOf(left)}`, tone: 'warn' as const };
-          return <Row key={c.torrentId} to={`/torrents/${c.torrentId}`} cover={c.coverImage} title={c.name} bar={{ pct: ok ? 100 : Math.min(100, (c.seedSeconds / Math.max(1, c.requiredSeconds)) * 100), kind: ok ? 'done' : c.hnr ? 'hnr' : 'seeding' }} sub={`${mb(Number(c.size) || 0)} · terminé ${timeAgo(c.completedAt)}`} chip={chip} />;
-        })}
+        <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Téléchargements<Link to="/activity">Tout voir →</Link></h3>
+
+        <h4 className="fy-sub">Derniers téléchargements{downloads.length > 0 && <span>{leeching.length > 0 ? `${leeching.length} en cours` : ''}</span>}</h4>
+        {downloads.length === 0 && done !== null && <p className="fy-empty">Aucun téléchargement pour le moment : tes téléchargements en cours et terminés apparaîtront ici.</p>}
+        {(allDl ? downloads : downloads.slice(0, SHOWN)).map((d) => d.node)}
+        <More total={downloads.length} shown={SHOWN} open={allDl} onToggle={() => setAllDl((v) => !v)} />
+
+        <h4 className="fy-sub">Obligation de seeds{seedItems.length > 0 && <Link to="/activity?statut=seeding">{seedItems.length} à terminer</Link>}</h4>
+        {seeds !== null && seedItems.length === 0 && <p className="fy-empty">Aucune obligation à terminer : tout ce que tu as téléchargé est déjà partagé assez longtemps.</p>}
+        {(allSeeds ? seedItems : seedItems.slice(0, SHOWN)).map(seedRow)}
+        <More total={seedItems.length} shown={SHOWN} open={allSeeds} onToggle={() => setAllSeeds((v) => !v)} />
       </section>
 
       <section className="fy-card fy-next">
         <SectionArt kind="play" />
         <h3><span className="hc-ic"><Ic n="cal" size={16} /></span>Épisode suivant<Link to="/series">Mes séries →</Link></h3>
-        {next && next.length === 0 && <p className="fy-empty">Quand tu finis un épisode, le suivant apparaît ici dès qu'il est disponible.</p>}
-        {(next ?? []).slice(0, 1).map((t) => (
+        <p className="fy-help">Quand tu as téléchargé ou fini de regarder un épisode d'une série, le suivant à sortir sur Seeduction s'affiche ici : tu ne manques rien de tes séries.</p>
+        {next && next.length === 0 && <p className="fy-empty">Rien de nouveau pour le moment : le prochain épisode de tes séries apparaîtra ici dès qu'il sera disponible.</p>}
+        {nextShown.slice(0, 1).map((t) => (
           <div key={t.torrentId} className="ep">
             {t.cover ? <img className="ep-th" src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="ep-th none" aria-hidden="true">🎬</span>}
-            <div className="ep-t"><b title={t.title}>{t.title}</b><span className="muted">Saison {t.season} · Épisode {t.episode}</span><span className="chip-ok">{epCode(t.season, t.episode)} est disponible</span><Link to={`/torrents/${t.torrentId}`} className="sc-btn">Voir la série</Link></div>
+            <div className="ep-t"><b title={t.title}>{t.title}</b><span className="muted">Saison {t.season} · Épisode {t.episode}</span>{reason(t) && <span className="muted ep-why">{reason(t)}</span>}<span className="chip-ok">{epCode(t.season, t.episode)} est disponible</span><Link to={`/torrents/${t.torrentId}`} className="sc-btn">Voir la série</Link></div>
           </div>
         ))}
-        {(next ?? []).slice(1, 3).map((t) => <Row key={t.torrentId} to={`/torrents/${t.torrentId}`} cover={t.cover} title={t.title} sub={`${epCode(t.season, t.episode)} est disponible`} chip={{ text: 'Nouveau', tone: 'ok' }} />)}
+        {nextShown.slice(1).map((t) => <Row key={t.torrentId} to={`/torrents/${t.torrentId}`} cover={t.cover} title={t.title} sub={reason(t) ?? `${epCode(t.season, t.episode)} est disponible`} chip={{ text: epCode(t.season, t.episode), tone: 'ok' }} />)}
+        <More total={nextList.length} shown={SHOWN} open={allNext} onToggle={() => setAllNext((v) => !v)} />
       </section>
     </div>
   );

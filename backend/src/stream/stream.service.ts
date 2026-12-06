@@ -221,6 +221,7 @@ export class StreamService {
     const seenSeries = new Set<string>();
     const resume: any[] = [];
     const finishedSeries: typeof usable = [];
+    const resumeSeries = new Set<string>(); // séries dont l'épisode en cours est déjà dans « reprendre »
     for (const r of usable) {
       const t = r.torrent;
       const seriesKey = t.metaSource && t.metaExternalId && numOf(t.season) !== null && numOf(t.episode) !== null ? `${t.metaSource}:${t.metaExternalId}` : null;
@@ -230,6 +231,7 @@ export class StreamService {
       // Lecture active à l'instant même (le lecteur ping toutes les 3 s) : toujours montrée, même avant 2 minutes de lecture, avec la mention « en cours de lecture ».
       const playingNow = Date.now() - r.updatedAt.getTime() < 10_000;
       if (playingNow || isResumable(r)) {
+        if (seriesKey) resumeSeries.add(seriesKey);
         resume.push({ playingNow,
           torrentId: t.id, name: t.name, title: seriesKey ? seriesTitleOf(t.name) : t.name, cover: t.coverImage, category: t.category?.name ?? null, fileIndex: r.fileIndex,
           season: numOf(t.season), episode: numOf(t.episode), positionSeconds: r.positionSeconds, durationSeconds: r.durationSeconds,
@@ -238,8 +240,31 @@ export class StreamService {
       } else if (seriesKey && isFinished(r)) finishedSeries.push(r);
     }
 
+    // Point de départ de chaque série : le dernier épisode terminé à l'écran OU le plus avancé des épisodes téléchargés (le suivant est ce qu'il ne faut pas manquer).
+    type Base = { torrent: (typeof usable)[number]['torrent']; updatedAt: Date; how: 'regardé' | 'téléchargé' };
+    const bases = new Map<string, Base>();
+    const rank = (t: Base['torrent']) => numOf(t.season)! * 10_000 + numOf(t.episode)!;
+    const offer = (b: Base) => {
+      const t = b.torrent;
+      const key = t.metaSource && t.metaExternalId && numOf(t.season) !== null && numOf(t.episode) !== null ? `${t.metaSource}:${t.metaExternalId}` : null;
+      if (!key || resumeSeries.has(key)) return;
+      const cur = bases.get(key);
+      if (!cur || rank(t) > rank(cur.torrent) || (rank(t) === rank(cur.torrent) && b.how === 'regardé')) bases.set(key, b);
+    };
+    for (const r of finishedSeries) offer({ torrent: r.torrent, updatedAt: r.updatedAt, how: 'regardé' });
+    const snatched = await this.prisma.snatch.findMany({
+      where: { userId: accountId, completedAt: { gt: new Date(Date.now() - 90 * 86_400_000) } },
+      orderBy: { completedAt: 'desc' }, take: 200,
+      select: { torrentId: true, completedAt: true, torrent: { select: { id: true, categoryId: true, name: true, coverImage: true, status: true, season: true, episode: true, metaSource: true, metaExternalId: true, resolution: true, language: true } } },
+    });
+    const downloaded = new Set(snatched.map((x) => x.torrentId));
+    for (const x of snatched) {
+      if (x.torrent.status !== 'APPROVED' || hidden.includes(x.torrent.categoryId)) continue;
+      offer({ torrent: x.torrent as Base['torrent'], updatedAt: x.completedAt, how: 'téléchargé' });
+    }
+
     const next: any[] = [];
-    for (const r of finishedSeries.slice(0, 12)) {
+    for (const r of [...bases.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 30)) {
       const t = r.torrent;
       const s = numOf(t.season)!, e = numOf(t.episode)!;
       for (const cand of nextEpisodes(s, e)) {
@@ -253,11 +278,11 @@ export class StreamService {
         const best = pickRelease(options, t);
         if (!best) continue;
         // déjà commencé ? alors il apparaît (ou apparaîtra) dans « reprendre »
-        if (seenTorrent.has(best.id) || (await this.prisma.playbackPosition.count({ where: { userId: owner, torrentId: best.id } })) > 0) break;
-        next.push({ torrentId: best.id, name: best.name, title: seriesTitleOf(best.name), cover: best.coverImage ?? t.coverImage, season: cand.season, episode: cand.episode, afterEpisode: e, updatedAt: r.updatedAt });
+        if (seenTorrent.has(best.id) || downloaded.has(best.id) || (await this.prisma.playbackPosition.count({ where: { userId: owner, torrentId: best.id } })) > 0) break;
+        next.push({ torrentId: best.id, name: best.name, title: seriesTitleOf(best.name), cover: best.coverImage ?? t.coverImage, season: cand.season, episode: cand.episode, afterEpisode: e, afterSeason: s, how: r.how, updatedAt: r.updatedAt });
         break;
       }
-      if (next.length >= 8) break;
+      if (next.length >= 20) break;
     }
     resume.sort((a, b) => Number(b.playingNow) - Number(a.playingNow)); // ce qui joue en ce moment passe en premier (l'ordre reste par récence sinon)
     return { resume: resume.slice(0, 12), next };

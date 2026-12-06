@@ -49,7 +49,7 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
     try { await api.delete(`/stream/continue/${t.torrentId}`); setData((d) => d && { ...d, resume: d.resume.filter((x) => x.torrentId !== t.torrentId) }); } catch { /* sans effet */ }
   }
 
-  const nextShown = hideNext ? [] : data?.next ?? [];
+  const nextShown = hideNext ? [] : (data?.next ?? []).slice(0, 8);
   if (!data || (data.resume.length === 0 && nextShown.length === 0)) return null;
   return (
     <HomeSection id="continue" label="Continuer à regarder" icon="▶️">
