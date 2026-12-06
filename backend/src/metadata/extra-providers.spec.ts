@@ -1,5 +1,5 @@
 import {
-  gal, isExtraId, mapCoverArtImages, mapJikanPictures, mapTvmazeImages, mapFlathubApp, mapFlathubSearch, mapItunesAlbum, mapItunesAlbums, mapItunesApp, mapJikanAnime, mapJikanSearch, mapMusicbrainzGroup, mapMusicbrainzSearch, mapSteamApp, mapSteamSearch,
+  gal, imdbSuggestUrl, isExtraId, mapImdbSearch, mapImdbTitle, mapCoverArtImages, mapJikanPictures, mapTvmazeImages, mapFlathubApp, mapFlathubSearch, mapItunesAlbum, mapItunesAlbums, mapItunesApp, mapJikanAnime, mapJikanSearch, mapMusicbrainzGroup, mapMusicbrainzSearch, mapSteamApp, mapSteamSearch,
   mapTvmazeShow, mapTvmazeSearch, mapWikipediaSearch, mapWikipediaSummary, mergeResults, richExtra, searchExtra, stripHtml,
   youtubeTrailer, steamTrailer,
 } from './extra-providers';
@@ -166,5 +166,28 @@ describe('bandes-annonces', () => {
     expect(steamTrailer([{ mp4: { 480: 'https://evil.example.com/x.mp4' } }])).toBeNull();
     expect(steamTrailer([{ mp4: { 480: 'http://video.akamai.steamstatic.com/x.mp4' } }])).toBeNull();
     expect(steamTrailer(undefined)).toBeNull();
+  });
+});
+
+describe('IMDb (séries et films sans fiche TMDB)', () => {
+  const res = { d: [
+    { id: 'tt32133830', l: 'Les minus', qid: 'tvSeries', s: 'A B, C D, E F', i: { imageUrl: 'https://m.media-amazon.com/x.jpg' } },
+    { id: 'tt7296782', l: 'Minuscule 2', qid: 'movie', y: 2018, s: 'Bruno Salomone' },
+    { id: 'tt9999999', l: 'Un épisode', qid: 'tvEpisode' },
+  ] };
+  it('recherche : séries et films séparés, épisodes ignorés, identifiant préfixé', () => {
+    expect(mapImdbSearch(res, 'SERIE').map((r) => r.id)).toEqual(['imdb:tt32133830']);
+    expect(mapImdbSearch(res, 'FILM').map((r) => [r.id, r.subtitle])).toEqual([['imdb:tt7296782', '2018 · Bruno Salomone']]);
+    expect(isExtraId('imdb:tt32133830')).toBe(true);
+  });
+  it('fiche minimale : titre, affiche, vedettes', () => {
+    const rich = mapImdbTitle(res, 'tt32133830');
+    expect(rich).toMatchObject({ source: 'imdb', coverUrl: 'https://m.media-amazon.com/x.jpg', info: { kind: 'tv', imdbId: 'tt32133830' } });
+    expect(rich.variables.acteurs).toBe('A B, C D, E F');
+    expect(() => mapImdbTitle(res, 'tt0')).toThrow();
+  });
+  it("adresse de suggestion : lettre initiale et mots reliés par des _", () => {
+    expect(imdbSuggestUrl('Les Minus')).toBe('https://v3.sg.media-imdb.com/suggestion/l/les_minus.json');
+    expect(imdbSuggestUrl('!!')).toBeNull();
   });
 });

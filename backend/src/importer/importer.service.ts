@@ -381,7 +381,7 @@ export class ImporterService {
     if (!key || words.length === 0) return null;
     const rows = await this.prisma.torrent.findMany({
       where: {
-        metaSource: { in: ['tmdb', 'tvmaze', 'jikan'] }, metaExternalId: { not: null }, status: { not: 'REJECTED' },
+        metaSource: { in: ['tmdb', 'tvmaze', 'jikan', 'imdb'] }, metaExternalId: { not: null }, status: { not: 'REJECTED' },
         OR: [words.join('.'), words.join(' ')].map((p) => ({ name: { startsWith: p, mode: 'insensitive' as const } })),
       },
       select: { name: true, metaExternalId: true, metadata: true, categoryId: true },

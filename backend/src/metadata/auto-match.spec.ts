@@ -46,6 +46,16 @@ describe('autoMatch : TMDB, puis les autres sources', () => {
     expect(await service().autoMatch('tv', 'Ma Série Rare', 2024)).toMatchObject({ id: '999', via: 'imdb', originalLanguage: 'fr' });
   });
 
+  it("« Les Minus » : connue d'IMDb seulement (ni TMDB, ni TVmaze, ni Jikan) → sa fiche IMDb, sans année exigée", async () => {
+    (global as any).fetch = jest.fn(async (url: string) => {
+      if (url.includes('media-imdb.com')) return json({ d: [{ id: 'tt32133830', l: 'Les minus', qid: 'tvSeries', s: '', i: { imageUrl: 'https://m.media-amazon.com/x.jpg' } }] });
+      if (url.includes('/find/')) return json({ tv_results: [], movie_results: [] });
+      if (url.includes('api.tvmaze.com')) return { ok: false, status: 404, json: async () => ({}) };
+      return json({ results: [], data: [] });
+    });
+    expect(await service().autoMatch('tv', 'Les Minus', 2025)).toMatchObject({ id: 'imdb:tt32133830', via: 'imdb', title: 'Les minus', genreIds: [] });
+  });
+
   it("ni TMDB ni IMDb : TVmaze, puis Jikan pour un animé ; rien si le titre diffère", async () => {
     (global as any).fetch = jest.fn(async (url: string) => {
       if (url.includes('media-imdb.com')) return json({ d: [] });

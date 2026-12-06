@@ -495,7 +495,10 @@ function ReviewCard({ item, options, onDone, ok, fail }: { item: ImportItem; opt
   function useLink(v: string) {
     setLink(v);
     const m = v.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);
-    if (m) setPick({ kind: m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM', id: m[2], title: `TMDB n° ${m[2]}` });
+    if (m) { setPick({ kind: m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM', id: m[2], title: `TMDB n° ${m[2]}` }); return; }
+    // Adresse IMDb (« https://www.imdb.com/title/tt32133830/ ») : la fiche IMDb, pour les titres que TMDB ne connaît pas.
+    const im = v.match(/imdb\.com\/title\/(tt\d{5,10})/i);
+    if (im) setPick({ kind: kind === 'FILM' ? 'FILM' : 'SERIE', id: `imdb:${im[1]}`, title: `IMDb ${im[1]}` });
   }
   async function send(withFiche: boolean) {
     setBusy(true);
@@ -528,7 +531,7 @@ function ReviewCard({ item, options, onDone, ok, fail }: { item: ImportItem; opt
         <button type="button" className="secondary" disabled={busy || !q.trim()} onClick={search}>🔎 Chercher</button>
       </div>
       <div className="row" style={{ gap: 6, marginTop: 6, alignItems: 'center' }}>
-        <input value={link} onChange={(e) => useLink(e.target.value)} placeholder="…ou colle l'adresse de la fiche TMDB (https://www.themoviedb.org/movie/…)" style={{ flex: 1 }} />
+        <input value={link} onChange={(e) => useLink(e.target.value)} placeholder="…ou colle l'adresse de la fiche TMDB ou IMDb" style={{ flex: 1 }} />
       </div>
       {searchError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{searchError}</div>}
       {results.length === 0 && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>{searched ? 'Aucun résultat : essaie un autre titre (titre original, sans sous-titre) ou sans l\'année.' : 'Aucune fiche proposée : cherche avec un autre titre.'}</div>}

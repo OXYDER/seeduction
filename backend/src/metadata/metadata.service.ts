@@ -1,4 +1,4 @@
-import { gal, isExtraId, mergeResults, richExtra, searchExtra } from './extra-providers';
+import { gal, imdbSuggestUrl, isExtraId, mergeResults, richExtra, searchExtra } from './extra-providers';
 import { pickTrailer, Trailer } from './trailer-pick';
 import { releaseThumbnails, torrentImages } from '../covers/thumbnails';
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -12,7 +12,7 @@ import { ficheGenres } from '../common/utils/genres';
 import { KID_GENRE_WRITINGS, minAgeFromTmdb } from '../common/utils/kids';
 import { releaseDateOf } from './release-date';
 import { looseKey, searchVariants, similarity, withoutSubtitle } from './title-search';
-import { AutoMatch, pickImdb, pickJikan, pickTvmaze, tvmazeGenreIds } from './auto-match';
+import { AutoMatch, ImdbHit, pickImdbHit, pickJikan, pickTvmaze, tvmazeGenreIds } from './auto-match';
 import { collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
 
 export interface SearchResult {
@@ -1422,16 +1422,14 @@ export class MetadataService {
     const attempt = async <T,>(fn: () => Promise<T | null>): Promise<T | null> => { try { return await fn(); } catch { return null; } };
     const q = encodeURIComponent(title.trim());
 
-    // 1) IMDb : l'identifiant « tt… » donne la fiche TMDB exacte.
-    if (this.tmdbKey) {
-      const imdb = await attempt(async () => {
-        const slug = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-        if (!slug) return null;
-        const id = pickImdb(await this.fetchJson(`https://v3.sg.media-imdb.com/suggestion/${slug[0]}/${slug.slice(0, 60)}.json`, 'IMDb', UA), type, wanted, year);
-        return id ? this.tmdbByImdb(type, id) : null;
-      });
-      if (imdb) return { ...imdb, via: 'imdb' };
-    }
+    // 1) IMDb : l'identifiant « tt… » donne la fiche TMDB exacte. Sans fiche TMDB, on garde la trouvaille pour le tout dernier recours (sa fiche est minimale).
+    let imdbHit: ImdbHit | null = null;
+    const imdb = await attempt(async () => {
+      const url = imdbSuggestUrl(title);
+      imdbHit = url ? pickImdbHit(await this.fetchJson(url, 'IMDb', UA), type, wanted, year) : null;
+      return imdbHit && this.tmdbKey ? this.tmdbByImdb(type, (imdbHit as ImdbHit).id) : null;
+    });
+    if (imdb) return { ...imdb, via: 'imdb' };
 
     // 2) TVmaze (séries) : rattachée à TMDB par son identifiant IMDb quand il existe, sinon la fiche TVmaze elle-même.
     if (type === 'tv') {
@@ -1452,7 +1450,11 @@ export class MetadataService {
       const y = /^\d{4}/.test(String(a.aired?.from ?? '')) ? String(a.aired.from).slice(0, 4) : undefined;
       return { id: `mal:${a.mal_id}`, genreIds: [16], title: String(a.title_english || a.title), year: y, originalLanguage: 'ja' } as Omit<AutoMatch, 'via'>;
     });
-    return mal ? { ...mal, via: 'jikan' } : null;
+    if (mal) return { ...mal, via: 'jikan' };
+
+    // 4) Dernier recours : la fiche IMDb elle-même (titre, affiche, vedettes) pour les séries et films que ni TMDB ni les autres sources ne connaissent.
+    const hit = imdbHit as ImdbHit | null;
+    return hit ? { id: `imdb:${hit.id}`, genreIds: [], title: hit.title, year: hit.year ? String(hit.year) : undefined, via: 'imdb' } : null;
   }
 
   /** La fiche TMDB qui porte cet identifiant IMDb (film ou série), ou null. */

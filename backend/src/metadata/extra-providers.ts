@@ -20,7 +20,7 @@ export interface ExtraRich {
 }
 export type FetchJson = (url: string, name: string, headers?: Record<string, string>, body?: unknown) => Promise<any>;
 
-export const EXTRA_PREFIXES = ['tvm:', 'mal:', 'itu:', 'mb:', 'steam:', 'flat:', 'wp:'] as const;
+export const EXTRA_PREFIXES = ['tvm:', 'imdb:', 'mal:', 'itu:', 'mb:', 'steam:', 'flat:', 'wp:'] as const;
 export const isExtraId = (id: string): boolean => EXTRA_PREFIXES.some((p) => id.startsWith(p));
 
 const clean = (s: unknown): string => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -60,6 +60,37 @@ export function mapTvmazeShow(s: any): ExtraRich {
       ...genreDrafts(genres, 'tvmaze'),
     ],
     coverUrl: s.image?.original ?? s.image?.medium ?? null, backdropUrl: null,
+  };
+}
+
+// ── IMDb (séries et films que TMDB ne connaît pas) ─────────────────────────────
+
+/** Adresse des suggestions publiques d'IMDb pour un texte (titre ou « tt… »). */
+export function imdbSuggestUrl(query: string): string | null {
+  const slug = String(query).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  return slug ? `https://v3.sg.media-imdb.com/suggestion/${slug[0]}/${slug}.json` : null;
+}
+const IMDB_TYPES = { SERIE: ['tvSeries', 'tvMiniSeries'], FILM: ['movie', 'tvMovie'] } as const;
+
+export function mapImdbSearch(res: any, kind: 'FILM' | 'SERIE'): ExtraSearchResult[] {
+  return (Array.isArray(res?.d) ? res.d : []).filter((r: any) => /^tt\d{5,10}$/.test(String(r?.id ?? '')) && r?.l && (IMDB_TYPES[kind] as readonly string[]).includes(String(r?.qid ?? ''))).slice(0, 10).map((r: any) => ({
+    id: `imdb:${r.id}`, title: clean(r.l), subtitle: [typeof r.y === 'number' ? String(r.y) : '', clean(r.s).split(',').slice(0, 2).join(',').trim()].filter(Boolean).join(' · '),
+    thumbnail: typeof r.i?.imageUrl === 'string' ? r.i.imageUrl : null,
+  }));
+}
+
+/** La fiche minimale qu'IMDb donne sans clé : titre, année, affiche et vedettes (pas de synopsis). */
+export function mapImdbTitle(res: any, id: string): ExtraRich {
+  const r = (Array.isArray(res?.d) ? res.d : []).find((x: any) => x?.id === id);
+  if (!r?.l) throw new Error('Fiche IMDb introuvable');
+  const cast = clean(r.s).split(',').map((n) => clean(n)).filter(Boolean).slice(0, 8);
+  const isTv = /^tv(Mini)?Series$/.test(String(r.qid ?? ''));
+  return {
+    source: 'imdb',
+    variables: { titre: clean(r.l), titre_original: '', année: typeof r.y === 'number' ? String(r.y) : '', description: '', genre: '', durée: '', note: '', réalisateur: '', acteurs: cast.join(', '), studio: '' },
+    info: { kind: isTv ? 'tv' : 'movie', releaseDate: null, status: null, rating: null, languages: [], imdbId: id },
+    entities: cast.map((name, i): ExtraRich['entities'][number] => ({ type: 'PERSON', role: 'ACTOR', name, source: 'imdb', externalId: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), imageUrl: null, detail: '', position: i })),
+    coverUrl: typeof r.i?.imageUrl === 'string' ? r.i.imageUrl : null, backdropUrl: null,
   };
 }
 
@@ -285,9 +316,11 @@ export async function searchExtra(kind: string, query: string, fetchJson: FetchJ
     case 'SERIE':
       job(async () => mapTvmazeSearch(await fetchJson(`https://api.tvmaze.com/search/shows?q=${q}`, 'TVmaze')));
       job(async () => mapJikanSearch(await fetchJson(`https://api.jikan.moe/v4/anime?q=${q}&limit=10&sfw=false`, 'Jikan'), 'SERIE'));
+      job(async () => { const u = imdbSuggestUrl(query); return u ? mapImdbSearch(await fetchJson(u, 'IMDb', UA), 'SERIE') : []; });
       break;
     case 'FILM':
       job(async () => mapJikanSearch(await fetchJson(`https://api.jikan.moe/v4/anime?q=${q}&limit=10&type=movie&sfw=false`, 'Jikan'), 'FILM'));
+      job(async () => { const u = imdbSuggestUrl(query); return u ? mapImdbSearch(await fetchJson(u, 'IMDb', UA), 'FILM') : []; });
       break;
     case 'JEU':
       job(async () => mapSteamSearch(await fetchJson(`https://store.steampowered.com/api/storesearch/?term=${q}&l=french&cc=CA`, 'Steam')));
@@ -323,6 +356,10 @@ export async function richExtra(kind: string, id: string, fetchJson: FetchJson):
       const rich = mapTvmazeShow(await fetchJson(`https://api.tvmaze.com/shows/${encodeURIComponent(raw)}?embed=cast`, 'TVmaze'));
       rich.gallery = mapTvmazeImages(await fetchJson(`https://api.tvmaze.com/shows/${encodeURIComponent(raw)}/images`, 'TVmaze').catch(() => []));
       return rich;
+    }
+    case 'imdb': {
+      if (!/^tt\d{5,10}$/.test(raw)) throw new Error('Identifiant IMDb invalide');
+      return mapImdbTitle(await fetchJson(imdbSuggestUrl(raw)!, 'IMDb', UA), raw);
     }
     case 'mal': {
       const rich = mapJikanAnime(await fetchJson(`https://api.jikan.moe/v4/anime/${encodeURIComponent(raw)}/full`, 'Jikan'));

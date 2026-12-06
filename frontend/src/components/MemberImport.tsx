@@ -353,7 +353,10 @@ function ItemCard({ item, options, checked, onCheck, onUpdated, reload, setMsg }
   function pasteLink(v: string) {
     setLink(v);
     const m = v.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);
-    if (m) save({ metaKind: m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM', metaId: m[2], metaTitle: `TMDB n° ${m[2]}` });
+    if (m) { save({ metaKind: m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM', metaId: m[2], metaTitle: `TMDB n° ${m[2]}` }); return; }
+    // Adresse IMDb : la fiche IMDb, pour les titres que TMDB ne connaît pas.
+    const im = v.match(/imdb\.com\/title\/(tt\d{5,10})/i);
+    if (im) save({ metaKind: kind === 'FILM' ? 'FILM' : 'SERIE', metaId: `imdb:${im[1]}`, metaTitle: `IMDb ${im[1]}` });
   }
   async function act(path: string, body?: any) {
     try { await api.post(`/member-import/items/${item.id}/${path}`, body); await reload(); } catch (e) { setMsg({ ok: false, text: errText(e) }); }
@@ -430,7 +433,7 @@ function ItemCard({ item, options, checked, onCheck, onUpdated, reload, setMsg }
             <button type="button" className="secondary" disabled={busy || !q.trim()} onClick={search}>🔎 Chercher</button>
             <button type="button" className={o.noMeta ? 'on' : 'secondary'} disabled={busy} onClick={() => save({ noMeta: true })}>Sans fiche</button>
           </div>
-          <input value={link} onChange={(e) => pasteLink(e.target.value)} placeholder="…ou colle l'adresse de la fiche TMDB (https://www.themoviedb.org/movie/…)" style={{ marginTop: 6 }} />
+          <input value={link} onChange={(e) => pasteLink(e.target.value)} placeholder="…ou colle l'adresse de la fiche TMDB ou IMDb" style={{ marginTop: 6 }} />
           {results.length === 0 && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>{searched ? 'Aucun résultat : essaie un autre titre (titre original, sans l\'année).' : 'Aucune fiche proposée : cherche avec un autre titre.'}</div>}
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 6, marginTop: 6 }}>
             {results.map((r) => {

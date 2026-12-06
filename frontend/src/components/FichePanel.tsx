@@ -95,7 +95,10 @@ export default function FichePanel({ torrent, onChanged, base = '/admin/torrents
   function useLink(v: string) {
     setLink(v);
     const m = v.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);
-    if (m) { const k = m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM'; setKind(k); setPick({ kind: k, id: m[2], title: `TMDB n° ${m[2]}` }); }
+    if (m) { const k = m[1].toLowerCase() === 'tv' ? 'SERIE' : 'FILM'; setKind(k); setPick({ kind: k, id: m[2], title: `TMDB n° ${m[2]}` }); return; }
+    // Adresse IMDb : la fiche IMDb, pour les titres que TMDB ne connaît pas.
+    const im = v.match(/imdb\.com\/title\/(tt\d{5,10})/i);
+    if (im) { const k = kind === 'FILM' ? 'FILM' : 'SERIE'; setKind(k); setPick({ kind: k, id: `imdb:${im[1]}`, title: `IMDb ${im[1]}` }); }
   }
   /** Recharge la fiche du torrent (puis encore deux fois : fond, photos et galerie se téléchargent en arrière-plan). */
   async function refresh() {
@@ -142,7 +145,7 @@ export default function FichePanel({ torrent, onChanged, base = '/admin/torrents
         <input value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="Année" style={{ width: 80 }} />
         <button type="button" className="secondary" disabled={busy || !q.trim()} onClick={() => void search()}>{busy ? 'Recherche…' : '🔎 Chercher'}</button>
       </div>
-      <input value={link} onChange={(e) => useLink(e.target.value)} placeholder="…ou colle l'adresse de la fiche TMDB (https://www.themoviedb.org/movie/…)" style={{ width: '100%', marginTop: 6 }} />
+      <input value={link} onChange={(e) => useLink(e.target.value)} placeholder="…ou colle l'adresse de la fiche TMDB ou IMDb" style={{ width: '100%', marginTop: 6 }} />
       {busy && !searched && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Recherche automatique de la fiche d'après le nom du torrent…</div>}
       {searched && results.length > 0 && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>{results.length} résultat{results.length > 1 ? 's' : ''} pour « {searchedFor} ». Ce n'est pas la bonne ? Change le titre, l'année ou le type ci-dessus et relance la recherche.</div>}
       {note && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{note}</div>}
