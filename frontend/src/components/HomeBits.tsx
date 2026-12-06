@@ -12,6 +12,7 @@ import { releaseTitle } from './TorrentGroups';
 import { episodeCode } from '../lib/frText';
 import { HOME_SECTIONS, orderIds, useHomeLayout } from '../lib/homeLayout';
 import SectionArt from './SectionArt';
+import Loading from './Loading';
 import { thumb } from '../lib/thumb';
 
 // ------------------------------------------------------------------ mise en page de l'accueil (propre au compte : voir lib/homeLayout.ts)
@@ -180,17 +181,17 @@ export function HomeActions({ canUpload }: { canUpload: boolean }) {
     api.get('/requests').then((r) => setOpen(r.data?.stats?.open ?? null)).catch(() => undefined);
     api.get('/bonus/seeds').then((r) => setSeeds(r.data?.counts?.total ?? null)).catch(() => undefined);
   }, []);
-  const ACTIONS: { to: string; icon: IcName; label: string; hint: string }[] = [
-    ...(canUpload ? [{ to: '/upload', icon: 'up' as IcName, label: 'Envoyer un torrent', hint: 'Partager un nouveau torrent' }] : []),
-    { to: '/requests', icon: 'msg' as IcName, label: 'Faire une demande', hint: open === null ? 'Ce que la communauté cherche' : `${open} demande${open > 1 ? 's' : ''} ouverte${open > 1 ? 's' : ''}` },
-    { to: '/referrals', icon: 'users' as IcName, label: 'Inviter un ami', hint: 'Code ou achat en points' },
-    { to: '/activity?statut=seeding', icon: 'seed' as IcName, label: 'Mes seeds', hint: seeds === null ? 'Obligations et téléchargements' : seeds === 0 ? 'Aucune obligation à terminer' : `${seeds} obligation${seeds > 1 ? 's' : ''} à terminer` },
+  const ACTIONS: { to: string; icon: IcName; label: string; hint: string; badge?: number | null; warn?: boolean }[] = [
+    ...(canUpload ? [{ to: '/upload', icon: 'up' as IcName, label: 'Envoyer', hint: 'Envoyer un torrent : partager un nouveau torrent' }] : []),
+    { to: '/requests', icon: 'msg' as IcName, label: 'Demander', badge: open, hint: open === null ? 'Ce que la communauté cherche' : `${open} demande${open > 1 ? 's' : ''} ouverte${open > 1 ? 's' : ''}` },
+    { to: '/referrals', icon: 'users' as IcName, label: 'Inviter', hint: 'Code ou achat en points' },
+    { to: '/seeds', icon: 'seed' as IcName, label: 'Mes seeds', badge: seeds, warn: true, hint: seeds === null ? 'Obligations et téléchargements' : seeds === 0 ? 'Aucune obligation à terminer' : `${seeds} obligation${seeds > 1 ? 's' : ''} à terminer` },
   ];
   return (
     <section className="home-actions" aria-label="Actions rapides">
-      <div className="ha-grid">
+      <div className="ha-bar">
         {ACTIONS.map((a) => (
-          <Link key={a.to} to={a.to} className="ha-btn"><span className="ha-icon" aria-hidden="true"><Ic n={a.icon} size={22} /></span><span><strong>{a.label}</strong><small>{a.hint}</small></span></Link>
+          <Link key={a.to} to={a.to} className={`ha-chip${a.warn ? ' warn' : ''}`} title={a.hint}><Ic n={a.icon} size={16} /><span>{a.label}</span>{a.badge ? <b>{a.badge}</b> : null}</Link>
         ))}
       </div>
     </section>
@@ -262,33 +263,27 @@ export function ForYouGrid({ active }: { active: any[]; followed?: any[] }) {
   const reason = (t: NextEp) => (t.afterSeason && t.afterEpisode ? `Après ${epCode(t.afterSeason, t.afterEpisode)} ${t.how === 'téléchargé' ? 'téléchargé' : 'regardé'}` : null);
 
   return (
-    <div className="fy-grid fy-2">
+    <div className="fy-grid fy-2 fy-tri">
       <section className="fy-card">
         <SectionArt kind="down" />
-        <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Téléchargements</h3>
-
-        <div className="fy-cols">
-        <div className="fy-col">
-        <h4 className="fy-sub">Derniers téléchargements<span className="fy-sub-r">{leeching.length > 0 && <em>{leeching.length} en cours</em>}<Link to="/activity">Tout voir →</Link></span></h4>
+        <h3><span className="hc-ic"><Ic n="down" size={16} /></span>Derniers téléchargements{leeching.length > 0 && <em className="fy-count">{leeching.length} en cours</em>}<Link to="/activity">Tout voir →</Link></h3>
         {downloads.length === 0 && done !== null && <p className="fy-empty">Aucun téléchargement pour le moment : tes téléchargements en cours et terminés apparaîtront ici.</p>}
         {(allDl ? downloads : downloads.slice(0, SHOWN)).map((d) => d.node)}
         <More total={downloads.length} shown={SHOWN} open={allDl} onToggle={() => setAllDl((v) => !v)} />
-        </div>
+      </section>
 
-        <div className="fy-col">
-        <h4 className="fy-sub">Obligation de seeds<span className="fy-sub-r">{seedItems.length > 0 && <em>{seedItems.length} à terminer</em>}<Link to="/seeds">Tout voir →</Link></span></h4>
+      <section className="fy-card">
+        <SectionArt kind="seed" />
+        <h3><span className="hc-ic"><Ic n="seed" size={16} /></span>Obligation de seeds{seedItems.length > 0 && <em className="fy-count">{seedItems.length} à terminer</em>}<Link to="/seeds">Tout voir →</Link></h3>
         {seeds !== null && seedItems.length === 0 && <p className="fy-empty">Aucune obligation à terminer : tout ce que tu as téléchargé est déjà partagé assez longtemps.</p>}
         {(allSeeds ? seedItems : seedItems.slice(0, SHOWN)).map(seedRow)}
         <More total={seedItems.length} shown={SHOWN} open={allSeeds} onToggle={() => setAllSeeds((v) => !v)} />
-        </div>
-        </div>
       </section>
 
       <section className="fy-card fy-next">
         <SectionArt kind="play" />
-        <h3><span className="hc-ic"><Ic n="cal" size={16} /></span>Épisode suivant<Link to="/series">Mes séries →</Link></h3>
-        <h4 className="fy-sub">Prochains épisodes<span className="fy-sub-r">{nextList.length > 0 && <em>{nextList.length} disponible{nextList.length > 1 ? 's' : ''}</em>}<Link to="/episodes-suivants">Tout voir →</Link></span></h4>
-        <p className="fy-help">Quand tu as téléchargé ou fini de regarder un épisode d'une série, le suivant à sortir sur Seeduction s'affiche ici : tu ne manques rien de tes séries.</p>
+        <h3><span className="hc-ic"><Ic n="cal" size={16} /></span>Prochains épisodes{nextList.length > 0 && <em className="fy-count">{nextList.length} disponible{nextList.length > 1 ? 's' : ''}</em>}<Link to="/episodes-suivants">Tout voir →</Link></h3>
+        <p className="fy-help">Quand tu as téléchargé ou fini de regarder un épisode d'une série, le suivant à sortir sur Seeduction s'affiche ici. <Link to="/series">Mes séries suivies →</Link></p>
         {next && next.length === 0 && <p className="fy-empty">Rien de nouveau pour le moment : le prochain épisode de tes séries apparaîtra ici dès qu'il sera disponible.</p>}
         {nextShown.map((t) => <Row key={t.torrentId} to={`/torrents/${t.torrentId}`} cover={t.cover} title={t.title} sub={reason(t) ?? 'Disponible sur Seeduction'} chip={{ text: epCode(t.season, t.episode), tone: 'ok' }} />)}
         <More total={nextList.length} shown={SHOWN} open={allNext} onToggle={() => setAllNext((v) => !v)} />
@@ -321,8 +316,12 @@ export function Top5({ items }: { items: any[] }) {
 // ------------------------------------------------------------------ « Derniers ajouts » : filtrable par sous-catégorie
 
 /** La rangée des derniers ajouts avec, dans son cadre, une pastille par sous-catégorie présente (Film, Série TV, Audio...) : elle ne change que ce que la rangée affiche. */
+const LATEST_VIEW_KEY = 'seeduction:latest-view';
+
 export function LatestRail({ latest }: { latest: any[] }) {
   const [sel, setSel] = useState<string | null>(null);
+  const [view, setViewState] = useState<'posters' | 'list'>(() => { try { return localStorage.getItem(LATEST_VIEW_KEY) === 'list' ? 'list' : 'posters'; } catch { return 'posters'; } });
+  const setView = (v: 'posters' | 'list') => { setViewState(v); try { localStorage.setItem(LATEST_VIEW_KEY, v); } catch { /* préférence facultative */ } };
   const [rows, setRows] = useState<any[] | null>(null);
   const subs = (() => {
     const m = new Map<string, { id: string; name: string; slug: string; n: number }>();
@@ -335,11 +334,41 @@ export function LatestRail({ latest }: { latest: any[] }) {
     api.get('/torrents', { params: { pageSize: 18, sort: 'date', categoryId: sel } }).then((r) => { if (!off) setRows(r.data.items); }).catch(() => { if (!off) setRows([]); });
     return () => { off = true; };
   }, [sel]);
-  const toolbar = subs.length > 1 ? (
-    <div className="home-catlinks" role="group" aria-label="Filtrer par sous-catégorie">
-      <button type="button" className={`hs-cat${sel === null ? ' on' : ''}`} onClick={() => setSel(null)}>Tous</button>
-      {subs.map((c) => <button key={c.id} type="button" className={`hs-cat${sel === c.id ? ' on' : ''}`} onClick={() => setSel(c.id)}>{c.name}</button>)}
+  const switcher = (
+    <span className="view-sw" role="group" aria-label="Affichage des nouveautés">
+      <button type="button" className={view === 'posters' ? 'on' : ''} onClick={() => setView('posters')}>Affiches</button>
+      <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>Liste</button>
+    </span>
+  );
+  const toolbar = (
+    <div className="home-toolbar">
+      {subs.length > 1 && (
+        <div className="home-catlinks" role="group" aria-label="Filtrer par sous-catégorie">
+          <button type="button" className={`hs-cat${sel === null ? ' on' : ''}`} onClick={() => setSel(null)}>Tous</button>
+          {subs.map((c) => <button key={c.id} type="button" className={`hs-cat${sel === c.id ? ' on' : ''}`} onClick={() => setSel(c.id)}>{c.name}</button>)}
+        </div>
+      )}
+      {switcher}
     </div>
-  ) : undefined;
-  return <Rail icon="🆕" title="Nouveautés : ajoutés récemment" to={sel ? `/browse?categoryId=${sel}&sort=date` : '/decouvrir'} items={sel ? rows ?? [] : latest} loading={!!sel && rows === null} toolbar={toolbar} />;
+  );
+  const to = sel ? `/browse?categoryId=${sel}&sort=date` : '/decouvrir';
+  const items = sel ? rows ?? [] : latest;
+  if (view === 'list') {
+    return (
+      <section className="panel ornate rail-section rail-plex fy-slim-list">
+        <div className="panel-title"><span className="title-icon">🆕</span><span className="rail-name">Nouveautés : ajoutés récemment</span><div className="row" style={{ marginLeft: 'auto' }}><Link to={to} className="rail-all">Tout voir →</Link></div></div>
+        {toolbar}
+        {sel && rows === null ? <Loading /> : (
+          <div className="fy-lcols">
+            {items.slice(0, 16).map((t: any) => (
+              <Row key={t.id} to={`/torrents/${t.id}`} cover={t.coverImage ?? null} title={t.name}
+                sub={`${t.category?.name ?? ''}${t.category?.name ? ' · ' : ''}${t.seeders ?? 0} ↑${t.createdAt ? ` · ${timeAgo(t.createdAt)}` : ''}`}
+                chip={episodeCode(t.season, t.episode) ? { text: episodeCode(t.season, t.episode)!, tone: 'ok' } : t.year ? { text: String(t.year), tone: 'dl' } : undefined} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+  return <Rail icon="🆕" title="Nouveautés : ajoutés récemment" to={to} items={items} loading={!!sel && rows === null} toolbar={toolbar} />;
 }

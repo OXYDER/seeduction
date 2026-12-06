@@ -809,30 +809,55 @@ main.container:focus { outline: none; }
 .th-sort:hover { color: var(--acc-link); }
 
 /* Accueil « Pour toi » : lignes fines (une seule ligne par release) ; sur écran large, derniers téléchargements et obligation de seeds côte à côte. */
-:root .fy-grid.fy-2 .fy-card { padding: 10px 14px 12px; container-type: inline-size; }
-:root .fy-grid.fy-2 .fy-card h3 { margin: 0 0 6px; font-size: 14px; }
-:root .fy-grid.fy-2 .fy-row { gap: 9px; padding: 4px 0; }
-:root .fy-grid.fy-2 .fy-th { width: 22px; height: 32px; border-radius: 4px; }
-:root .fy-grid.fy-2 .fy-th.none { font-size: 12px; }
-:root .fy-grid.fy-2 .fy-t { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: center; }
-:root .fy-grid.fy-2 .fy-t b { grid-column: 1; grid-row: 1; font-size: 12.5px; }
-:root .fy-grid.fy-2 .fy-t small { grid-column: 2; grid-row: 1; font-size: 11.5px; white-space: nowrap; }
-:root .fy-grid.fy-2 .fy-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; margin: 0; }
-:root .fy-grid.fy-2 .fy-bar.ghost { display: none; }
-:root .fy-grid.fy-2 .fy-chip { font-size: 11px; padding: 1px 7px; }
-:root .fy-grid.fy-2 .fy-sub { margin: 8px 0 2px; padding-top: 8px; font-size: 11px; }
-:root .fy-grid.fy-2 .fy-more { margin: 4px 0 0; padding: 3px 10px; font-size: 12px; }
-:root .fy-grid.fy-2 .fy-help { margin: 0 0 6px; font-size: 12px; line-height: 1.4; }
-:root .fy-grid.fy-2 .fy-empty { font-size: 12px; line-height: 1.4; }
-:root .fy-grid.fy-2 .fy-next .ep { grid-template-columns: 46px minmax(0, 1fr); gap: 10px; padding-bottom: 4px; }
-:root .fy-grid.fy-2 .ep-th { width: 46px; border-radius: 6px; box-shadow: none; }
-:root .fy-grid.fy-2 .ep-t { gap: 2px; }
-:root .fy-grid.fy-2 .ep-t b { font-size: 14px; }
-:root .fy-grid.fy-2 .ep-t .muted, :root .fy-grid.fy-2 .ep-t .chip-ok { font-size: 12px; }
-:root .fy-grid.fy-2 .ep-t .sc-btn { justify-self: start; margin-top: 2px; padding: 3px 10px; font-size: 12px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-card { padding: 10px 14px 12px; container-type: inline-size; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-card h3 { margin: 0 0 6px; font-size: 14px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-row { gap: 9px; padding: 4px 0; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-th { width: 22px; height: 32px; border-radius: 4px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-th.none { font-size: 12px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-t { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: center; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-t b { grid-column: 1; grid-row: 1; font-size: 12.5px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-t small { grid-column: 2; grid-row: 1; font-size: 11.5px; white-space: nowrap; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-bar { grid-column: 1 / -1; grid-row: 2; height: 3px; margin: 0; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-bar.ghost { display: none; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-chip { font-size: 11px; padding: 1px 7px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-sub { margin: 8px 0 2px; padding-top: 8px; font-size: 11px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-more { margin: 4px 0 0; padding: 3px 10px; font-size: 12px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-help { margin: 0 0 6px; font-size: 12px; line-height: 1.4; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-empty { font-size: 12px; line-height: 1.4; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .fy-next .ep { grid-template-columns: 46px minmax(0, 1fr); gap: 10px; padding-bottom: 4px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .ep-th { width: 46px; border-radius: 6px; box-shadow: none; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .ep-t { gap: 2px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .ep-t b { font-size: 14px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .ep-t .muted, :root :is(.fy-grid.fy-2, .fy-slim-list) .ep-t .chip-ok { font-size: 12px; }
+:root :is(.fy-grid.fy-2, .fy-slim-list) .ep-t .sc-btn { justify-self: start; margin-top: 2px; padding: 3px 10px; font-size: 12px; }
 .fy-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 22px; }
 .fy-col { min-width: 0; }
 @container (min-width: 640px) {
   .fy-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .fy-cols .fy-sub { margin-top: 2px; padding-top: 0; border-top: 0; }
 }
+
+/* Trois cartes : 3 colonnes sur très grand écran, 2 (épisodes suivants dessous) sur écran moyen, 1 sur petit écran. */
+:root .fy-grid.fy-2.fy-tri { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+:root .fy-grid.fy-2.fy-tri > .fy-next { grid-column: 1 / -1; }
+@media (min-width: 1500px) {
+  :root .fy-grid.fy-2.fy-tri { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :root .fy-grid.fy-2.fy-tri > .fy-next { grid-column: auto; }
+}
+@media (max-width: 900px) { :root .fy-grid.fy-2.fy-tri { grid-template-columns: minmax(0, 1fr); } }
+.fy-count { font-style: normal; font-weight: 500; font-size: 12px; color: var(--text-dim, #9aa6c8); margin-left: 4px; }
+
+/* Barre d'actions rapides d'une seule ligne (haut de l'accueil). */
+.ha-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
+.ha-chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--s5-line2, #2a3360); border-radius: 99px; background: rgba(255, 255, 255, 0.04); color: inherit; font-size: 13px; font-weight: 600; text-decoration: none; }
+.ha-chip:hover { border-color: rgba(var(--acc-rgb), 0.6); background: rgba(var(--acc-rgb), 0.12); }
+.ha-chip b { min-width: 18px; padding: 0 6px; border-radius: 99px; background: var(--acc1, #7c5cff); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.ha-chip.warn b { background: #f59e0b; color: #1b1300; }
+
+/* Nouveautés : bascule Affiches / Liste, et liste fine sur deux colonnes. */
+.view-sw { display: inline-flex; border: 1px solid var(--s5-line2, #2a3360); border-radius: 8px; overflow: hidden; margin-left: auto; }
+.view-sw button { border: 0; border-radius: 0; box-shadow: none; background: transparent; color: var(--text-dim, #9aa6c8); font-size: 12px; font-weight: 600; padding: 3px 11px; height: auto; }
+.view-sw button.on { background: var(--acc1, #7c5cff); color: #fff; }
+.home-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fy-lcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 22px; }
+@media (max-width: 520px) { .fy-lcols { grid-template-columns: minmax(0, 1fr); } }
