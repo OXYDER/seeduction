@@ -1,10 +1,16 @@
 [
   {
+    "version": "1.18.1",
+    "date": "2026-12-07",
+    "notes": [
+      "Aperçu des bandes-annonces : quand tu t'arrêtes quelques secondes sur une affiche (télé), la bande-annonce YouTube s'ouvre en fondu dans un panneau 16:9 (vidéo entière, sans bouton ni titre YouTube), sans le son, à partir de quelques secondes après le début ; elle est préchargée dès que tu arrives sur l'affiche, donc elle apparaît tout de suite. OK ouvre la fiche. Désactivable dans Paramètres > Aperçu des bandes-annonces."
+    ]
+  },
+  {
     "version": "1.18.0",
     "date": "2026-12-06",
     "notes": [
       "À la fin d'un épisode, pendant le compte à rebours, un 👍 / 👎 demande si tu as aimé ; à la fin d'un film ou du dernier épisode, « Comment as-tu apprécié ce film / cette série ? » en 5 étoiles. Les notes vont aussi sur le site et servent aux suggestions. L'accueil dit « Continuer » pour les séries commencées. Le bouton Retour ne ferme plus l'application : elle passe en arrière-plan et reste joignable (elle redémarre aussi toute seule avec l'appareil).",
-      "Aperçu des bandes-annonces : quand tu t'arrêtes quelques secondes sur une affiche (télé), la bande-annonce YouTube s'ouvre en fondu dans un panneau 16:9 (vidéo entière, sans bouton ni titre YouTube), sans le son, à partir de quelques secondes après le début ; elle est préchargée dès que tu arrives sur l'affiche, donc elle apparaît tout de suite. OK ouvre la fiche. Désactivable dans Paramètres > Aperçu des bandes-annonces.",
       "Un épisode est terminé dès que son générique commence (repère connu), sinon à 95 % ou 30 s de la fin : la fiche et « Continuer » proposent alors la suite."
     ]
   },
