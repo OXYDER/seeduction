@@ -166,6 +166,7 @@ export default function HomeStreaming() {
   const [active, setActive] = useState<any[]>([]);
   const [followed, setFollowed] = useSnapshot<any[]>('home.followed', []);
   const [recommended, setRecommended] = useSnapshot<any[]>('home.recommended', []);
+  const [trending, setTrending] = useSnapshot<any[]>('home.trending', []);
   const [because, setBecause] = useSnapshot<{ based: { id: string; title: string } | null; items: any[] }>('home.because', { based: null, items: [] });
   const [atRisk, setAtRisk] = useSnapshot<any[]>('home.atRisk', []);
   const [free, setFree] = useSnapshot<any[]>('home.free', []);
@@ -189,6 +190,7 @@ export default function HomeStreaming() {
     api.get('/torrents/mine/followed').then((r) => setFollowed(r.data)).catch(() => {});
     api.get('/torrents/mine/recommended').then((r) => setRecommended(r.data)).catch(() => {});
     api.get('/torrents/mine/because').then((r) => setBecause(r.data)).catch(() => {});
+    api.get('/torrents/mine/trending', { params: { limit: 18 } }).then((r) => setTrending(r.data)).catch(() => {});
     api.get('/users/leaderboard', { params: { limit: 5 } }).then((r) => setTopUploaders(r.data)).catch(() => {});
     api.get('/stats/global').then((r) => setStats(r.data)).catch(() => {});
     api.get('/telegram/info').then((r) => setTg(r.data)).catch(() => {});
@@ -373,6 +375,7 @@ export default function HomeStreaming() {
     { id: 'continue', node: <ContinueWatching hideNext /> },
     ...(because.based && because.items.length > 0 ? [{ id: 'because', node: <Rail icon="🧭" title={`Parce que tu as aimé ${because.based.title}`} to={`/torrents/${because.based.id}`} items={because.items} /> }] : []),
     ...(recommended.length > 0 ? [{ id: 'recommended', node: <Rail icon="✨" title="Recommandé pour toi" to="/decouvrir?s=pour-toi" items={recommended} /> }] : []),
+    ...(trending.length > 0 ? [{ id: 'trending', node: <Rail icon="📈" title="Tendances du moment" to="/decouvrir?s=populaires" items={trending} /> }] : []),
     { id: 'top5', node: <Top5 items={popular} /> },
     { id: 'latest', node: <LatestRail latest={latest} /> },
     { id: 'popular', node: <PopularRail /> },

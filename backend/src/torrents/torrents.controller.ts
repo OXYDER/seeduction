@@ -125,6 +125,13 @@ export class TorrentsController {
     return this.recommendations.forUser(req.user.userId, { basedOn: basedOn || undefined, limit: limit ? Number(limit) : undefined });
   }
 
+  /** « Tendances du moment » : les contenus que les membres regardent le plus ces derniers jours. */
+  @UseGuards(JwtAuthGuard)
+  @Get('mine/trending')
+  trending(@Query('limit') limit: string | undefined, @Request() req: any) {
+    return this.recommendations.trending(req.user.userId, limit ? Number(limit) : undefined);
+  }
+
   /** « Parce que tu as aimé X » : un titre aimé du membre (qui change d'un jour à l'autre) et des offres qui lui ressemblent. */
   @UseGuards(JwtAuthGuard)
   @Get('mine/because')

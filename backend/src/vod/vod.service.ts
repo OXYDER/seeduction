@@ -9,7 +9,7 @@ import { AdultService } from '../adult/adult.service';
 import { StreamService } from '../stream/stream.service';
 import { RecommendationsService } from '../torrents/recommendations.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
-import { rankTrends, TREND_WINDOW_DAYS, MIN_WATCHED_SECONDS } from '../common/utils/trending';
+import { trendingRanking } from '../torrents/trending-source';
 import { episodeRefOf, matchingFile, pickAlternatives, type Alternative, type EpisodeRef } from '../common/utils/vod-switch';
 import { isFinished, numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
@@ -160,7 +160,6 @@ export class VodService {
   ) {}
 
   private genreMemo = createMemo(60_000, 12);
-  private trendMemo = createMemo(300_000, 4);
 
   /** Le compte a-t-il (encore) droit au catalogue, et pourquoi (ou pourquoi pas) ? Vérifié à chaque appel : un don qui expire coupe l'accès. */
   private async decision(accountId: string): Promise<VodDecision> {
@@ -506,17 +505,7 @@ export class VodService {
 
   /** « Tendances du moment » : ce que les membres regardent ces derniers jours (voir `rankTrends`). Le classement est calculé pour tout le monde (cinq minutes en mémoire), puis filtré par la portée de l'accueil (adulte et enfants). */
   private async trendingRail(scope: Scope, limit = 12): Promise<VodItem[]> {
-    const ranked = await this.trendMemo.get('all', async () => {
-      const rows = await this.prisma.$queryRaw<{ tid: string; uid: string; at: Date }[]>(Prisma.sql`
-        SELECT p."torrentId" AS tid, p."userId" AS uid, MAX(p."updatedAt") AS at
-        FROM "PlaybackPosition" p
-        WHERE p."updatedAt" > now() - make_interval(days => ${TREND_WINDOW_DAYS}) AND p."positionSeconds" >= ${MIN_WATCHED_SECONDS}
-        GROUP BY p."torrentId", p."userId" LIMIT 20000`);
-      if (!rows.length) return [] as ReturnType<typeof rankTrends>;
-      const ts = await this.prisma.torrent.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.tid))] }, status: 'APPROVED' }, select: { id: true, name: true, metaSource: true, metaExternalId: true, category: { select: { slug: true } } } });
-      const keyOf = new Map(ts.map((t) => [t.id, groupKeyOf({ name: t.name, metaSource: t.metaSource, metaExternalId: t.metaExternalId, category: { slug: t.category?.slug } })]));
-      return rankTrends(rows.filter((r) => keyOf.has(r.tid)).map((r) => ({ userId: r.uid, torrentId: r.tid, groupKey: keyOf.get(r.tid)!, at: r.at })), Date.now(), 60);
-    });
+    const ranked = await trendingRanking(this.prisma);
     // La portée (sans adulte, ou enfants seulement) retire ce qui n'a pas sa place ; on garde l'ordre du classement.
     return (await this.idsRail(scope, ranked.map((x) => x.torrentId), 60)).slice(0, limit);
   }

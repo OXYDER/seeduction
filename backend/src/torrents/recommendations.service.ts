@@ -3,6 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { AdultService } from '../adult/adult.service';
 import { kindOf, sharedGenres, SimInfo, similarityTo } from '../common/utils/title-similarity';
 import { LIST_SELECT, attachListExtras, toListRow } from './torrents.service';
+import { trendingRanking } from './trending-source';
 
 /**
  * Importance d'un lien (acteur, réalisateur, studio...) dans le profil de goûts : un réalisateur ou un artiste dit
@@ -78,6 +79,16 @@ export class RecommendationsService {
     this.cache.set(key, { at: Date.now(), data });
     if (this.cache.size > 500) for (const k of [...this.cache.keys()].slice(0, 100)) this.cache.delete(k);
     return data;
+  }
+
+  /** « Tendances du moment » : ce que les membres regardent ces derniers jours, sans le contenu adulte masqué pour ce membre. */
+  async trending(userId: string, limit = 18) {
+    const [ranked, hidden] = await Promise.all([trendingRanking(this.prisma), this.adult.hiddenFor(userId)]);
+    if (!ranked.length) return [];
+    const ok = new Set((await this.prisma.torrent.findMany({
+      where: { id: { in: ranked.map((x) => x.torrentId) }, ...(hidden.length ? { categoryId: { notIn: hidden } } : {}) }, select: { id: true },
+    })).map((r) => r.id));
+    return this.hydrate(ranked.filter((x) => ok.has(x.torrentId)).slice(0, clamp(Math.floor(limit), 1, 40)).map((x) => ({ id: x.torrentId, reason: x.viewers >= 2 ? `Regardé par ${x.viewers} membres ces derniers jours` : 'Regardé ces derniers jours' })));
   }
 
   /**
