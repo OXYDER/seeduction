@@ -405,7 +405,12 @@ export const WIKI_SEED: WikiSeedCategory[] = [
 ` +
           `[b]Mon historique[/b]
 ` +
-          `Le menu du compte > [b]Mon historique[/b] liste ce que tu as regardé dans Seeduction TV (titre, épisode, avancement, date). Avec un compte famille, le titulaire voit aussi ce que regardent ses profils.`,
+          `Le menu du compte > [b]Mon historique[/b] liste ce que tu as regardé dans Seeduction TV (titre, épisode, avancement, date). Avec un compte famille, le titulaire voit aussi ce que regardent ses profils.
+
+` +
+          `[b]Tendances du moment[/b]
+` +
+          `Sur l'accueil de Seeduction TV, la rangée [b]Tendances du moment[/b] montre ce que les membres regardent [b]ces derniers jours[/b] : un titre compte une fois par membre et les visionnements récents pèsent plus que les anciens. Elle suit donc l'actualité (films de Noël en décembre, d'Halloween en octobre, etc.) et se met à jour toutes les cinq minutes. Rien n'est nominatif et le contenu adulte n'y paraît jamais.`,
       },
     ],
   },

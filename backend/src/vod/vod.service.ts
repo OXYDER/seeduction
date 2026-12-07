@@ -9,6 +9,7 @@ import { AdultService } from '../adult/adult.service';
 import { StreamService } from '../stream/stream.service';
 import { RecommendationsService } from '../torrents/recommendations.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
+import { rankTrends, TREND_WINDOW_DAYS, MIN_WATCHED_SECONDS } from '../common/utils/trending';
 import { episodeRefOf, matchingFile, pickAlternatives, type Alternative, type EpisodeRef } from '../common/utils/vod-switch';
 import { isFinished, numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
@@ -159,6 +160,7 @@ export class VodService {
   ) {}
 
   private genreMemo = createMemo(60_000, 12);
+  private trendMemo = createMemo(300_000, 4);
 
   /** Le compte a-t-il (encore) droit au catalogue, et pourquoi (ou pourquoi pas) ? Vérifié à chaque appel : un don qui expire coupe l'accès. */
   private async decision(accountId: string): Promise<VodDecision> {
@@ -502,6 +504,23 @@ export class VodService {
     return this.idsRail(scope, favs.map((f) => f.torrentId), 40);
   }
 
+  /** « Tendances du moment » : ce que les membres regardent ces derniers jours (voir `rankTrends`). Le classement est calculé pour tout le monde (cinq minutes en mémoire), puis filtré par la portée de l'accueil (adulte et enfants). */
+  private async trendingRail(scope: Scope, limit = 12): Promise<VodItem[]> {
+    const ranked = await this.trendMemo.get('all', async () => {
+      const rows = await this.prisma.$queryRaw<{ tid: string; uid: string; at: Date }[]>(Prisma.sql`
+        SELECT p."torrentId" AS tid, p."userId" AS uid, MAX(p."updatedAt") AS at
+        FROM "PlaybackPosition" p
+        WHERE p."updatedAt" > now() - make_interval(days => ${TREND_WINDOW_DAYS}) AND p."positionSeconds" >= ${MIN_WATCHED_SECONDS}
+        GROUP BY p."torrentId", p."userId" LIMIT 20000`);
+      if (!rows.length) return [] as ReturnType<typeof rankTrends>;
+      const ts = await this.prisma.torrent.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.tid))] }, status: 'APPROVED' }, select: { id: true, name: true, metaSource: true, metaExternalId: true, category: { select: { slug: true } } } });
+      const keyOf = new Map(ts.map((t) => [t.id, groupKeyOf({ name: t.name, metaSource: t.metaSource, metaExternalId: t.metaExternalId, category: { slug: t.category?.slug } })]));
+      return rankTrends(rows.filter((r) => keyOf.has(r.tid)).map((r) => ({ userId: r.uid, torrentId: r.tid, groupKey: keyOf.get(r.tid)!, at: r.at })), Date.now(), 60);
+    });
+    // La portée (sans adulte, ou enfants seulement) retire ce qui n'a pas sa place ; on garde l'ordre du classement.
+    return (await this.idsRail(scope, ranked.map((x) => x.torrentId), 60)).slice(0, limit);
+  }
+
   /** Des titres précis, dans l'ordre demandé. */
   private async idsRail(scope: Scope, ids: string[], limit = 24): Promise<VodItem[]> {
     if (!ids.length) return [];
@@ -549,7 +568,7 @@ export class VodService {
     await this.assertAccess(viewer.accountId);
     const scope = await this.publicScope(true);
     const get = (o: CardOpts) => this.cardsOf(scope, o);
-    const [resume, mine, fresh, top, films, series, genres, sagas, watched, foryou] = await Promise.all([
+    const [resume, mine, fresh, top, films, series, genres, sagas, watched, foryou, hot] = await Promise.all([
       this.resumeRail(viewer, false, true),
       this.myList(viewer, scope),
       get({ sort: 'new', limit: 24 }),
@@ -560,6 +579,7 @@ export class VodService {
       this.sagaItems(scope, 14),
       this.watchedRail(viewer, scope),
       this.recommendations.forUser(viewer.userId, { limit: 40 }).catch(() => [] as any[]),
+      this.trendingRail(scope).catch(() => [] as VodItem[]),
     ]);
     const suggested = await this.idsRail(scope, (foryou as any[]).map((x) => x.id).filter(Boolean));
     // « Familial » et « Jeunesse » couvrent tout ici : les autres genres départagent.
@@ -571,6 +591,7 @@ export class VodService {
       { id: 'mylist', title: 'Ma liste', items: mine },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: suggested },
+      { id: 'hot', title: 'Tendances du moment', items: hot },
       { id: 'new', title: 'Nouveautés', items: fresh.items, more: { kind: 'enfants', sort: 'new' } },
       { id: 'trending', title: 'Les préférés du moment', items: top.items.slice(0, 10), more: { kind: 'enfants', sort: 'seeders' } },
       { id: 'films-new', title: 'Films', items: films.items, more: { kind: 'enfants-film', sort: 'new' } },
@@ -588,7 +609,7 @@ export class VodService {
     const get = (o: CardOpts) => this.cardsOf(scope, o);
     const idsRail = (ids: string[]) => this.idsRail(scope, ids);
 
-    const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn, watched] = await Promise.all([
+    const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn, watched, hot] = await Promise.all([
       this.resumeRail(viewer, false),
       get({ sort: 'new', limit: 24 }),
       get({ sort: 'seeders', limit: 24 }),
@@ -602,6 +623,7 @@ export class VodService {
       this.myList(viewer, scope),
       this.gate.enabled(viewer.userId).catch(() => false),
       this.watchedRail(viewer, scope),
+      this.trendingRail(scope).catch(() => [] as VodItem[]),
     ]);
 
     // « Parce que tu as aimé… » : jamais à partir d'un titre adulte (son nom serait affiché à l'accueil).
@@ -623,6 +645,7 @@ export class VodService {
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: await idsRail((foryou as any[]).map((x) => x.id).filter(Boolean)) },
       ...(showBecause && because.based ? [{ id: 'because', title: `Parce que tu as aimé ${because.based.title}`, items: await idsRail((because.items as any[]).map((x) => x.id).filter(Boolean)) }] : []),
+      { id: 'hot', title: 'Tendances du moment', items: hot },
       { id: 'new', title: 'Nouveautés', items: fresh.items, more: { sort: 'new' } },
       { id: 'trending', title: "Top 10 en ce moment", items: trending.items.slice(0, 10), more: { sort: 'seeders' }, style: 'top10' as const },
       { id: 'liked', title: 'Aimés par les membres', items: await idsRail(liked.map((x) => x.tid)) },
