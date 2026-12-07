@@ -205,7 +205,7 @@ export class StreamService {
    * Début du générique (en secondes) des épisodes de série déjà lus, d'après les repères déjà enregistrés (TheIntroDB, voir VodSegmentsService) : aucune demande au réseau ici.
    * Clé : « torrentId:fichier ». Un épisode sans repère n'a pas d'entrée.
    */
-  private async creditsStarts(rows: { torrentId: string; fileIndex: number; durationSeconds: number | null; torrent: { metaSource: string | null; metaExternalId: string | null; season: string | null; episode: string | null } }[]): Promise<Map<string, number>> {
+  async creditsStarts(rows: { torrentId: string; fileIndex: number; durationSeconds: number | null; torrent: { metaSource: string | null; metaExternalId: string | null; season: string | null; episode: string | null } }[]): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     const wanted: { id: string; identity: string; ep: string; dur: number | null }[] = [];
     for (const r of rows.slice(0, 80)) {

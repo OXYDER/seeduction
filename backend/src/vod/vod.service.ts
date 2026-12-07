@@ -10,7 +10,7 @@ import { StreamService } from '../stream/stream.service';
 import { RecommendationsService } from '../torrents/recommendations.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { episodeRefOf, matchingFile, pickAlternatives, type Alternative, type EpisodeRef } from '../common/utils/vod-switch';
-import { numOf, seriesTitleOf } from '../common/utils/watch-progress';
+import { isFinished, numOf, seriesTitleOf } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
 import { VOD_GRACE_MS } from '../common/utils/vod-event';
 import { startedDuringOpening, vodDecision, type VodDecision } from '../common/utils/vod-gate';
@@ -720,9 +720,11 @@ export class VodService {
     });
     const progress = new Map<string, { positionSeconds: number; durationSeconds: number | null }>(positions.map((p) => [`${p.torrentId}:${p.fileIndex}`, p]));
     await this.carryPositions(viewer.userId, t, rows, progress);
+    // Même règle de « terminé » que « Continuer à regarder » (générique connu, sinon 95 % ou 30 s) : un épisode fini n'est plus proposé en « Reprendre » (percent 99).
+    const creditsAt = await this.streams.creditsStarts(positions.map((p) => ({ torrentId: p.torrentId, fileIndex: p.fileIndex, durationSeconds: p.durationSeconds, torrent: (rows.find((r: any) => r.id === p.torrentId) ?? {}) as any }))).catch(() => new Map<string, number>());
     const progressOf = (torrentId: string, fileIndex: number) => {
       const p = progress.get(`${torrentId}:${fileIndex}`);
-      return p ? { percent: percentOf(p.positionSeconds, p.durationSeconds), remainingMin: remainingOf(p.positionSeconds, p.durationSeconds), positionSeconds: p.positionSeconds } : { percent: null, remainingMin: null, positionSeconds: 0 };
+      return p ? { percent: isFinished(p, creditsAt.get(`${torrentId}:${fileIndex}`)) ? 99 : percentOf(p.positionSeconds, p.durationSeconds), remainingMin: remainingOf(p.positionSeconds, p.durationSeconds), positionSeconds: p.positionSeconds } : { percent: null, remainingMin: null, positionSeconds: 0 };
     };
 
     const kind: 'film' | 'serie' = xxx ? 'film' : kindOf(t);

@@ -118,7 +118,7 @@ class VodTitleActivity : AppCompatActivity() {
 
     /** Un épisode : si plusieurs releases existent (4K, 1080p, 720p…), on propose le choix avant de lire ; un épisode déjà commencé reprend là où il en était. */
     private fun playEpisode(e: VodEpisode, scope: String = "") {
-        val started = e.options.firstOrNull { it.percent != null && it.percent in 1..91 }
+        val started = e.options.firstOrNull { it.percent != null && it.percent in 1..98 }
         if (started != null) { play(started.torrentId, started.fileIndex, scope, epSub(e)); return }
         chooseQuality(epSub(e), e.options) { o -> play(o?.torrentId ?: e.torrentId, o?.fileIndex ?: e.fileIndex, scope, epSub(e)) }
     }
@@ -131,11 +131,11 @@ class VodTitleActivity : AppCompatActivity() {
     /** « Lecture » : le premier épisode à voir (série) ou le film, avec le choix de la qualité quand il y en a plusieurs. */
     private fun playMain(t: VodTitle) {
         if (t.kind == "serie" && t.episodes.isNotEmpty()) {
-            val e = t.episodes.firstOrNull { it.percent != null && it.percent in 1..91 } ?: t.episodes.firstOrNull { it.percent == null || it.percent == 0 } ?: t.episodes.first()
+            val e = t.episodes.firstOrNull { it.percent != null && it.percent in 1..98 } ?: t.episodes.firstOrNull { it.percent == null || it.percent == 0 } ?: t.episodes.first()
             playEpisode(e)
         } else {
             val opts = versionOptions(t)
-            val started = opts.firstOrNull { it.percent != null && it.percent in 1..91 }
+            val started = opts.firstOrNull { it.percent != null && it.percent in 1..98 }
             if (started != null) { play(started.torrentId, started.fileIndex); return }
             chooseQuality(t.title, opts) { o -> (o ?: opts.firstOrNull())?.let { play(it.torrentId, it.fileIndex) } }
         }
@@ -368,9 +368,9 @@ class VodTitleActivity : AppCompatActivity() {
         val big = isTv() || wide()
 
         val v0 = t.versions.firstOrNull()
-        // Ce qui est commencé : l'épisode (série) ou la version (film) entre 1 et 91 %.
-        val resume: Pair<Int, Int?>? = if (t.kind == "serie") t.episodes.firstOrNull { it.percent != null && it.percent in 1..91 }?.let { it.percent!! to it.remainingMin }
-            else t.versions.firstOrNull { it.percent != null && it.percent in 1..91 }?.let { it.percent!! to it.remainingMin }
+        // Ce qui est commencé : l'épisode (série) ou la version (film) entre 1 et 98 % (le site met 99 % à un épisode terminé : générique atteint, ou 95 % / 30 s avant la fin).
+        val resume: Pair<Int, Int?>? = if (t.kind == "serie") t.episodes.firstOrNull { it.percent != null && it.percent in 1..98 }?.let { it.percent!! to it.remainingMin }
+            else t.versions.firstOrNull { it.percent != null && it.percent in 1..98 }?.let { it.percent!! to it.remainingMin }
         /** Sur la bannière : la barre de progression, le pourcentage et le temps restant. */
         fun bannerProgress(into: LinearLayout) {
             val (pct, left) = resume ?: return
@@ -485,7 +485,7 @@ class VodTitleActivity : AppCompatActivity() {
     /** « Tout lire » / « Lire la saison » : depuis l'épisode commencé s'il y en a un dans l'étendue, sinon depuis le premier. */
     private fun playAll(t: VodTitle, scope: String) {
         val pool = if (scope == "season") t.episodes.filter { it.season == season } else t.episodes
-        val e = pool.firstOrNull { it.percent != null && it.percent in 1..91 } ?: pool.firstOrNull { it.percent == null || it.percent < 92 } ?: pool.firstOrNull() ?: return
+        val e = pool.firstOrNull { it.percent != null && it.percent in 1..98 } ?: pool.firstOrNull { it.percent == null || it.percent < 92 } ?: pool.firstOrNull() ?: return
         playEpisode(e, scope)
     }
 
@@ -525,7 +525,7 @@ class VodTitleActivity : AppCompatActivity() {
             box.addView(label(o.quality.ifEmpty { "?" }, 21f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
             val mid = releaseDetails(o)
             if (o.percent != null && o.percent > 0) {
-                if (o.percent in 1..91) mid.addView(label(progressLine(o.percent, o.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(4), 0, 0) })
+                if (o.percent in 1..98) mid.addView(label(progressLine(o.percent, o.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(4), 0, 0) })
                 mid.addView(progressStrip(o.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5) })
             }
             box.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -538,7 +538,7 @@ class VodTitleActivity : AppCompatActivity() {
     /** Le bouton rond de lecture : or (à voir), blanc (commencé), discret (déjà vu). Pas d'icône de téléchargement : on lit directement. */
     private fun playCircle(percent: Int?): View {
         val seen = percent != null && percent >= 92
-        val started = percent != null && percent in 1..91
+        val started = percent != null && percent in 1..98
         val bg = when { seen -> Ui.SURFACE2; started -> Color.parseColor("#F5F7FC"); else -> Ui.GOLD }
         val fg = when { seen -> Ui.MUTED; started -> Ui.INK; else -> Ui.INK }
         return FrameLayout(this).apply {
@@ -550,7 +550,7 @@ class VodTitleActivity : AppCompatActivity() {
     /** Une ligne d'épisode : numéro, titre, qualité · langues · taille, ce que permet la connexion, progression, et le rond de lecture. */
     private fun episodeRow(e: VodEpisode): View {
         val n = e.episode
-        val started = e.percent != null && e.percent in 1..91
+        val started = e.percent != null && e.percent in 1..98
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = roundRect(if (started) Color.parseColor("#14151C") else Ui.SURFACE, dpf(12f), if (started) Ui.GOLD else Ui.LINE, 1)
