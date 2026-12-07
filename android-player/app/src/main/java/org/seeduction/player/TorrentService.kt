@@ -193,10 +193,13 @@ class TorrentService : Service(), StreamSource {
         val id = existing?.id ?: UUID.randomUUID().toString()
         playingId = id; playerVisible = true; owners[id] = owner
         // Un seul film ou épisode se télécharge à la fois : ce qui n'est pas fini et qu'on ne lit plus s'arrête (sauf ce qui est regardé en entier, qui reste partagé).
-        for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false)
-        applyPolicy()
+        // Même torrent (épisode suivant d'un pack) : on ne le met surtout pas en pause entre les deux, ce qui couperait la connexion à l'unique partageur.
+        val sameTorrent = entries.values.any { it.info.infoHash == newHash && it.info.id != id }
+        for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false, keepRunning = o.info.infoHash == newHash)
+        if (!sameTorrent) applyPolicy()
         makeRoom(FileMap(ti, play.fileIndex), id)
         val handle = engine.add(play.torrent, play.fileIndex)
+        if (sameTorrent) engine.wake(handle) // se reconnecte tout de suite aux partageurs connus, au cas où la connexion serait tombée
         val hash = handle.infoHash().toHex()
         val announce = announceOf(play.torrent)
         val passkey = extractPasskey(announce) ?: try { handle.trackers().firstNotNullOfOrNull { extractPasskey(it.url()) } } catch (_: Throwable) { null }
@@ -227,8 +230,9 @@ class TorrentService : Service(), StreamSource {
         val s = known[id] ?: return null
         keepAlive()
         playingId = id; playerVisible = true; owners[id] = owner
-        for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false)
-        applyPolicy()
+        val sameTorrent = entries.values.any { it.info.infoHash == s.infoHash && it.info.id != id }
+        for (o in entries.values.toList()) if (o.info.id != id && !o.info.stopped) endPlayback(o.info.id, watchedToEnd = false, keepRunning = o.info.infoHash == s.infoHash)
+        if (!sameTorrent) applyPolicy()
         if (!entries.containsKey(id)) {
             val map = mapOf(s) ?: return null
             if (s.completedAt == 0L || !engine.fileOf(map).exists()) makeRoom(map, id)
@@ -275,7 +279,7 @@ class TorrentService : Service(), StreamSource {
      * La lecture s'arrête : si le fichier n'est pas fini et n'a pas été regardé jusqu'au bout, on arrête de le télécharger (le prochain film ou épisode a toute la bande passante).
      * Ce qui est arrivé reste sur l'appareil. Un fichier terminé, ou regardé en entier, continue d'être partagé comme avant.
      */
-    fun endPlayback(id: String, watchedToEnd: Boolean, owner: Int? = null) {
+    fun endPlayback(id: String, watchedToEnd: Boolean, owner: Int? = null, keepRunning: Boolean = false) {
         if (heldByAnother(id, owner)) return
         val e = entries[id] ?: return
         if (e.closed || e.info.stopped) return
@@ -286,7 +290,7 @@ class TorrentService : Service(), StreamSource {
         e.paused = true
         e.info.stopped = true
         saveAll()
-        applyPolicy()
+        if (!keepRunning) applyPolicy() // keepRunning : l'épisode suivant est du même torrent, qui doit continuer de tourner
         engine.saveResume(e.handle)
         Journal.log("lecture arrêtée avant la fin : téléchargement arrêté pour " + shown(e.info) + " (" + (st.progress * 100).toInt() + " % reçu)")
     }
