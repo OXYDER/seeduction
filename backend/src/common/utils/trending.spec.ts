@@ -33,3 +33,26 @@ describe('rankTrends', () => {
     expect(rankTrends([ev('z', 'solo', 0), ev('a', 'duo', 3), ev('b', 'duo', 3)], NOW).map((x) => x.groupKey)).toEqual(['duo', 'solo']);
   });
 });
+
+import { mergeTrends, rankWeight } from './trending';
+
+describe('mergeTrends', () => {
+  const inner = (groupKey: string, score: number, viewers = 2) => ({ groupKey, torrentId: groupKey + '-1', score, viewers });
+  it('un titre à la fois regardé et dans un palmarès passe devant', () => {
+    const r = mergeTrends([inner('a', 3), inner('b', 2)], [{ groupKey: 'b', torrentId: 'b-1', weight: 1 }]);
+    expect(r[0].groupKey).toBe('b');
+  });
+  it('garde un titre du catalogue qui n\'est que dans un palmarès externe', () => {
+    const r = mergeTrends([], [{ groupKey: 'x', torrentId: 'x-1', weight: rankWeight(0) }, { groupKey: 'y', torrentId: 'y-1', weight: rankWeight(10) }]);
+    expect(r.map((x) => x.groupKey)).toEqual(['x', 'y']);
+    expect(r[0].viewers).toBe(0);
+  });
+  it('additionne les listes externes sans dépasser le plafond', () => {
+    const r = mergeTrends([], [1, 2, 3, 4].map(() => ({ groupKey: 'x', torrentId: 'x-1', weight: 1 })));
+    expect(r[0].external).toBe(2);
+  });
+  it('le poids baisse avec le rang', () => {
+    expect(rankWeight(0)).toBe(1);
+    expect(rankWeight(5)).toBeGreaterThan(rankWeight(20));
+  });
+});

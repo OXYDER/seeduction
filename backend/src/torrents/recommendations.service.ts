@@ -81,14 +81,14 @@ export class RecommendationsService {
     return data;
   }
 
-  /** « Tendances du moment » : ce que les membres regardent ces derniers jours, sans le contenu adulte masqué pour ce membre. */
+  /** « Tendances du moment » : ce que les membres regardent ces derniers jours, avec les palmarès de TMDB (et Trakt) ; sans le contenu adulte masqué pour ce membre. */
   async trending(userId: string, limit = 18) {
     const [ranked, hidden] = await Promise.all([trendingRanking(this.prisma), this.adult.hiddenFor(userId)]);
     if (!ranked.length) return [];
     const ok = new Set((await this.prisma.torrent.findMany({
       where: { id: { in: ranked.map((x) => x.torrentId) }, ...(hidden.length ? { categoryId: { notIn: hidden } } : {}) }, select: { id: true },
     })).map((r) => r.id));
-    return this.hydrate(ranked.filter((x) => ok.has(x.torrentId)).slice(0, clamp(Math.floor(limit), 1, 40)).map((x) => ({ id: x.torrentId, reason: x.viewers >= 2 ? `Regardé par ${x.viewers} membres ces derniers jours` : 'Regardé ces derniers jours' })));
+    return this.hydrate(ranked.filter((x) => ok.has(x.torrentId)).slice(0, clamp(Math.floor(limit), 1, 40)).map((x) => ({ id: x.torrentId, reason: x.viewers >= 2 ? `Regardé par ${x.viewers} membres ces derniers jours` : x.viewers === 1 ? 'Regardé ces derniers jours' : 'En tendance en ce moment' })));
   }
 
   /**

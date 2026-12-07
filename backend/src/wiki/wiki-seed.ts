@@ -410,7 +410,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
 ` +
           `[b]Tendances du moment[/b]
 ` +
-          `Sur l'accueil de Seeduction TV, la rangée [b]Tendances du moment[/b] montre ce que les membres regardent [b]ces derniers jours[/b] : un titre compte une fois par membre et les visionnements récents pèsent plus que les anciens. Elle suit donc l'actualité (films de Noël en décembre, d'Halloween en octobre, etc.) et se met à jour toutes les cinq minutes. La même rangée est sur l'accueil du site (tu peux la déplacer ou la cacher avec « Personnaliser l'accueil »). Rien n'est nominatif et le contenu adulte n'y paraît jamais.`,
+          `Sur l'accueil de Seeduction TV, la rangée [b]Tendances du moment[/b] montre ce que les membres regardent [b]ces derniers jours[/b] : un titre compte une fois par membre et les visionnements récents pèsent plus que les anciens. Elle s'appuie aussi sur les palmarès du moment des sites de référence (TMDB, et Trakt si configuré), limités à ce que le site a vraiment ; ils suivent l'actualité et les fêtes (films de Noël en décembre, d'Halloween en octobre, etc.) et se met à jour toutes les cinq minutes. La même rangée est sur l'accueil du site (tu peux la déplacer ou la cacher avec « Personnaliser l'accueil »). Rien n'est nominatif et le contenu adulte n'y paraît jamais.`,
       },
     ],
   },
