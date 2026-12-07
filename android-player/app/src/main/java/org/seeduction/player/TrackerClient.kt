@@ -125,7 +125,7 @@ class TrackerClient(private val engine: TorrentEngine) {
     /** Redonne au moteur les partageurs connus ; renvoie combien. */
     fun reconnect(h: org.libtorrent4j.TorrentHandle): Int {
         val hash = try { h.infoHash().toHex() } catch (_: Throwable) { return 0 }
-        return lastPeers[hash]?.count { engine.connectPeer(h, it.first, it.second) } ?: 0
+        return (lastPeers[hash] ?: engine.knownPeers(hash).takeIf { it.isNotEmpty() })?.count { engine.connectPeer(h, it.first, it.second) } ?: 0
     }
 
     /** Demande une annonce sans attendre l'intervalle du tracker, mais jamais à moins de deux minutes de la précédente : le site n'est pas sollicité pour rien. */
@@ -165,6 +165,7 @@ class TrackerClient(private val engine: TorrentEngine) {
                     failures = 0
                     event = null
                     lastPeers[hash] = reply.peers
+                    engine.savePeers(hash, reply.peers)
                     lastSuccess[hash] = System.currentTimeMillis()
                     refreshes.remove(hash) // une demande en attente est satisfaite par cette annonce
                     for ((ip, port) in reply.peers) engine.connectPeer(h, ip, port)

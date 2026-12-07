@@ -470,7 +470,8 @@ class TorrentService : Service(), StreamSource {
         var tick = 0
         val starved = HashMap<String, Int>() // tours d'affilée sans rien recevoir, par lecture
         while (true) {
-            delay(3000)
+            // Une lecture qui attend ses données est surveillée de plus près (relances plus rapprochées) ; sinon, un tour toutes les 3 s.
+            delay(if (starved.isNotEmpty() && playingId != null) 1000 else 3000)
             tick++
             try {
                 var down = 0; var up = 0; var active = 0; var changed = false

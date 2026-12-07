@@ -96,6 +96,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         // Souvent un seul partageur : on le recontacte vite après une coupure et on ne l'abandonne pas au bout de trois essais.
         sp.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 5)
         sp.setInteger(settings_pack.int_types.max_failcount.swigValue(), 20)
+        // Une tentative de connexion sans réponse est abandonnée (puis refaite) au bout de 8 s au lieu de 15 : la reconnexion à un partageur qui tarde est plus rapide.
+        sp.setInteger(settings_pack.int_types.peer_connect_timeout.swigValue(), 8)
         // Débit plus régulier : plus d'écritures en attente avant de ralentir les partageurs (disques lents des téléviseurs) et de plus grands tampons réseau.
         sp.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 8 * 1024 * 1024)
         sp.setInteger(settings_pack.int_types.recv_socket_buffer_size.swigValue(), 1024 * 1024)
@@ -123,6 +125,22 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     // ------------------------------------------------------------------ données de reprise (évitent de revérifier tout le fichier à la réouverture)
 
     private fun resumeFile(hash: String): File? = resumeDir?.let { File(it, "$hash.resume") }
+    private fun peersFile(hash: String): File? = resumeDir?.let { File(it, "$hash.peers") }
+
+    /** Retient les derniers partageurs donnés par le tracker : à la prochaine ouverture (même après des heures), on s'y connecte tout de suite, sans attendre la réponse du tracker. */
+    fun savePeers(hash: String, peers: List<Pair<String, Int>>) {
+        val f = peersFile(hash) ?: return
+        if (peers.isEmpty()) return
+        try { f.parentFile?.mkdirs(); f.writeText(peers.take(30).joinToString("
+") { it.first + "	" + it.second }) } catch (_: Throwable) { /* pas bloquant */ }
+    }
+
+    /** Les partageurs retenus à la dernière annonce réussie (vide s'il n'y en a pas). */
+    fun knownPeers(hash: String): List<Pair<String, Int>> = try {
+        peersFile(hash)?.takeIf { it.exists() }?.readLines()?.mapNotNull { l -> l.split('	').takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@let null) } } ?: emptyList()
+    } catch (_: Throwable) { emptyList() }
+
+    fun forgetPeers(hash: String) { peersFile(hash)?.delete() }
 
     private fun writeResume(a: SaveResumeDataAlert) {
         try {
@@ -140,7 +158,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         try { if (handle.isValid && handle.needSaveResumeData()) handle.saveResumeData(TorrentHandle.FLUSH_DISK_CACHE) } catch (_: Throwable) { /* pas bloquant */ }
     }
 
-    fun forgetResume(hash: String) { resumeFile(hash)?.delete() }
+    fun forgetResume(hash: String) { resumeFile(hash)?.delete(); forgetPeers(hash) }
 
     /** Le fichier est-il en cours de vérification sur le disque ? */
     fun isChecking(handle: TorrentHandle): Boolean = try {
@@ -272,7 +290,9 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val priorities = Priority.array(Priority.IGNORE, ti.numFiles())
         priorities[fileIndex] = Priority.TOP_PRIORITY
         val resume = resumeFile(hash.toHex())?.takeIf { it.exists() }
-        sm.download(ti, saveDir, resume, priorities, peers, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+        // Les partageurs de la dernière fois, tout de suite (avant même la réponse du tracker).
+        val seed = peers ?: knownPeers(hash.toHex()).mapNotNull { try { org.libtorrent4j.TcpEndpoint(it.first, it.second) } catch (_: Throwable) { null } }.ifEmpty { null }
+        sm.download(ti, saveDir, resume, priorities, seed, TorrentFlags.SEQUENTIAL_DOWNLOAD)
         // L'ajout est asynchrone : on attend que libtorrent connaisse le torrent.
         for (i in 0 until 100) {
             val h = sm.find(hash)
