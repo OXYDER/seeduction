@@ -182,6 +182,9 @@ class TorrentService : Service(), StreamSource {
 
     /** Quel écran de lecture tient quel fichier : un ancien écran qui se ferme en retard ne doit pas arrêter la lecture qu'un nouveau vient de reprendre. */
     private val owners = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Torrents qu'on laisse connectés après l'arrêt d'une lecture : hash → heure de fin. */
+    private val linger = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun heldByAnother(id: String, owner: Int?): Boolean = owner != null && owners[id]?.let { it != owner } == true
 
     /** Ajoute (ou retrouve) le torrent d'une lecture et commence à télécharger le fichier choisi. À appeler hors du fil principal. */
@@ -266,7 +269,9 @@ class TorrentService : Service(), StreamSource {
         val seeding = isUnmetered(this) || !prefs.wifiOnlySeed
         for ((hash, group) in entries.values.groupBy { it.info.infoHash }) {
             val isPlayed = hash == playedHash
-            val run = shouldRun(group.map { ShareItem(it.info.stopped, it.info.completedAt > 0) }, isPlayed, playing != null, seeding)
+            // Juste après une lecture arrêtée, le torrent reste connecté un moment : « Continuer » ou l'épisode suivant retrouvent tout de suite le partageur (le couper et le rouvrir faisait attendre, voire échouer).
+            val lingering = (linger[hash] ?: 0L) > System.currentTimeMillis()
+            val run = shouldRun(group.map { ShareItem(it.info.stopped, it.info.completedAt > 0) }, isPlayed, playing != null, seeding) || lingering
             for (e in group) {
                 e.paused = !run || e.info.stopped
                 e.held = !run && !e.info.stopped && playing != null
@@ -287,6 +292,7 @@ class TorrentService : Service(), StreamSource {
         remember(e.info, st)
         if (st.finished || e.info.completedAt > 0 || watchedToEnd) { saveAll(); engine.saveResume(e.handle); return }
         engine.stopFile(e.handle, e.map)
+        linger[e.info.infoHash] = System.currentTimeMillis() + LINGER_MS
         e.paused = true
         e.info.stopped = true
         saveAll()
@@ -524,6 +530,8 @@ class TorrentService : Service(), StreamSource {
     }
 
     companion object {
+        /** Combien de temps un torrent reste connecté après l'arrêt d'une lecture inachevée. */
+        const val LINGER_MS = 10 * 60_000L
         const val CHANNEL = "partage"
         const val NOTIF_ID = 42
         const val ACTION_STOP_ALL = "org.seeduction.player.STOP_ALL"
