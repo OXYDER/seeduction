@@ -71,13 +71,14 @@ class LiveActivity : AppCompatActivity() {
         video = findViewById(R.id.video); bar = findViewById(R.id.bar); loading = findViewById(R.id.loading)
         loadingText = findViewById(R.id.loadingText); loadingSub = findViewById(R.id.loadingSub); spinner = findViewById<View>(R.id.spinner); retry = findViewById(R.id.retry)
         bufferSpinner = findViewById<View>(R.id.bufferSpinner); titleText = findViewById(R.id.title); toast = findViewById(R.id.toast)
-        listOf(R.id.back, R.id.audio, R.id.aspect).forEach { findViewById<View>(it).isFocusable = true; findViewById<View>(it).tvFocus(4f) }
+        listOf(R.id.back, R.id.audio, R.id.aspect, R.id.transfer).forEach { findViewById<View>(it).isFocusable = true; findViewById<View>(it).tvFocus(4f) }
         retry.isFocusable = true; retry.tvFocus(4f)
         hideSystemBars()
 
         findViewById<View>(R.id.back).setOnClickListener { finish() }
         retry.setOnClickListener { finish() }
         findViewById<View>(R.id.audio).setOnClickListener { chooseAudio() }
+        findViewById<View>(R.id.transfer).setOnClickListener { chooseTransferTarget() }
         findViewById<View>(R.id.aspect).setOnClickListener {
             scaleIndex = (scaleIndex + 1) % scales.size
             player?.videoScale = scales[scaleIndex]
@@ -110,6 +111,7 @@ class LiveActivity : AppCompatActivity() {
         if (Prefs(this).kids) { showError("Le direct n'est pas offert à ce profil."); return }
         match = i.action == ACTION_MATCH
         archiveMode = false
+        findViewById<View>(R.id.transfer).visibility = View.VISIBLE
         hockey = null; offAirCount = 0
         // mode match : la salle d'attente reste lisible par-dessus la dernière image d'un direct terminé
         loading.setBackgroundColor(if (match) android.graphics.Color.parseColor("#E606080F") else android.graphics.Color.TRANSPARENT)
@@ -119,6 +121,7 @@ class LiveActivity : AppCompatActivity() {
             job?.cancel()
             releasePlayer()
             archiveMode = true
+            findViewById<View>(R.id.transfer).visibility = View.GONE
             retries = 0
             playbackUrl = archiveUrl
             titleText.text = "▶ " + (i.getStringExtra(EXTRA_ARCHIVE_TITLE) ?: "Reprise")
@@ -212,6 +215,37 @@ class LiveActivity : AppCompatActivity() {
         bar.visibility = View.VISIBLE
         hideJob?.cancel()
         hideJob = lifecycleScope.launch { delay(4000); bar.visibility = View.GONE }
+    }
+
+    /** Transférer le direct : on liste les autres appareils joignables du compte ; celui qu'on choisit ouvre le match (comme le bouton du site) et cet écran se ferme. */
+    private fun chooseTransferTarget() {
+        val token = Prefs(this).vodToken
+        if (token == null) { flash("Connecte d'abord Seeduction TV à ton compte"); return }
+        lifecycleScope.launch {
+            val others = try { VodApi.devices(token, Prefs(this@LiveActivity).deviceKey).filter { it.online && !it.self } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { flash(userMessage(e)); return@launch }
+            if (others.isEmpty()) {
+                android.widget.Toast.makeText(this@LiveActivity, "Aucun autre appareil joignable : ouvre Seeduction TV sur l'appareil où continuer.", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val names = others.map { (if (it.kind == "tv") "📺 " else "📱 ") + it.label }.toTypedArray()
+            AlertDialog.Builder(this@LiveActivity)
+                .setTitle("Continuer sur…")
+                .setItems(names) { _, which ->
+                    val target = others[which]
+                    lifecycleScope.launch {
+                        try {
+                            VodApi.transferLive(token, target.id)
+                            android.widget.Toast.makeText(this@LiveActivity, "Direct transféré sur « ${target.label} »", android.widget.Toast.LENGTH_LONG).show()
+                            finish()
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { flash(userMessage(e)) }
+                    }
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+        }
     }
 
     private fun chooseAudio() {

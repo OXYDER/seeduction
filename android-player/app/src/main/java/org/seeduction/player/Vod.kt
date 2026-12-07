@@ -424,6 +424,12 @@ object VodApi {
         Unit
     }
 
+    /** Envoie à un autre appareil « ouvre le match en direct » : la même commande que le bouton du site. */
+    suspend fun transferLive(token: String, deviceId: String) = withContext(Dispatchers.IO) {
+        call("/devices/" + SiteApi.enc(deviceId) + "/command", token, "POST", JSONObject().put("type", "live").toString(), 12000)
+        Unit
+    }
+
     /** Veille : le site garde la demande ouverte jusqu'à une commande (25 s au plus). `waits` est faux si le site ne sait pas encore le faire. */
     suspend fun deviceStandby(token: String, body: JSONObject): StandbyReply = withContext(Dispatchers.IO) {
         val o = call("/devices/ping", token, "POST", body.toString(), 40000)

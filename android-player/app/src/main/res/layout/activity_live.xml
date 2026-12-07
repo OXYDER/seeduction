@@ -121,5 +121,10 @@
             android:id="@+id/aspect"
             style="@style/PlayerBtn"
             android:text="⛶" />
+
+        <TextView
+            android:id="@+id/transfer"
+            style="@style/PlayerBtn"
+            android:text="📲 Transférer" />
     </LinearLayout>
 </FrameLayout>
