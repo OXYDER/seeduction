@@ -172,13 +172,13 @@ fun AppCompatActivity.openMore(title: String, more: VodMore) {
  * `series` : un épisode de série (le lecteur propose le bon épisode suivant) ; `scope` : « all » ou « season » pour enchaîner ; `title` et `sub` : ce qui s'affiche (jamais le nom de la release).
  * Un titre de la section XXX demande d'abord le NIP, puis la lecture démarre.
  */
-fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean = false, scope: String = "", title: String = "", sub: String = "", ask: Boolean = true, busy: (Boolean) -> Unit = {}) {
+fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean = false, scope: String = "", title: String = "", sub: String = "", ask: Boolean = true, startAt: Int = -1, busy: (Boolean) -> Unit = {}) {
     val token = Prefs(this).vodToken ?: return
     // Le fichier complet est déjà sur l'appareil : la lecture n'a pas besoin du site (profil enfant : le site garde son filtre).
     val local = if (Prefs(this).kids) null else completeCopy(Prefs(this).sessions(), torrentId, fileIndex)
     if (local != null && (!local.adult || AdultGate.isOpen)) {
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_SESSION, local.id).putExtra(PlayerActivity.EXTRA_SERIES, series)
-            .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask))
+            .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask).apply { if (startAt > 0) putExtra(PlayerActivity.EXTRA_START, startAt) })
         return
     }
     busy(true)
@@ -186,13 +186,13 @@ fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean
         try {
             val play = VodApi.play(token, torrentId, fileIndex)
             startActivity(Intent(this@playVod, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, play).putExtra(PlayerActivity.EXTRA_SERIES, series)
-                .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask))
+                .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask).apply { if (startAt > 0) putExtra(PlayerActivity.EXTRA_START, startAt) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: VodAuthException) {
             sessionLost(e)
         } catch (e: AdultLockedException) {
-            askAdultPin { playVod(torrentId, fileIndex, series, scope, title, sub, ask, busy) }
+            askAdultPin { playVod(torrentId, fileIndex, series, scope, title, sub, ask, startAt, busy) }
         } catch (e: Exception) {
             Toast.makeText(this@playVod, userMessage(e), Toast.LENGTH_LONG).show()
         } finally { busy(false) }

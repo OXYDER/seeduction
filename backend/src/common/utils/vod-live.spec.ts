@@ -26,6 +26,8 @@ describe('vod-live', () => {
     expect(cleanCommand({ type: 'seekBy', value: 'abc' }, 'c')).toBeNull();
     expect(cleanCommand({ type: 'seek', value: 90 }, 'c')).toEqual({ id: 'c', type: 'seek', value: 90 });
     expect(cleanCommand({ type: 'pause' }, 'c')).toEqual({ id: 'c', type: 'pause' });
+    expect(cleanCommand({ type: 'start', torrentId: 't1', fileIndex: 0, value: 1234 }, 'c')).toEqual({ id: 'c', type: 'start', torrentId: 't1', fileIndex: 0, title: undefined, value: 1234 }); // transfert : reprendre à 20:34
+    expect(cleanCommand({ type: 'live' }, 'c')).toEqual({ id: 'c', type: 'live' }); // « ouvrir le match en direct » : aucune valeur
   });
 
   it('résume le temps regardé', () => {

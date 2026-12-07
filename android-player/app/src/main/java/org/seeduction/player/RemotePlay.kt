@@ -48,8 +48,15 @@ object RemotePlay {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(PlayerActivity.EXTRA_TOKEN, play).putExtra(PlayerActivity.EXTRA_SERIES, false)
             .putExtra(PlayerActivity.EXTRA_SCOPE, "").putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, "").putExtra(PlayerActivity.EXTRA_ASK, false)
+            .apply { if (cmd.value > 0) putExtra(PlayerActivity.EXTRA_START, cmd.value) }
         notify(ctx, intent, title)
         // Ouverture directe : sans effet (et sans erreur) quand Android la refuse ; la notification prend alors le relais
+        try { ctx.startActivity(intent) } catch (_: Exception) { /* la notification suffit */ }
+    }
+
+    /** Le match en direct demandé depuis le site alors que l'application est en arrière-plan : ouverture directe si Android l'autorise, sinon notification. */
+    fun liveFromBackground(ctx: Context, intent: Intent) {
+        notify(ctx, intent, "Match des Canadiens")
         try { ctx.startActivity(intent) } catch (_: Exception) { /* la notification suffit */ }
     }
 

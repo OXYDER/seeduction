@@ -407,6 +407,23 @@ object VodApi {
         commandsOf(call("/devices/ping", token, "POST", body.toString()))
     }
 
+    /** Les appareils du compte (« self » : celui-ci) : pour transférer un visionnement de l'un à l'autre. */
+    class OtherDevice(val id: String, val name: String, val room: String?, val kind: String, val online: Boolean, val self: Boolean) {
+        val label get() = if (room.isNullOrBlank()) name else "$name · $room"
+    }
+
+    suspend fun devices(token: String, deviceKey: String): List<OtherDevice> = withContext(Dispatchers.IO) {
+        val arr = call("/devices?deviceKey=" + SiteApi.enc(deviceKey), token, timeoutMs = 12000).optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map { val d = arr.getJSONObject(it); OtherDevice(d.getString("id"), d.optString("name"), d.str("room"), d.optString("kind"), d.optBoolean("online"), d.optBoolean("self")) }
+    }
+
+    /** Envoie à un autre appareil « lance ce titre » (et reprends à tel endroit) : la même commande que le site. */
+    suspend fun transfer(token: String, deviceId: String, torrentId: String, fileIndex: Int, title: String, positionSeconds: Int) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("type", "start").put("torrentId", torrentId).put("fileIndex", fileIndex).put("title", title).put("value", positionSeconds)
+        call("/devices/" + SiteApi.enc(deviceId) + "/command", token, "POST", body.toString(), 12000)
+        Unit
+    }
+
     /** Veille : le site garde la demande ouverte jusqu'à une commande (25 s au plus). `waits` est faux si le site ne sait pas encore le faire. */
     suspend fun deviceStandby(token: String, body: JSONObject): StandbyReply = withContext(Dispatchers.IO) {
         val o = call("/devices/ping", token, "POST", body.toString(), 40000)

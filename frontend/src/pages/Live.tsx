@@ -10,6 +10,7 @@ import LiveControls, { type StreamStats } from '../components/LiveControls';
 import { setSyncOffset, useLiveDelay } from '../lib/liveSync';
 import { attachLive, watchLatency } from '../lib/livePlayback';
 import { useMiniLive } from '../store/miniLive';
+import { KIND_ICON, deviceLabel, useDevices, useVodStatus, type Device } from '../lib/vodLive';
 import { KEEP_WATCHING } from '../components/MiniLivePlayer';
 
 interface Upcoming { title: string; description: string | null; posterUrl: string | null; color: string | null; start: string; end: string }
@@ -196,12 +197,20 @@ function ArchivePlayer({ url }: { url: string }) {
   return <video ref={ref} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: '65vh', background: '#000', borderRadius: 10 }} />;
 }
 
-/** Ouvre le direct dans Seeduction TV : son et image d'origine, sans conversion sur le relais. */
+/**
+ * Ouvre le direct dans Seeduction TV : son et image d'origine, sans conversion sur le relais. Si le membre a un ou plusieurs appareils où l'application est
+ * ouverte ou joignable (télé du salon, téléphone…), il choisit sur lequel regarder ; sinon le lien s'ouvre simplement sur cet appareil.
+ */
 function OpenInPlayer() {
+  const status = useVodStatus();
+  const { items: devices } = useDevices(!!status?.eligible, 8000);
+  const online = (devices ?? []).filter((d) => d.online);
   const [state, setState] = useState<'idle' | 'opening' | 'hint'>('idle');
+  const [menu, setMenu] = useState(false);
+  const [sent, setSent] = useState('');
   const [error, setError] = useState('');
-  async function open() {
-    setError('');
+  async function openHere() {
+    setError(''); setSent(''); setMenu(false);
     try {
       const { data } = await api.post('/live/player');
       setState('opening');
@@ -212,12 +221,39 @@ function OpenInPlayer() {
       setError(err.response?.data?.message ?? "Impossible d'ouvrir Seeduction TV.");
     }
   }
+  async function openOn(d: Device) {
+    setError(''); setSent(''); setMenu(false);
+    try {
+      await api.post(`/vod/devices/${d.id}/command`, { type: 'live' });
+      setSent(`Le match s'ouvre sur « ${deviceLabel(d)} ».`);
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? `Impossible d'ouvrir le match sur « ${deviceLabel(d)} ».`);
+    }
+  }
   return (
     <div style={{ display: 'grid', gap: 6 }}>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" onClick={open} title="Seeduction TV lit le son et l'image d'origine, même quand le navigateur ne peut pas">📺 Ouvrir dans Seeduction TV</button>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', position: 'relative' }}>
+        {online.length > 0 ? (
+          <>
+            <button type="button" onClick={() => setMenu((v) => !v)} aria-haspopup="menu" aria-expanded={menu} title="Choisis l'appareil où regarder le match">📺 Ouvrir dans Seeduction TV ▾</button>
+            {menu && (
+              <div role="menu" className="panel" style={{ position: 'absolute', top: '100%', left: 0, zIndex: 20, marginTop: 6, minWidth: 260, display: 'grid', gap: 2, padding: 6 }}>
+                <div className="muted" style={{ fontSize: 12, padding: '2px 8px' }}>Regarder sur…</div>
+                {online.map((d) => (
+                  <button key={d.id} type="button" role="menuitem" className="secondary" style={{ textAlign: 'left' }} onClick={() => void openOn(d)}>
+                    {KIND_ICON[d.kind] ?? '📺'} {deviceLabel(d)}{d.playing ? ' · en lecture' : ''}
+                  </button>
+                ))}
+                <button type="button" role="menuitem" className="secondary" style={{ textAlign: 'left' }} onClick={() => void openHere()}>💻 Cet appareil (ce navigateur)</button>
+              </div>
+            )}
+          </>
+        ) : (
+          <button type="button" onClick={() => void openHere()} title="Seeduction TV lit le son et l'image d'origine, même quand le navigateur ne peut pas">📺 Ouvrir dans Seeduction TV</button>
+        )}
         <span className="muted" style={{ fontSize: 12.5 }}>Pas de son ici ? L'application lit tous les formats.</span>
       </div>
+      {sent && <p style={{ color: 'var(--success)', margin: 0 }}>{sent}</p>}
       {error && <p style={{ color: 'var(--danger)', margin: 0 }}>{error}</p>}
       {state === 'hint' && (
         <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Rien ne s'est ouvert ? Seeduction TV n'est peut-être pas installée sur cet appareil : <Link to="/application">en savoir plus</Link>.</p>

@@ -41,6 +41,16 @@ describe('Seeduction TV : appareil toujours joignable (veille)', () => {
     expect(answer.value?.commands.map((c) => c.type)).toEqual(['start']);
   });
 
+  it('le match en direct peut être lancé sur un appareil qui ne joue rien', async () => {
+    const { live } = setup();
+    const answer = watch(live.ping('u', standby()));
+    await tick();
+    await live.command('u', 'd1', { type: 'live' });
+    await tick();
+    expect(answer.value?.commands.map((c) => c.type)).toEqual(['live']);
+    await expect(live.command('u', 'd1', { type: 'pause' })).rejects.toThrow(); // les autres commandes exigent une lecture en cours
+  });
+
   it('sans commande, elle répond après 25 s et l’appareil reste en ligne entre deux demandes', async () => {
     const { live } = setup();
     expect(STANDBY_WAIT_MS).toBeLessThan(ONLINE_MS);

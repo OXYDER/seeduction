@@ -1,6 +1,7 @@
 package org.seeduction.player
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import androidx.appcompat.app.AppCompatActivity
@@ -92,11 +93,22 @@ object Presence {
         }
     }
 
+    /** « Ouvrir le match en direct » demandé depuis la page des Canadiens du site (l'appareil choisi dans la liste) : à l'écran tout de suite, sinon par la même voie que « lancer un titre ». */
+    private fun openLive(ctx: Context) {
+        if (Prefs(ctx).kids) return
+        val intent = Intent(ctx, LiveActivity::class.java).setAction(LiveActivity.ACTION_MATCH).putExtra(LiveActivity.EXTRA_GAME, 0L)
+        val act = top?.get()
+        if (count > 0 && act != null) { act.runOnUiThread { act.startActivity(intent) }; return }
+        RemotePlay.liveFromBackground(ctx, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+    }
+
     /** Exécute une commande « lancer ce titre » arrivée du site (écran du catalogue ou service permanent). */
     fun handle(ctx: Context, cmds: List<RemoteCommand>) {
+        val live = cmds.lastOrNull { it.type == "live" }
+        if (live != null) { openLive(ctx); return }
         val start = cmds.lastOrNull { it.type == "start" && it.torrentId != null } ?: return
         val act = top?.get()
-        if (count > 0 && act != null) { act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "", ask = false) }; return }
+        if (count > 0 && act != null) { act.runOnUiThread { act.playVod(start.torrentId!!, start.fileIndex, title = start.title ?: "", ask = false, startAt = start.value) }; return }
         // Application en arrière-plan : ouverture directe si Android l'autorise, sinon notification
         val token = Prefs(ctx).vodToken ?: return
         AppScope.scope.launch { try { RemotePlay.fromBackground(ctx, token, start) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* hors ligne ou session expirée : rien à faire */ } }

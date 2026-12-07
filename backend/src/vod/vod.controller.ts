@@ -280,10 +280,10 @@ export class VodController {
 
   @UseGuards(JwtAuthGuard)
   @Get('devices')
-  async devices(@Req() req: any) {
+  async devices(@Req() req: any, @Query('deviceKey') deviceKey?: string) {
     const v = viewerOf(req);
     await this.vod.assertAccess(v.accountId);
-    return { items: await this.live.devices(v.accountId) };
+    return { items: await this.live.devices(v.accountId, typeof deviceKey === 'string' ? deviceKey.slice(0, 80) : undefined) };
   }
 
   @UseGuards(JwtAuthGuard)

@@ -408,6 +408,15 @@
                         style="@style/PlayerChipText"
                         android:text="Épisode suivant" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/transfer"
+                    style="@style/PlayerChip">
+
+                    <TextView
+                        style="@style/PlayerChipText"
+                        android:text="📲 Transférer" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>

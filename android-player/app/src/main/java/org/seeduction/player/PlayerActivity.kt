@@ -161,7 +161,7 @@ class PlayerActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.back).setOnClickListener { finish() }
         // Télécommande : chaque commande reçoit le focus (anneau doré) ; la barre bouge par pas de 1 %.
-        listOf(R.id.back, R.id.rewind, R.id.playPause, R.id.forward, R.id.audio, R.id.subs, R.id.aspect, R.id.next, R.id.retry, R.id.loadBack).forEach { findViewById<View>(it).tvFocus(12f) }
+        listOf(R.id.back, R.id.rewind, R.id.playPause, R.id.forward, R.id.audio, R.id.subs, R.id.aspect, R.id.next, R.id.transfer, R.id.retry, R.id.loadBack).forEach { findViewById<View>(it).tvFocus(12f) }
         findViewById<SeekBar>(R.id.seek).apply { keyProgressIncrement = 10; isFocusable = true }
         findViewById<View>(R.id.loadBack).setOnClickListener { finish() }
         retry.setOnClickListener { finish() }
@@ -179,6 +179,7 @@ class PlayerActivity : AppCompatActivity() {
         seek.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> chapterMarks?.setBounds(0, 0, v.width, v.height) }
         findViewById<View>(R.id.subs).setOnClickListener { chooseSpeed() }
         findViewById<View>(R.id.next).setOnClickListener { resolveNext(auto = false) }
+        findViewById<View>(R.id.transfer).setOnClickListener { chooseTransferTarget() }
         findViewById<View>(R.id.nextNow).apply { tvFocus(8f); setOnClickListener { pendingNext?.let { nextJob?.cancel(); playNextRef(it) } } }
         findViewById<View>(R.id.nextCancel).apply { tvFocus(8f); setOnClickListener { nextJob?.cancel(); findViewById<View>(R.id.nextBanner).visibility = View.GONE; finish() } }
         findViewById<View>(R.id.aspect).setOnClickListener {
@@ -490,6 +491,45 @@ class PlayerActivity : AppCompatActivity() {
             return remote.position
         }
         return maxOf(local, remote?.position ?: 0)
+    }
+
+    /**
+     * Transférer le visionnement : on liste les autres appareils joignables du compte (télé du salon, téléphone…) ; au choix, l'autre appareil ouvre le même titre à
+     * l'endroit exact où on en est (la même commande que « lancer un titre » du site) et cet écran se ferme.
+     */
+    private fun chooseTransferTarget() {
+        val entry = info ?: return
+        val torrentId = entry.torrentId ?: return
+        val token = Prefs(this).vodToken ?: return
+        val at = currentPosition()
+        val title = titleText.text?.toString().orEmpty()
+        player?.pause()
+        lifecycleScope.launch {
+            val others = try { VodApi.devices(token, Prefs(this@PlayerActivity).deviceKey).filter { it.online && !it.self } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { flash(userMessage(e)); player?.play(); return@launch }
+            if (others.isEmpty()) {
+                Toast.makeText(this@PlayerActivity, "Aucun autre appareil joignable : ouvre Seeduction TV sur l'appareil où continuer.", Toast.LENGTH_LONG).show()
+                player?.play(); return@launch
+            }
+            val names = others.map { (if (it.kind == "tv") "📺 " else "📱 ") + it.label }.toTypedArray()
+            AlertDialog.Builder(this@PlayerActivity)
+                .setTitle("Continuer sur…")
+                .setItems(names) { _, which ->
+                    val target = others[which]
+                    lifecycleScope.launch {
+                        try {
+                            VodApi.transfer(token, target.id, torrentId, entry.fileIndex, title, at)
+                            Toast.makeText(this@PlayerActivity, "Lecture transférée sur « ${target.label} »", Toast.LENGTH_LONG).show()
+                            finish()
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { flash(userMessage(e)); player?.play() }
+                    }
+                }
+                .setNegativeButton("Annuler") { _, _ -> player?.play() }
+                .setOnCancelListener { player?.play() }
+                .show()
+        }
     }
 
     /** « Continuer à 23:10 » ou « Recommencer du début ». Renvoie la position de départ (0 : début), ou null si on renonce (Retour). */
@@ -1102,10 +1142,11 @@ class PlayerActivity : AppCompatActivity() {
             "seek" -> if (mp != null && lengthMs > 0) { mp.time = (c.value * 1000L).coerceIn(0, lengthMs - 1000); flash("⏩ " + formatClock(c.value.toLong())) }
             "seekBy" -> seekBy(c.value * 1000L)
             "stop" -> finish()
+            "live" -> if (!Prefs(this).kids) { startActivity(Intent(this, LiveActivity::class.java).setAction(LiveActivity.ACTION_MATCH).putExtra(LiveActivity.EXTRA_GAME, 0L)); finish() }
             "start" -> if (c.torrentId != null) {
                 val token = Prefs(this).vodToken ?: return
                 lifecycleScope.launch {
-                    try { handleIntent(Intent().putExtra(EXTRA_TOKEN, VodApi.play(token, c.torrentId, c.fileIndex)).putExtra(EXTRA_TITLE, c.title ?: "")) }
+                    try { handleIntent(Intent().putExtra(EXTRA_TOKEN, VodApi.play(token, c.torrentId, c.fileIndex)).putExtra(EXTRA_TITLE, c.title ?: "").apply { if (c.value > 0) putExtra(EXTRA_START, c.value) }) }
                     catch (e: CancellationException) { throw e }
                     catch (e: AdultLockedException) { player?.pause(); askAdultPin { applyCommand(c) } }
                     catch (e: Exception) { Toast.makeText(this@PlayerActivity, userMessage(e), Toast.LENGTH_LONG).show() }

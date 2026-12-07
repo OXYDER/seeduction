@@ -158,7 +158,7 @@ export class VodLiveService {
   }
 
   /** Les appareils du compte, avec ce qui joue en ce moment. */
-  async devices(accountId: string) {
+  async devices(accountId: string, selfKey?: string) {
     const rows = await this.prisma.vodDevice.findMany({ where: { userId: accountId }, orderBy: { lastSeenAt: 'desc' }, take: 30 });
     const now = Date.now();
     const byId = new Map<string, Live>();
@@ -168,6 +168,8 @@ export class VodLiveService {
       const online = !!l && now - l.at < ONLINE_MS;
       return {
         id: d.id, name: d.name, room: d.room, kind: d.kind, appVersion: d.appVersion, online,
+        // « self » : l'appareil qui pose la question (l'application s'exclut de la liste « transférer vers »).
+        self: !!selfKey && d.deviceKey === selfKey,
         lastSeenAt: l ? new Date(Math.max(l.at, d.lastSeenAt.getTime())) : d.lastSeenAt,
         playing: online && l!.playing ? { ...l!.playing, ageSeconds: Math.round((now - l!.at) / 1000) } : null,
         background: online && !!l!.background,
@@ -190,7 +192,7 @@ export class VodLiveService {
     const key = `${accountId}:${d.deviceKey}`;
     const l = this.live.get(key);
     if (!l || Date.now() - l.at > ONLINE_MS) throw new ConflictException("Cet appareil est hors ligne : ouvre Seeduction TV dessus.");
-    if (cmd.type !== 'start' && !l.playing) throw new ConflictException("Rien n'est en lecture sur cet appareil.");
+    if (cmd.type !== 'start' && cmd.type !== 'live' && !l.playing) throw new ConflictException("Rien n'est en lecture sur cet appareil.");
     if (cmd.type === 'start') {
       const t = await this.prisma.torrent.findFirst({ where: { id: cmd.torrentId, status: 'APPROVED' }, select: { id: true } });
       if (!t) throw new NotFoundException('Titre introuvable');

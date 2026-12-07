@@ -7,7 +7,7 @@ export const DEVICE_KINDS = ['phone', 'tablet', 'tv'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 /** Un appareil qui n'a rien envoyé depuis ce délai est considéré hors ligne (l'application écrit toutes les 3 s en lecture, 12 s sinon). */
 export const ONLINE_MS = 30_000;
-export const COMMAND_TYPES = ['play', 'pause', 'seek', 'seekBy', 'stop', 'start'] as const;
+export const COMMAND_TYPES = ['play', 'pause', 'seek', 'seekBy', 'stop', 'start', 'live'] as const;
 export type CommandType = (typeof COMMAND_TYPES)[number];
 
 export interface RemoteCommand { id: string; type: CommandType; value?: number; torrentId?: string; fileIndex?: number; title?: string }
@@ -42,7 +42,9 @@ export function cleanCommand(raw: any, id: string): RemoteCommand | null {
   if (!(COMMAND_TYPES as readonly string[]).includes(type)) return null;
   if (type === 'start') {
     const torrentId = str(raw.torrentId, 64);
-    return torrentId ? { id, type, torrentId, fileIndex: num(raw.fileIndex, 5000), title: str(raw.title, 160) || undefined } : null;
+    // `value` : l'endroit (en secondes) où reprendre, pour un visionnement transféré d'un autre appareil ; absent, l'appareil reprend là où il en était.
+    const at = num(raw.value, 86_400);
+    return torrentId ? { id, type, torrentId, fileIndex: num(raw.fileIndex, 5000), title: str(raw.title, 160) || undefined, ...(at > 0 ? { value: at } : {}) } : null;
   }
   if (type === 'seek') return { id, type, value: num(raw.value, 86_400) };
   if (type === 'seekBy') { const v = Number(raw.value); return Number.isFinite(v) ? { id, type, value: Math.max(-3600, Math.min(3600, Math.trunc(v))) } : null; }
