@@ -28,14 +28,14 @@ import kotlin.coroutines.cancellation.CancellationException
  * 16:9 qui déborde de l'affiche (la vidéo entière, sans recadrage), sans bouton ni commande, à partir de quelques secondes après le début pour tomber vite dans l'action.
  *
  * Réactivité : un seul lecteur YouTube, chargé et gardé au chaud dès l'arrivée sur l'accueil ; la clé de la vidéo est demandée dès que l'affiche est choisie et la vidéo démarre,
- * invisible, après 0,8 s. Au bout de 2,5 s (et une fois la lecture vraiment partie depuis un moment, pour que l'interface de YouTube ait disparu), le panneau apparaît en fondu :
+ * invisible, après 0,4 s. Au bout de 2,5 s (et une fois la lecture vraiment partie depuis un moment, pour que l'interface de YouTube ait disparu), le panneau apparaît en fondu :
  * l'image est déjà là. OK ouvre la fiche (la vidéo n'a jamais le focus) ; un autre mouvement, la fin de la vidéo ou 45 s ferment le panneau.
  * Réglage : Paramètres > Aperçu des bandes-annonces. Jamais pour la section adulte ni sur un téléphone (pas de focus).
  */
 object TrailerPreview {
-    const val WARM_MS = 800L      // la vidéo démarre (invisible) après ce délai sur la même affiche
+    const val WARM_MS = 400L      // la vidéo démarre (invisible) après ce délai sur la même affiche
     const val DWELL_MS = 2500L    // le panneau apparaît après ce délai
-    const val UI_GONE_MS = 1800L  // lecture en cours depuis au moins ce temps : l'interface de YouTube (titre) a disparu
+    const val UI_GONE_MS = 2300L  // lecture en cours depuis au moins ce temps : l'interface de YouTube (titre) a disparu
     const val START_AT_S = 12
     const val MAX_MS = 45_000L
 
