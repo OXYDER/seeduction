@@ -15,7 +15,7 @@ class HautTest {
         assertEquals(BackStep.TOP, backStep(farFromTop = true, onHome = true))
         assertEquals(BackStep.TOP, backStep(farFromTop = true, onHome = false))
         assertEquals(BackStep.HOME, backStep(farFromTop = false, onHome = false))
-        assertEquals(BackStep.CONFIRM_EXIT, backStep(farFromTop = false, onHome = true))
+        assertEquals(BackStep.BACKGROUND, backStep(farFromTop = false, onHome = true))
     }
 
     @Test fun offersTheNinetySecondJumpOnlyAtTheStartOfALongVideo() {

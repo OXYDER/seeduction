@@ -183,6 +183,7 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<View>(R.id.subs).setOnClickListener { chooseSpeed() }
         findViewById<View>(R.id.next).setOnClickListener { resolveNext(auto = false) }
         findViewById<View>(R.id.transfer).setOnClickListener { chooseTransferTarget() }
+        listOf(R.id.voteUp, R.id.voteDown).forEach { findViewById<View>(it).tvFocus(8f) }
         findViewById<View>(R.id.nextNow).apply { tvFocus(8f); setOnClickListener { pendingNext?.let { nextJob?.cancel(); playNextRef(it) } } }
         findViewById<View>(R.id.nextCancel).apply { tvFocus(8f); setOnClickListener { nextJob?.cancel(); findViewById<View>(R.id.nextBanner).visibility = View.GONE; finish() } }
         findViewById<View>(R.id.aspect).setOnClickListener {
@@ -280,7 +281,7 @@ class PlayerActivity : AppCompatActivity() {
         val forced = i.getIntExtra(EXTRA_START, -1).takeIf { it >= 0 }
         val forcedDuration = i.getIntExtra(EXTRA_OLD_DURATION, 0)
         findViewById<View>(R.id.next).visibility = if (series) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.nextBanner).visibility = View.GONE; nextJob?.cancel()
+        findViewById<View>(R.id.nextBanner).visibility = View.GONE; findViewById<View>(R.id.voteBox).visibility = View.GONE; nextJob?.cancel()
         if (token == null && existing == null) { showError("Aucune lecture à ouvrir : clique sur « Ouvrir dans le lecteur Seeduction » depuis le site."); return }
         loadJob?.cancel()
         releasePlayer()
@@ -1056,10 +1057,65 @@ class PlayerActivity : AppCompatActivity() {
         if (tid == null || token == null || isFinishing) { if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); finish(); return }
         nextJob?.cancel()
         nextJob = lifecycleScope.launch {
+            askRating(token, tid, info?.fileIndex ?: 0)
             val items = try { VodApi.after(token, tid) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
             if (items.isNotEmpty()) { AfterActivity.pending = items; startActivity(Intent(this@PlayerActivity, AfterActivity::class.java)) }
             else if (message != null) Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_LONG).show()
             finish()
+        }
+    }
+
+    /** Pendant le compte à rebours : « As-tu aimé cet épisode ? » (pouce haut ou bas) si le membre n'a pas déjà répondu pour cet épisode. Compte aussi pour la note de la série sur le site. */
+    private fun offerEpisodeVote() {
+        val i = info ?: return
+        val tid = i.torrentId ?: return
+        val token = Prefs(this).vodToken ?: return
+        val box = findViewById<View>(R.id.voteBox); val text = findViewById<TextView>(R.id.voteText)
+        val up = findViewById<View>(R.id.voteUp); val down = findViewById<View>(R.id.voteDown)
+        lifecycleScope.launch {
+            val fb = try { VodApi.feeling(token, tid, i.fileIndex) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+            if (fb.episode != null || findViewById<View>(R.id.nextBanner).visibility != View.VISIBLE) return@launch
+            text.text = "As-tu aimé cet épisode ?"; up.visibility = View.VISIBLE; down.visibility = View.VISIBLE; box.visibility = View.VISIBLE
+            fun vote(like: Boolean) {
+                up.visibility = View.GONE; down.visibility = View.GONE; text.text = if (like) "Merci ! 👍" else "Merci, noté 👎"
+                lifecycleScope.launch {
+                    try { VodApi.episodeVote(token, tid, i.fileIndex, like) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("vote d'épisode : " + e.message) }
+                    delay(1500); box.visibility = View.GONE
+                }
+            }
+            up.setOnClickListener { vote(true) }
+            down.setOnClickListener { vote(false) }
+        }
+    }
+
+    /**
+     * Fin d'un film ou du dernier épisode : « Comment as-tu apprécié ce film / cette série ? » en 5 étoiles, une seule fois par titre (rien si le membre l'a déjà noté).
+     * La note va aussi sur le site, sur la version regardée. Rend la main quand la question est fermée.
+     */
+    private suspend fun askRating(token: String, torrentId: String, fileIndex: Int) {
+        val fb = try { VodApi.feeling(token, torrentId, fileIndex) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
+        if (fb.mine != null || isFinishing) return
+        suspendCancellableCoroutine<Unit> { cont ->
+            val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER; setPadding(dp(16), dp(10), dp(16), dp(4)) }
+            val dialog = AlertDialog.Builder(this)
+                .setTitle(if (series) "Comment as-tu apprécié cette série ?" else "Comment as-tu apprécié ce film ?")
+                .setView(box)
+                .setNegativeButton("Plus tard", null)
+                .create()
+            dialog.setOnDismissListener { if (cont.isActive) cont.resume(Unit) }
+            (1..5).forEach { n ->
+                box.addView(TextView(this).apply {
+                    text = "★"; textSize = 38f; setTextColor(Ui.GOLD2); setPadding(dp(8), 0, dp(8), 0); isClickable = true; isFocusable = true; tvFocus(8f)
+                    setOnClickListener {
+                        Toast.makeText(this@PlayerActivity, "Merci ! $n ★ enregistré", Toast.LENGTH_SHORT).show()
+                        lifecycleScope.launch { try { VodApi.rate(token, torrentId, n) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("note : " + e.message) } }
+                        dialog.dismiss()
+                    }
+                })
+            }
+            cont.invokeOnCancellation { try { dialog.dismiss() } catch (_: Exception) { /* déjà fermé */ } }
+            dialog.show()
+            box.getChildAt(2).requestFocus()
         }
     }
 
@@ -1069,6 +1125,7 @@ class PlayerActivity : AppCompatActivity() {
         val banner = findViewById<View>(R.id.nextBanner); val text = findViewById<TextView>(R.id.nextText)
         banner.visibility = View.VISIBLE
         findViewById<View>(R.id.nextNow).requestFocus()
+        offerEpisodeVote()
         for (k in 6 downTo 1) { text.text = "Épisode ${n.episode} dans $k s"; delay(1000) }
         playNextRef(r)
     }
@@ -1078,6 +1135,7 @@ class PlayerActivity : AppCompatActivity() {
         val token = Prefs(this).vodToken ?: return
         nextJob?.cancel()
         findViewById<View>(R.id.nextBanner).visibility = View.GONE
+        findViewById<View>(R.id.voteBox).visibility = View.GONE
         val sub = "Saison ${n.season} · Épisode ${n.episode}"
         val title = showTitle.ifEmpty { r.show }
         showLoading("Épisode suivant…", sub)

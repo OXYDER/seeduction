@@ -480,7 +480,7 @@ export class VodService {
     const titleFor = (r: any) => { const row = rowOf.get(r.torrentId); return xxx && !metaOf(row ?? {})?.titles?.[0]?.title ? adultTitle(row?.name ?? r.title) : row ? titleOf(row) : r.title; };
     return [
       ...(cont.resume ?? []).filter(keep).map((r: any) => ({
-        id: r.torrentId, title: titleFor(r), subtitle: [r.season != null && r.episode != null ? episodeLabel(r.season, r.episode) : '', r.percent != null ? `${r.percent} %` : ''].filter(Boolean).join(' · ') || undefined,
+        id: r.torrentId, title: titleFor(r), subtitle: [r.season != null && r.episode != null ? 'Continuer · ' + episodeLabel(r.season, r.episode) : '', r.percent != null ? `${r.percent} %` : ''].filter(Boolean).join(' · ') || undefined,
         cover: r.cover ?? null, percent: r.percent ?? null,
         // Plus personne ne partage cette version : la carte ouvre la fiche, qui propose les autres à la même position.
         ...(rowOf.get(r.torrentId)?.seeders === 0 ? {} : { play: { torrentId: r.torrentId, fileIndex: r.fileIndex ?? 0 } }), ...(r.season != null && r.episode != null ? { kind: 'serie' as const } : {}),
@@ -490,7 +490,7 @@ export class VodService {
         ...(xxx ? { adult: true } : {}),
       })),
       ...(cont.next ?? []).filter(keep).map((n: any) => ({
-        id: n.torrentId, title: titleFor(n), subtitle: `Suite · ${episodeLabel(n.season, n.episode)}`, cover: n.cover ?? null, percent: null, play: { torrentId: n.torrentId, fileIndex: 0 }, kind: 'serie' as const,
+        id: n.torrentId, title: titleFor(n), subtitle: `Continuer · ${episodeLabel(n.season, n.episode)}`, cover: n.cover ?? null, percent: null, play: { torrentId: n.torrentId, fileIndex: 0 }, kind: 'serie' as const,
         backdrop: backdropOf(n.torrentId), ...(xxx ? { adult: true } : {}),
       })),
     ];
@@ -567,7 +567,7 @@ export class VodService {
     const genreRails = await Promise.all(picked.map(async (g) => ({ id: `genre-${g.name}`, title: g.name, items: (await get({ genre: g.name, sort: 'seeders', limit: 20 })).items, more: { kind: 'enfants', genre: g.name, sort: 'seeders' } })));
     const heroes = this.heroesOf(fresh.rows, false);
     const rails: VodRail[] = [
-      { id: 'continue', title: 'Reprendre la lecture', items: resume },
+      { id: 'continue', title: 'Continuer à regarder', items: resume },
       { id: 'mylist', title: 'Ma liste', items: mine },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: suggested },
@@ -618,7 +618,7 @@ export class VodService {
     const genreRails = await Promise.all(pickedGenres.map(async (g) => ({ id: `genre-${g.name}`, title: g.name, items: (await get({ genre: g.name, sort: 'seeders', limit: 20 })).items, more: { genre: g.name, sort: 'seeders' } })));
 
     const rails: VodRail[] = [
-      { id: 'continue', title: 'Reprendre la lecture', items: resumeItems },
+      { id: 'continue', title: 'Continuer à regarder', items: resumeItems },
       { id: 'mylist', title: 'Ma liste', items: mine },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: await idsRail((foryou as any[]).map((x) => x.id).filter(Boolean)) },
@@ -649,7 +649,7 @@ export class VodService {
     const genreRails = await Promise.all(genres.filter((g) => g.n >= 4).slice(0, 4).map(async (g) => ({ id: `genre-${g.name}`, title: g.name, items: (await get({ genre: g.name, sort: 'seeders', limit: 20 })).items, more: { kind: 'xxx', genre: g.name, sort: 'seeders' } })));
     const heroes = this.heroesOf(fresh.rows, true);
     const rails: VodRail[] = [
-      { id: 'continue', title: 'Reprendre la lecture', items: resume },
+      { id: 'continue', title: 'Continuer à regarder', items: resume },
       { id: 'mylist', title: 'Ma liste', items: mine },
       { id: 'new', title: 'Nouveautés', items: fresh.items, more: { kind: 'xxx', sort: 'new' } },
       { id: 'trending', title: 'Top 10 en ce moment', items: top.items.slice(0, 10), more: { kind: 'xxx', sort: 'seeders' }, style: 'top10' as const },
@@ -1027,7 +1027,24 @@ export class VodService {
     const score = Math.max(0, Math.min(5, Math.round(Number(scoreRaw) || 0)));
     const { t, key } = await this.loadGroup(viewer, String(torrentId ?? ''));
     await this.live.setRating(viewer.userId, { key, torrentId: t.id, title: titleOf(t), cover: t.coverImage ?? null, kind: kindOf(t) }, score);
+    await this.live.setSiteRating(viewer.userId, t.id, score); // la même note sur le site
     return this.live.ratingOf(viewer.userId, key);
+  }
+
+  /** « As-tu aimé cet épisode ? » : un pouce (like true/false, absent pour le retirer). Compte aussi pour la note de la série tant qu'elle n'est pas notée en étoiles. */
+  async voteEpisode(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown, like: unknown) {
+    await this.assertAccess(viewer.accountId);
+    const { t, key } = await this.loadGroup(viewer, String(torrentId ?? ''));
+    const fileIndex = Math.max(0, Math.floor(Number(fileIndexRaw) || 0));
+    await this.live.voteEpisode(viewer.userId, { key, torrentId: t.id, fileIndex, title: titleOf(t), cover: t.coverImage ?? null }, typeof like === 'boolean' ? like : null);
+    return this.live.feeling(viewer.userId, key, t.id, fileIndex);
+  }
+
+  /** Ce qu'il reste à demander à la fin d'un épisode, d'un film ou d'une série : mon pouce pour ce fichier et ma note en étoiles du titre. */
+  async feeling(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown) {
+    await this.assertAccess(viewer.accountId);
+    const { t, key } = await this.loadGroup(viewer, String(torrentId ?? ''));
+    return this.live.feeling(viewer.userId, key, t.id, Math.max(0, Math.floor(Number(fileIndexRaw) || 0)));
   }
 
   /** Une personne de la distribution : sa photo et ses films et séries disponibles. */

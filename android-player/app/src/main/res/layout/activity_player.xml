@@ -188,6 +188,53 @@
             android:textColor="#FFFFFF" />
     </LinearLayout>
 
+    <!-- Fin d'un épisode : « As-tu aimé cet épisode ? » pendant le compte à rebours -->
+    <LinearLayout
+        android:id="@+id/voteBox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="92dp"
+        android:background="@drawable/bg_chip_dark"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/voteText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="As-tu aimé cet épisode ?"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/voteUp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="4dp"
+            android:text="👍"
+            android:textSize="22sp" />
+
+        <TextView
+            android:id="@+id/voteDown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="4dp"
+            android:text="👎"
+            android:textSize="22sp" />
+    </LinearLayout>
+
     <!-- Commandes -->
     <FrameLayout
         android:id="@+id/controls"

@@ -18,13 +18,13 @@ fun farFromTop(offsetPx: Int, screenHeightPx: Int): Boolean = offsetPx > screenH
 /** Le bouton « Avancer de 90 s » : pendant les premières minutes d'un film ou d'un épisode assez long, quand aucun repère d'intro n'est connu. */
 fun aheadOffered(positionMs: Long, lengthMs: Long): Boolean = lengthMs >= 15 * 60_000L && positionMs in 8_000L..240_000L
 
-/** Ce que fait la touche Retour de l'accueil : remonter, revenir à l'Accueil, ou demander confirmation avant de quitter. */
-enum class BackStep { TOP, HOME, CONFIRM_EXIT }
+/** Ce que fait la touche Retour de l'accueil : remonter, revenir à l'Accueil, ou passer en arrière-plan (l'application n'est jamais fermée par Retour : elle reste joignable pour les lectures lancées depuis le site). */
+enum class BackStep { TOP, HOME, BACKGROUND }
 
 fun backStep(farFromTop: Boolean, onHome: Boolean): BackStep = when {
     farFromTop -> BackStep.TOP
     !onHome -> BackStep.HOME
-    else -> BackStep.CONFIRM_EXIT
+    else -> BackStep.BACKGROUND
 }
 
 /**

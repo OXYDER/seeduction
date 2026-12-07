@@ -48,6 +48,8 @@ class FocusAndRescueTest {
         assertEquals("", playerSubtitle("16 %"))
         assertEquals("Saison 1 · Épisode 5", playerSubtitle("Saison 1 · Épisode 5 · 40 %"))
         assertEquals("Saison 2 · Épisode 1", playerSubtitle("Suite · Saison 2 · Épisode 1"))
+        assertEquals("Saison 2 · Épisode 1", playerSubtitle("Continuer · Saison 2 · Épisode 1"))
+        assertEquals("Saison 2 · Épisode 1", playerSubtitle("Continuer · Saison 2 · Épisode 1 · 40 %"))
         assertEquals("", playerSubtitle(null))
     }
 }

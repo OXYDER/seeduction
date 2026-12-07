@@ -259,6 +259,20 @@ export class VodController {
     return this.vod.rate(viewerOf(req), body?.torrentId, body?.score);
   }
 
+  /** « As-tu aimé cet épisode ? » : un pouce (like true ou false ; absent pour le retirer). */
+  @UseGuards(JwtAuthGuard)
+  @Post('episode-vote')
+  episodeVote(@Body() body: { torrentId: string; fileIndex?: number; like?: boolean }, @Req() req: any) {
+    return this.vod.voteEpisode(viewerOf(req), body?.torrentId, body?.fileIndex, body?.like);
+  }
+
+  /** Quoi demander à la fin d'un épisode ou d'un film : mon pouce pour ce fichier et ma note du titre. */
+  @UseGuards(JwtAuthGuard)
+  @Get('feeling')
+  feeling(@Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Req() req: any) {
+    return this.vod.feeling(viewerOf(req), torrentId, fileIndex);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('ratings')
   async ratings(@Req() req: any) {

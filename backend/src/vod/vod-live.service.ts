@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { AdultService } from '../adult/adult.service';
+import { derivedScore, episodeKey } from '../common/utils/vod-feeling';
 import { ONLINE_MS, cleanCommand, cleanDevice, cleanPlaying, dayKey, daysAgo, summarizeWatch, type LivePlaying, type RemoteCommand } from '../common/utils/vod-live';
 
 interface Live {
@@ -318,6 +319,40 @@ export class VodLiveService {
     await this.prisma.vodRating.upsert({ where: { userId_key: { userId: viewerId, key } }, create: { userId: viewerId, key, ...data }, update: data });
   }
 
+  /** La même note, aussi sur le site (sur la version regardée) : la fiche du torrent, les suggestions et les goûts du membre s'en servent. 0 la retire. */
+  async setSiteRating(userId: string, torrentId: string, score: number) {
+    if (!score) { await this.prisma.torrentRating.deleteMany({ where: { userId, torrentId } }); return; }
+    await this.prisma.torrentRating.upsert({ where: { userId_torrentId: { userId, torrentId } }, create: { userId, torrentId, score }, update: { score } });
+  }
+
+  /**
+   * « As-tu aimé cet épisode ? » (like : true/false, null retire le pouce). Tant que le membre n'a pas noté la série en étoiles, les pouces
+   * donnent aussi une note de série sur le site (voir derivedScore) ; sa note en étoiles, elle, n'est jamais écrasée.
+   */
+  async voteEpisode(userId: string, v: { key: string; torrentId: string; fileIndex: number; title: string; cover: string | null }, like: boolean | null) {
+    const ek = episodeKey(v.key, v.torrentId, v.fileIndex);
+    if (like === null) await this.prisma.vodRating.deleteMany({ where: { userId, key: ek } });
+    else {
+      const data = { torrentId: v.torrentId, title: v.title.slice(0, 160), cover: v.cover, kind: 'ep', score: like ? 5 : 1 };
+      await this.prisma.vodRating.upsert({ where: { userId_key: { userId, key: ek } }, create: { userId, key: ek, ...data }, update: data });
+    }
+    const explicit = await this.prisma.vodRating.findUnique({ where: { userId_key: { userId, key: v.key.slice(0, 200) } }, select: { score: true } });
+    if (explicit) return;
+    const prefix = `ep:${v.key.slice(0, 120)}:`;
+    const votes = await this.prisma.vodRating.findMany({ where: { userId, kind: 'ep', key: { startsWith: prefix } }, select: { score: true } });
+    const ups = votes.filter((x) => x.score >= 4).length;
+    await this.setSiteRating(userId, v.torrentId, derivedScore(ups, votes.length - ups) ?? 0);
+  }
+
+  /** Faut-il poser la question ? Mon pouce pour cet épisode et ma note en étoiles pour le titre. */
+  async feeling(userId: string, key: string, torrentId: string, fileIndex: number) {
+    const [ep, title] = await Promise.all([
+      this.prisma.vodRating.findUnique({ where: { userId_key: { userId, key: episodeKey(key, torrentId, fileIndex) } }, select: { score: true } }),
+      this.prisma.vodRating.findUnique({ where: { userId_key: { userId, key: key.slice(0, 200) } }, select: { score: true } }),
+    ]);
+    return { episode: ep ? (ep.score >= 4 ? 'up' : 'down') : null, mine: title?.score ?? null };
+  }
+
   /** Note moyenne des membres et ma note pour un contenu. */
   async ratingOf(viewerId: string, key: string) {
     const [agg, mine] = await Promise.all([
@@ -328,7 +363,7 @@ export class VodLiveService {
   }
 
   async myRatings(viewerId: string, limit = 100) {
-    const rows = await this.prisma.vodRating.findMany({ where: { userId: viewerId }, orderBy: { updatedAt: 'desc' }, take: limit, select: { torrentId: true, title: true, cover: true, kind: true, score: true, updatedAt: true } });
+    const rows = await this.prisma.vodRating.findMany({ where: { userId: viewerId, kind: { not: 'ep' } }, orderBy: { updatedAt: 'desc' }, take: limit, select: { torrentId: true, title: true, cover: true, kind: true, score: true, updatedAt: true } });
     const secret = await this.adultAmong(rows.map((r) => r.torrentId));
     return rows.filter((r) => !secret.has(r.torrentId));
   }
@@ -337,6 +372,6 @@ export class VodLiveService {
   async topRated(limit = 20): Promise<{ tid: string; avg: number; n: number }[]> {
     return this.prisma.$queryRaw(Prisma.sql`
       SELECT (array_agg("torrentId" ORDER BY "updatedAt" DESC))[1] AS tid, AVG(score)::float AS avg, COUNT(*)::int AS n
-      FROM "VodRating" GROUP BY key HAVING AVG(score) >= 4 ORDER BY AVG(score) DESC, COUNT(*) DESC LIMIT ${limit}`);
+      FROM "VodRating" WHERE kind <> 'ep' GROUP BY key HAVING AVG(score) >= 4 ORDER BY AVG(score) DESC, COUNT(*) DESC LIMIT ${limit}`);
   }
 }

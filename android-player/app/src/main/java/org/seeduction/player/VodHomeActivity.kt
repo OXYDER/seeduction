@@ -86,16 +86,15 @@ class VodHomeActivity : AppCompatActivity() {
         val outer = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         setContentView(outer)
         val back = object : OnBackPressedCallback(true) {
-            /** Retour : d'abord remonter en haut d'un long défilement, puis revenir à l'Accueil, et à l'Accueil demander avant de quitter. */
+            /** Retour : d'abord remonter en haut d'un long défilement, puis revenir à l'Accueil, et à l'Accueil passer en arrière-plan (jamais fermer). */
             override fun handleOnBackPressed() {
                 when (backStep(scrolledFar(), current == "home" || !catalogShown())) {
                     BackStep.TOP -> goToTop()
                     BackStep.HOME -> select("home")
-                    BackStep.CONFIRM_EXIT -> confirmExit()
+                    BackStep.BACKGROUND -> moveTaskToBack(true) // jamais de fermeture : l'application passe en arrière-plan et reste joignable
                 }
             }
         }
-        backCallback = back
         onBackPressedDispatcher.addCallback(this, back)
         outer.viewTreeObserver.addOnScrollChangedListener { topPill?.update(scrolledFar()) }
         render()
@@ -120,9 +119,7 @@ class VodHomeActivity : AppCompatActivity() {
         outState.putBoolean("askingPermissions", askingPermissions)
     }
 
-    private var backCallback: OnBackPressedCallback? = null
     private var topPill: TopPill? = null
-    private var exitDialog: AlertDialog? = null
 
     /** Le catalogue est à l'écran (pas la connexion, ni le choix du profil). */
     private fun catalogShown() = prefs.vodToken != null && !gateShown && holder != null
@@ -137,22 +134,6 @@ class VodHomeActivity : AppCompatActivity() {
     }
 
     /** « Quitter Seeduction TV ? » : la sélection est sur « Rester », pour qu'un Retour de trop ne ferme pas l'application. */
-    private fun confirmExit() {
-        if (exitDialog?.isShowing == true) return
-        val dialog = AlertDialog.Builder(this).setTitle("Quitter Seeduction TV ?").setMessage("L'application va se fermer.")
-            .setPositiveButton("Rester", null)
-            .setNegativeButton("Quitter") { _, _ ->
-                val back = backCallback ?: return@setNegativeButton
-                // Le Retour habituel (fermer, ou passer en arrière-plan) ; la confirmation revient ensuite pour le prochain Retour.
-                back.isEnabled = false
-                onBackPressedDispatcher.onBackPressed()
-                back.isEnabled = true
-            }.create()
-        exitDialog = dialog
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
-    }
-
     /** La touche Menu : tout en haut, sur le menu. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU && intro == null && catalogShown() && event.repeatCount == 0) { goToTop(); return true }

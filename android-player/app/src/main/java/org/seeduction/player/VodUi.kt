@@ -159,7 +159,7 @@ fun AppCompatActivity.openItem(item: VodItem) {
 }
 
 /** Sous le titre du lecteur : le repère d'épisode seulement, sans le pourcentage vu ni « Suite » écrits sur la carte. */
-fun playerSubtitle(cardLine: String?): String = (cardLine ?: "").removePrefix("Suite · ").replace(Regex("(^|\\s*·\\s*)\\d{1,3} %$"), "")
+fun playerSubtitle(cardLine: String?): String = (cardLine ?: "").removePrefix("Suite · ").removePrefix("Continuer · ").replace(Regex("(^|\\s*·\\s*)\\d{1,3} %$"), "")
 
 fun AppCompatActivity.openMore(title: String, more: VodMore) {
     startActivity(Intent(this, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, title)

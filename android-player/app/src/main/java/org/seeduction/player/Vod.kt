@@ -394,6 +394,22 @@ object VodApi {
         communityOf(call("/rate", token, "POST", JSONObject().put("torrentId", torrentId).put("score", score).toString()))
     }
 
+    /** Ce qu'il reste à demander à la fin : mon pouce pour ce fichier (« up » / « down » / rien) et ma note en étoiles du titre. */
+    class Feeling(val episode: String?, val mine: Int?)
+
+    suspend fun feeling(token: String, torrentId: String, fileIndex: Int): Feeling = withContext(Dispatchers.IO) {
+        val o = call("/feeling?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=" + fileIndex, token, timeoutMs = 12000)
+        Feeling(o.str("episode"), o.intOrNull("mine"))
+    }
+
+    /** « As-tu aimé cet épisode ? » : true (pouce haut), false (pouce bas) ou null (retirer). */
+    suspend fun episodeVote(token: String, torrentId: String, fileIndex: Int, like: Boolean?) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("torrentId", torrentId).put("fileIndex", fileIndex)
+        if (like != null) body.put("like", like)
+        call("/episode-vote", token, "POST", body.toString(), 12000)
+        Unit
+    }
+
     fun communityOf(o: JSONObject?): VodCommunity = VodCommunity(if (o == null || o.isNull("average")) null else o.optDouble("average"), o?.optInt("count") ?: 0, o?.intOrNull("mine"))
 
     /** Une personne de la distribution : sa photo et ses films et séries disponibles. */
