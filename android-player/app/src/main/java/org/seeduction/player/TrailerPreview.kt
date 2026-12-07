@@ -28,14 +28,14 @@ import kotlin.coroutines.cancellation.CancellationException
  * 16:9 qui déborde de l'affiche (la vidéo entière, sans recadrage), sans bouton ni commande, à partir de quelques secondes après le début pour tomber vite dans l'action.
  *
  * Réactivité : un seul lecteur YouTube, chargé et gardé au chaud dès l'arrivée sur l'accueil ; la clé de la vidéo est demandée dès que l'affiche est choisie et la vidéo démarre,
- * invisible, après 0,4 s. Au bout de 2,5 s (et une fois la lecture vraiment partie depuis un moment, pour que l'interface de YouTube ait disparu), le panneau apparaît en fondu :
- * l'image est déjà là. OK ouvre la fiche (la vidéo n'a jamais le focus) ; un autre mouvement, la fin de la vidéo ou 45 s ferment le panneau.
+ * invisible, après 0,4 s. À 2,5 s le panneau apparaît en fondu avec l'image du titre par-dessus la vidéo ; quand l'interface de YouTube (titre, pause, logo, visibles quelques secondes au début de toute
+ * lecture) a disparu, l'image s'efface sur la vidéo et le son monte. OK ouvre la fiche (la vidéo n'a jamais le focus) ; un autre mouvement, la fin de la vidéo ou 45 s ferment le panneau.
  * Réglage : Paramètres > Aperçu des bandes-annonces. Jamais pour la section adulte ni sur un téléphone (pas de focus).
  */
 object TrailerPreview {
     const val WARM_MS = 400L      // la vidéo démarre (invisible) après ce délai sur la même affiche
     const val DWELL_MS = 2500L    // le panneau apparaît après ce délai
-    const val UI_GONE_MS = 2300L  // lecture en cours depuis au moins ce temps : l'interface de YouTube (titre) a disparu
+    const val UI_GONE_MS = 4500L  // lecture en cours depuis au moins ce temps : l'interface de YouTube (titre, pause, logo) a disparu
     const val START_AT_S = 12
     const val MAX_MS = 45_000L
 
@@ -44,6 +44,7 @@ object TrailerPreview {
     private var panel: FrameLayout? = null
     private var web: WebView? = null
     private var label: TextView? = null
+    private var cover: android.widget.ImageView? = null // l'image du titre : couvre la vidéo tant que l'interface de YouTube (titre, pause, logo) est affichée
     private var ready = false
     private var state = -1               // état du lecteur YouTube : 1 = lecture, 0 = fini, 3 = chargement…
     private var playingSince = 0L
@@ -86,17 +87,24 @@ object TrailerPreview {
                 state = -1; playingSince = 0L
                 if (!waitReady(5000)) return@launch
                 w.evaluateJavascript("load('$key',$START_AT_S)", null)
-                // 3. Apparition en fondu à DWELL_MS, quand la lecture est partie et que l'interface de YouTube a eu le temps de disparaître.
+                // 3. À DWELL_MS, le panneau apparaît en fondu avec l'IMAGE du titre par-dessus la vidéo (qui joue déjà dessous, à volume 0) : l'interface de YouTube s'affiche
+                //    quelques secondes au début de toute lecture et on ne la montre jamais. Quand elle a disparu, l'image s'efface en fondu sur la vidéo et le son monte.
                 var guard = 0
                 while (guard < 120 && failed != item.id && focused()) {
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - t0 >= DWELL_MS && state == 1 && playingSince > 0 && now - playingSince >= UI_GONE_MS) break
+                    if (SystemClock.elapsedRealtime() - t0 >= DWELL_MS && state == 1) break
                     delay(100); guard++
                 }
                 if (!focused() || state != 1 || failed == item.id) return@launch
                 place(item, target)
                 reveal()
-                // Le son n'arrive qu'avec l'image : la vidéo tournait à volume 0 pendant le préchargement (rallumer un son coupé en pleine lecture mettait la vidéo en pause).
+                guard = 0
+                while (guard < 150 && failed != item.id && focused() && state != 0) {
+                    if (state == 1 && playingSince > 0 && SystemClock.elapsedRealtime() - playingSince >= UI_GONE_MS) break
+                    delay(100); guard++
+                }
+                if (!focused() || state != 1 || failed == item.id) { stop(); return@launch }
+                cover?.animate()?.alpha(0f)?.setDuration(450)?.start()
+                // Le son n'arrive qu'avec la vidéo : elle tournait à volume 0 depuis le début (rallumer un son coupé en pleine lecture la met en pause).
                 if (Prefs(act).trailerSound) w.evaluateJavascript("sound(true)", null)
                 // 4. Tant que le membre reste dessus : jusqu'à la fin de la vidéo ou MAX_MS.
                 var waited = 0L
@@ -131,7 +139,7 @@ object TrailerPreview {
         stop()
         panel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         web?.let { try { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() } catch (_: Exception) { /* déjà détruit */ } }
-        panel = null; web = null; label = null; ready = false; failed = null
+        panel = null; web = null; label = null; cover = null; ready = false; failed = null
     }
 
     private suspend fun waitReady(ms: Long): Boolean {
@@ -181,6 +189,9 @@ object TrailerPreview {
             @android.webkit.JavascriptInterface fun error(code: Int) { ui.post { Journal.log("aperçu : lecture refusée (code $code)"); failed = shownFor; shownFor?.let { keys[it] = null } } }
         }, "AndroidPreview")
         p.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val cv = android.widget.ImageView(act).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Color.BLACK) }
+        p.addView(cv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        cover = cv
         // Bas du panneau : un léger dégradé et le titre, rien d'autre (aucune commande).
         val shade = View(act).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, Color.parseColor("#D9000000"))) }
         p.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (84 * d).toInt(), Gravity.BOTTOM))
@@ -204,6 +215,7 @@ object TrailerPreview {
         val lp = p.layoutParams as FrameLayout.LayoutParams
         if (lp.width != w) { lp.width = w; lp.height = w * 9 / 16; p.layoutParams = lp }
         label?.text = listOfNotNull(item.title, item.year?.toString()).joinToString("  ·  ")
+        cover?.let { Images.load(it, item.backdrop ?: item.cover, 900, hold = null); it.animate().cancel(); it.alpha = 1f }
         p.alpha = 0f; p.visibility = View.INVISIBLE
     }
 
