@@ -99,6 +99,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         // Débit plus régulier : plus d'écritures en attente avant de ralentir les partageurs (disques lents des téléviseurs) et de plus grands tampons réseau.
         sp.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 8 * 1024 * 1024)
         sp.setInteger(settings_pack.int_types.recv_socket_buffer_size.swigValue(), 1024 * 1024)
+        // Connexions sortantes en TCP seulement : l'uTP (essayé en premier par défaut) ralentit fortement sur le Wi-Fi d'une télé et face à un seul partageur, alors que les clients de bureau et les seedbox acceptent tous le TCP.
+        sp.setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), false)
         // Alertes utiles : erreurs, tracker, connexions, état (pour expliquer à l'écran pourquoi aucun pair n'arrive).
         sp.setInteger(settings_pack.int_types.alert_mask.swigValue(), 1 or 8 or 16 or 32 or 64)
         sm.addListener(object : AlertListener {
@@ -191,6 +193,14 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             if (step == Rescue.ANNOUNCE) tracker.refresh(hash)
         } catch (e: Throwable) { Journal.log("relance : " + e.message) }
     }
+
+    /** Les pairs connectés, sans leur adresse : logiciel, s'il nous laisse télécharger (« bloqué » = il ne nous envoie rien), vitesse, avancement. Sert au diagnostic quand ça ralentit. */
+    fun peerSummary(h: TorrentHandle): String = try {
+        val list = h.peerInfo()
+        if (list.isEmpty()) "aucun pair connecté" else list.take(8).joinToString(" ; ") { p ->
+            (p.client().takeIf { it.isNotBlank() } ?: "?") + " " + (if (p.flags() and 8 != 0) "nous bloque" else "débloqué") + " " + formatSpeed(p.downSpeed()) + " " + (p.progress() * 100).toInt() + " %"
+        }
+    } catch (e: Throwable) { "pairs illisibles : " + e.javaClass.simpleName }
 
     /** État de chaque tracker du torrent (adresse sans la passkey) : fonctionne, en cours, ou échec avec le message du serveur. Sert au diagnostic quand aucun pair n'arrive. */
     fun trackerLines(h: TorrentHandle): List<String> {

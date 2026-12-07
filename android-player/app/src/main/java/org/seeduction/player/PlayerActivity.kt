@@ -385,6 +385,7 @@ class PlayerActivity : AppCompatActivity() {
         val lines = mutableListOf<String>()
         if (st != null) lines.add("État : " + st.state().name + " · pairs connus : " + st.listPeers() + " · seeders vus : " + st.listSeeds())
         lines.addAll(svc.engine.trackerLines(h))
+        lines.add("pairs : " + svc.engine.peerSummary(h))
         lines.addAll(svc.engine.recentEvents(2))
         Journal.log("diagnostic : " + lines.joinToString(" | "))
     }
