@@ -1047,6 +1047,19 @@ export class VodService {
     return this.live.feeling(viewer.userId, key, t.id, Math.max(0, Math.floor(Number(fileIndexRaw) || 0)));
   }
 
+  /**
+   * Bande-annonce d'une affiche sur laquelle le membre s'arrête (aperçu au survol, comme YouTube) : seulement la clé de la vidéo, jamais pour la section adulte.
+   * Sans bande-annonce connue, une recherche tout de suite (limitée à une par heure et par titre) ; sinon `key` est nul et l'affiche reste telle quelle.
+   */
+  async previewTrailer(viewer: VodViewer, id: string): Promise<{ key: string | null }> {
+    await this.assertAccess(viewer.accountId);
+    const t = await this.prisma.torrent.findFirst({ where: { id: String(id ?? ''), status: 'APPROVED' }, select: { categoryId: true, metadata: true } });
+    if (!t || (await this.adult.adultCategoryIds()).includes(t.categoryId as string)) return { key: null };
+    const keyOf = (x: any): string | null => (typeof x?.key === 'string' && /^[\w-]{6,20}$/.test(x.key) ? x.key : null);
+    const found = keyOf((t.metadata as any)?.trailer) ?? keyOf(await Promise.race([this.metadata.ensureTrailer(String(id)).catch(() => null), new Promise((r) => setTimeout(() => r(null), 3000))]));
+    return { key: found };
+  }
+
   /** Une personne de la distribution : sa photo et ses films et séries disponibles. */
   async person(viewer: VodViewer, id: string) {
     await this.assertAccess(viewer.accountId);

@@ -35,7 +35,7 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class VodHomeActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); Presence.enter(this) }
-    override fun onStop() { super.onStop(); Presence.leave() }
+    override fun onStop() { super.onStop(); Presence.leave(); TrailerPreview.stop() }
 
     private lateinit var prefs: Prefs
     private lateinit var root: FrameLayout
@@ -85,6 +85,7 @@ class VodHomeActivity : AppCompatActivity() {
         root = FrameLayout(this).apply { background = AmbientDrawable() }
         val outer = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         setContentView(outer)
+        TrailerPreview.bind(this, outer)
         val back = object : OnBackPressedCallback(true) {
             /** Retour : d'abord remonter en haut d'un long défilement, puis revenir à l'Accueil, et à l'Accueil passer en arrière-plan (jamais fermer). */
             override fun handleOnBackPressed() {
@@ -177,6 +178,7 @@ class VodHomeActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        TrailerPreview.unbind(this)
         // rotation pendant la recherche ou le téléchargement d'une mise à jour : on la reprend sur le nouvel écran
         if (isChangingConfigurations) Updater.checked = false
         super.onDestroy()

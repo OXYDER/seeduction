@@ -294,6 +294,10 @@ class Prefs(ctx: Context) {
 
     /** Version qu'on a choisi d'ignorer (« Ignorer cette version » dans la proposition de mise à jour). */
     /** « Passer automatiquement les intros » : quand le repère de l'intro est connu, l'application la saute sans qu'on appuie. */
+    /** Aperçu de la bande-annonce quand on s'arrête sur une affiche (télé seulement). */
+    var trailerPreview: Boolean
+        get() = p.getBoolean("trailerPreview", true)
+        set(v) { p.edit().putBoolean("trailerPreview", v).apply() }
     var autoSkipIntro: Boolean
         get() = p.getBoolean("autoSkipIntro", false)
         set(v) { p.edit().putBoolean("autoSkipIntro", v).apply() }

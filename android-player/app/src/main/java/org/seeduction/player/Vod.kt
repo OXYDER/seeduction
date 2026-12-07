@@ -394,6 +394,11 @@ object VodApi {
         communityOf(call("/rate", token, "POST", JSONObject().put("torrentId", torrentId).put("score", score).toString()))
     }
 
+    /** Clé YouTube de la bande-annonce d'un titre (aperçu au survol), ou null s'il n'y en a pas. */
+    suspend fun trailerKey(token: String, id: String): String? = withContext(Dispatchers.IO) {
+        call("/trailer/" + SiteApi.enc(id), token, timeoutMs = 12000).str("key")?.takeIf { Regex("^[\\w-]{6,20}$").matches(it) }
+    }
+
     /** Ce qu'il reste à demander à la fin : mon pouce pour ce fichier (« up » / « down » / rien) et ma note en étoiles du titre. */
     class Feeling(val episode: String?, val mine: Int?)
 

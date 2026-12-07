@@ -122,6 +122,14 @@ class VodSettingsActivity : AppCompatActivity() {
             choice("Passer automatiquement", "Quand l'intro est connue, l'application la saute toute seule (une fois par lecture). Les génériques de fin restent à toi.", prefs.autoSkipIntro) { prefs.autoSkipIntro = true; render() },
         ))
 
+        // --- Aperçu des bandes-annonces
+        col.addView(section("Aperçu des bandes-annonces"))
+        col.addView(card(
+            choice("Activé", "Quand tu t'arrêtes quelques secondes sur une affiche, sa bande-annonce YouTube (sans le son) joue à la place de l'affiche. OK ouvre la fiche. Sur télé seulement.", prefs.trailerPreview) { prefs.trailerPreview = true; render() },
+            divider(),
+            choice("Désactivé", "Les affiches restent fixes.", !prefs.trailerPreview) { prefs.trailerPreview = false; TrailerPreview.stop(); render() },
+        ))
+
         // --- Langue et connexion
         col.addView(section("Langue et connexion"))
         fun setLang(v: String) { prefs.audioPref = v; render() }

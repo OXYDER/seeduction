@@ -262,7 +262,7 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         box.addView(title); box.addView(info)
         val holder = Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info)
         // Posé une seule fois : le refaire à chaque affichage laisserait une affiche réutilisée grossie comme si elle était choisie.
-        box.tvFocus(6f, 1.09f, frame) { has -> if (has) items.getOrNull(holder.bindingAdapterPosition)?.let { onFocus?.invoke(it, box) } }
+        box.tvFocus(6f, 1.09f, frame) { has -> items.getOrNull(holder.bindingAdapterPosition)?.let { if (has) onFocus?.invoke(it, box); TrailerPreview.focusChanged(it, box, frame, has) } }
         return holder
     }
 
@@ -325,7 +325,7 @@ class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, Vi
         val title = c.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.dp(2), c.dp(7), 0, 0) }
         box.addView(title)
         val holder = Holder(box, frame, img, note, bar, title)
-        box.tvFocus(10f, 1.07f, frame) { has -> if (has) items.getOrNull(holder.bindingAdapterPosition)?.let { onFocus?.invoke(it, box) } }
+        box.tvFocus(10f, 1.07f, frame) { has -> items.getOrNull(holder.bindingAdapterPosition)?.let { if (has) onFocus?.invoke(it, box); TrailerPreview.focusChanged(it, box, frame, has) } }
         return holder
     }
 
@@ -495,7 +495,7 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
         }
         root.addView(img, LinearLayout.LayoutParams(posterW, (posterW * 1.5f).toInt()))
         val holder = Holder(root, num, img)
-        root.tvFocus(8f, 1.08f) { has -> if (has) items.getOrNull(holder.bindingAdapterPosition)?.let { onFocus?.invoke(it, root) } }
+        root.tvFocus(8f, 1.08f) { has -> items.getOrNull(holder.bindingAdapterPosition)?.let { if (has) onFocus?.invoke(it, root); TrailerPreview.focusChanged(it, root, img, has) } }
         return holder
     }
 

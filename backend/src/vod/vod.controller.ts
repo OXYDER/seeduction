@@ -252,6 +252,13 @@ export class VodController {
     return this.vod.person(viewerOf(req), id);
   }
 
+  /** Aperçu au survol d'une affiche : la clé YouTube de la bande-annonce (ou null). */
+  @UseGuards(JwtAuthGuard)
+  @Get('trailer/:id')
+  trailer(@Param('id') id: string, @Req() req: any) {
+    return this.vod.previewTrailer(viewerOf(req), id);
+  }
+
   /** Note interne : 1 à 5 étoiles (0 retire la note). */
   @UseGuards(JwtAuthGuard)
   @Post('rate')
