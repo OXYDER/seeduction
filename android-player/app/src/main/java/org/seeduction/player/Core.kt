@@ -298,6 +298,10 @@ class Prefs(ctx: Context) {
     var trailerPreview: Boolean
         get() = p.getBoolean("trailerPreview", true)
         set(v) { p.edit().putBoolean("trailerPreview", v).apply() }
+    /** Aperçu des bandes-annonces : avec le son (par défaut) ou muet. */
+    var trailerSound: Boolean
+        get() = p.getBoolean("trailerSound", true)
+        set(v) { p.edit().putBoolean("trailerSound", v).apply() }
     var autoSkipIntro: Boolean
         get() = p.getBoolean("autoSkipIntro", false)
         set(v) { p.edit().putBoolean("autoSkipIntro", v).apply() }

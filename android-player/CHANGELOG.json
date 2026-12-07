@@ -3,7 +3,7 @@
     "version": "1.18.1",
     "date": "2026-12-07",
     "notes": [
-      "Aperçu des bandes-annonces : quand tu t'arrêtes quelques secondes sur une affiche (télé), la bande-annonce YouTube s'ouvre en fondu dans un panneau 16:9 (vidéo entière, sans bouton ni titre YouTube), sans le son, à partir de quelques secondes après le début ; elle est préchargée dès que tu arrives sur l'affiche, donc elle apparaît tout de suite. OK ouvre la fiche. Désactivable dans Paramètres > Aperçu des bandes-annonces."
+      "Aperçu des bandes-annonces : quand tu t'arrêtes quelques secondes sur une affiche (télé), la bande-annonce YouTube s'ouvre en fondu dans un panneau 16:9 (vidéo entière, sans bouton ni titre YouTube), avec le son (ou muette, au choix dans les paramètres), à partir de quelques secondes après le début ; elle est préchargée dès que tu arrives sur l'affiche, donc elle apparaît tout de suite. OK ouvre la fiche. Désactivable dans Paramètres > Aperçu des bandes-annonces."
     ]
   },
   {

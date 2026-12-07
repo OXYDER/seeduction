@@ -25,7 +25,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Aperçu au survol, comme YouTube : quand on s'arrête quelques secondes sur une affiche (télécommande), la bande-annonce YouTube du titre, si elle existe, s'ouvre dans un panneau
- * 16:9 qui déborde de l'affiche (la vidéo entière, sans recadrage), sans son, sans bouton ni commande, à partir de quelques secondes après le début pour tomber vite dans l'action.
+ * 16:9 qui déborde de l'affiche (la vidéo entière, sans recadrage), sans bouton ni commande, à partir de quelques secondes après le début pour tomber vite dans l'action.
  *
  * Réactivité : un seul lecteur YouTube, chargé et gardé au chaud dès l'arrivée sur l'accueil ; la clé de la vidéo est demandée dès que l'affiche est choisie et la vidéo démarre,
  * invisible, après 0,8 s. Au bout de 2,5 s (et une fois la lecture vraiment partie depuis un moment, pour que l'interface de YouTube ait disparu), le panneau apparaît en fondu :
@@ -96,6 +96,8 @@ object TrailerPreview {
                 if (!focused() || state != 1 || failed == item.id) return@launch
                 place(item, target)
                 reveal()
+                // Le son n'arrive qu'avec l'image (la vidéo tournait muette pendant le préchargement).
+                if (Prefs(act).trailerSound) w.evaluateJavascript("sound(true)", null)
                 // 4. Tant que le membre reste dessus : jusqu'à la fin de la vidéo ou MAX_MS.
                 var waited = 0L
                 while (waited < MAX_MS && focused() && state != 0 && failed != item.id) { delay(300); waited += 300 }
@@ -166,7 +168,7 @@ object TrailerPreview {
             "playerVars:{controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,mute:1,origin:'$origin'}," +
             "events:{onReady:function(){pl.mute();AndroidPreview.ready();},onStateChange:function(e){AndroidPreview.state(e.data);},onError:function(e){AndroidPreview.error(e.data);}}});}" +
             "function load(id,s){if(!pl)return;pl.mute();pl.loadVideoById({videoId:id,startSeconds:s});}" +
-            "function halt(){try{pl.stopVideo();}catch(e){}}</script></body></html>"
+            "function halt(){try{pl.mute();pl.stopVideo();}catch(e){}}function sound(on){try{if(on){pl.setVolume(70);pl.unMute();}else{pl.mute();}}catch(e){}}</script></body></html>"
         w.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface fun ready() { ui.post { ready = true } }
             @android.webkit.JavascriptInterface fun state(s: Int) { ui.post { state = s; if (s == 1) { if (playingSince == 0L) playingSince = SystemClock.elapsedRealtime() } else if (s != 3) playingSince = 0L } }
