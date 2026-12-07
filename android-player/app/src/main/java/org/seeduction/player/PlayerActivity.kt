@@ -366,7 +366,7 @@ class PlayerActivity : AppCompatActivity() {
             val receiving = (st?.downRate ?: 0) > 0
             setLoading(
                 if (!receiving && waited > 8) "Recherche en cours…" else "Mise en mémoire tampon… $percent %",
-                if (receiving) "↓ " + formatSpeed(st?.downRate ?: 0) else "Connexion…",
+                if (receiving) "↓ " + formatSpeed(st?.downRate ?: 0) else if (waited > 8) "Connexion… " + (svc.entry(info.id)?.handle?.let { svc.engine.waitingDetail(it) } ?: "") else "Connexion…",
             )
             // Longtemps sans être prêt : on cherche pourquoi (puis de nouveau toutes les 45 secondes).
             val elapsed = (System.currentTimeMillis() - since) / 1000

@@ -187,7 +187,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             val hash = handle.infoHash().toHex()
             if (hash in muted) return
             if (handle.filePriority(map.fileIndex) == Priority.IGNORE) startFile(handle, map)
-            if (step == Rescue.RESTART) handle.pause()
+            if (step == Rescue.RESTART) { handle.pause(); try { handle.swig().clear_peers() } catch (_: Throwable) { /* pas bloquant */ } }
             handle.resume()
             tracker.reconnect(handle)
             if (step == Rescue.ANNOUNCE) tracker.refresh(hash)
@@ -203,6 +203,13 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     } catch (e: Throwable) { "pairs illisibles : " + e.javaClass.simpleName }
 
     /** État de chaque tracker du torrent (adresse sans la passkey) : fonctionne, en cours, ou échec avec le message du serveur. Sert au diagnostic quand aucun pair n'arrive. */
+    /** Une ligne courte pour l'écran d'attente : ce que le tracker a répondu, pairs connectés et pairs connus. */
+    fun waitingDetail(h: TorrentHandle): String = try {
+        val t = tracker.statusOf(h.infoHash().toHex())?.replace("selon le tracker", "")?.trim() ?: "pas encore d'annonce"
+        val st = h.status()
+        "$t · connectés : ${st.numPeers()} · connus : ${st.listPeers()}"
+    } catch (_: Throwable) { "" }
+
     fun trackerLines(h: TorrentHandle): List<String> {
         val own = try { tracker.statusOf(h.infoHash().toHex()) } catch (_: Throwable) { null }
         if (own != null) return listOf("tracker (annonce par l'application) : $own")
@@ -274,6 +281,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
                 try { h.unsetFlags(TorrentFlags.AUTO_MANAGED) } catch (_: Throwable) { /* pas bloquant */ }
                 // Les priorités par morceau d'une ancienne session (données de reprise) sont remplacées par le fichier choisi maintenant.
                 if (resume != null) try { h.prioritizeFiles(priorities) } catch (_: Throwable) { /* pas bloquant */ }
+                // Les données de reprise d'une ancienne session rapportent aussi des pairs (et des pairs écartés) : à froid, on repart de la liste fraîche du tracker, sans rien d'écarté.
+                if (resume != null) try { h.swig().clear_peers() } catch (_: Throwable) { /* pas bloquant */ }
                 muted.remove(hash.toHex())
                 h.resume()
                 return h

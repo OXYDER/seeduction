@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.7",
+    "date": "2026-12-08",
+    "notes": [
+      "Reprendre un épisode après longtemps (le partageur est en ligne mais rien ne démarre) : l'application repart de la liste fraîche du tracker au lieu des pairs de l'ancienne session, et l'écran d'attente montre ce que dit le tracker et combien de pairs sont connectés."
+    ]
+  },
+  {
     "version": "1.18.6",
     "date": "2026-12-07",
     "notes": [
