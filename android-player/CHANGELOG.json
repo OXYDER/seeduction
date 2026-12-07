@@ -1,14 +1,23 @@
 [
   {
+    "version": "1.18.0",
+    "date": "2026-12-06",
+    "notes": [
+      "À la fin d'un épisode, pendant le compte à rebours, un 👍 / 👎 demande si tu as aimé ; à la fin d'un film ou du dernier épisode, « Comment as-tu apprécié ce film / cette série ? » en 5 étoiles. Les notes vont aussi sur le site et servent aux suggestions. L'accueil dit « Continuer » pour les séries commencées. Le bouton Retour ne ferme plus l'application : elle passe en arrière-plan et reste joignable (elle redémarre aussi toute seule avec l'appareil).",
+      "Aperçu des bandes-annonces : quand tu t'arrêtes quelques secondes sur une affiche (télé), la bande-annonce YouTube joue sans le son à sa place, à partir de quelques secondes après le début ; OK ouvre la fiche. Désactivable dans Paramètres > Aperçu des bandes-annonces.",
+      "Un épisode est terminé dès que son générique commence (repère connu), sinon à 95 % ou 30 s de la fin : la fiche et « Continuer » proposent alors la suite."
+    ]
+  },
+  {
     "version": "1.17.0",
     "date": "2026-12-06",
     "notes": [
       "Depuis la page des Canadiens en direct du site, « Ouvrir dans Seeduction TV » te demande sur quel appareil regarder (télé du salon, téléphone…) et ouvre le match dessus, même si l'application est en veille.",
       "Pendant un visionnement, le bouton « Transférer » envoie le film ou l'épisode sur un autre de tes appareils (télé, téléphone) : il reprend exactement au même endroit et l'écran actuel se ferme. Le même bouton est dans l'écran du match en direct : il ouvre le match sur l'autre appareil.",
-      "Lecture plus stable : quand l'image rattrape le téléchargement, l'application fait une vraie pause « Mémoire tampon » et repart toute seule avec une réserve confortable, au lieu de saccader. Le moteur BitTorrent a aussi de plus grands tampons réseau et disque. Avec un seul partageur, la réserve avant de repartir est plus grande et, si ce partageur décroche, l'application le recontacte toutes les 3 secondes. Les connexions se font en TCP seulement (l'uTP ralentissait fortement sur le Wi-Fi), et le journal de diagnostic note maintenant l'état des partageurs.","À la fin d'un épisode, pendant le compte à rebours, un 👍 / 👎 demande si tu as aimé ; à la fin d'un film ou du dernier épisode, « Comment as-tu apprécié ce film / cette série ? » en 5 étoiles. Les notes vont aussi sur le site et servent aux suggestions. L'accueil dit « Continuer » pour les séries commencées. Le bouton Retour ne ferme plus l'application : elle passe en arrière-plan et reste joignable (elle redémarre aussi toute seule avec l'appareil).","Aperçu des bandes-annonces : quand tu t'arrêtes quelques secondes sur une affiche (télé), la bande-annonce YouTube joue sans le son à sa place, à partir de quelques secondes après le début ; OK ouvre la fiche. Désactivable dans Paramètres > Aperçu des bandes-annonces.","Un épisode est terminé dès que son générique commence (repère connu), sinon à 95 % ou 30 s de la fin : la fiche et « Continuer » proposent alors la suite."
+      "Lecture plus stable : quand l'image rattrape le téléchargement, l'application fait une vraie pause « Mémoire tampon » et repart toute seule avec une réserve confortable, au lieu de saccader. Le moteur BitTorrent a aussi de plus grands tampons réseau et disque. Avec un seul partageur, la réserve avant de repartir est plus grande et, si ce partageur décroche, l'application le recontacte toutes les 3 secondes. Les connexions se font en TCP seulement (l'uTP ralentissait fortement sur le Wi-Fi), et le journal de diagnostic note maintenant l'état des partageurs."
     ]
   },
-{
+  {
     "version": "1.16.1",
     "date": "2026-12-06",
     "notes": [
