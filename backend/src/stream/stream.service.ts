@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { TorrentsService } from '../torrents/torrents.service';
 import { AdultService } from '../adult/adult.service';
 import { PrismaService } from '../common/prisma.service';
+import { readStored } from '../common/utils/skip-segments';
 import { MIN_EPISODE_SECONDS, classifyPlayed, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from '../common/utils/watch-progress';
 import { episodeRefOf, sameEpisode } from '../common/utils/vod-switch';
 
@@ -201,6 +202,33 @@ export class StreamService {
   }
 
   /**
+   * Début du générique (en secondes) des épisodes de série déjà lus, d'après les repères déjà enregistrés (TheIntroDB, voir VodSegmentsService) : aucune demande au réseau ici.
+   * Clé : « torrentId:fichier ». Un épisode sans repère n'a pas d'entrée.
+   */
+  private async creditsStarts(rows: { torrentId: string; fileIndex: number; durationSeconds: number | null; torrent: { metaSource: string | null; metaExternalId: string | null; season: string | null; episode: string | null } }[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const wanted: { id: string; identity: string; ep: string; dur: number | null }[] = [];
+    for (const r of rows.slice(0, 80)) {
+      const t = r.torrent, s = numOf(t.season), e = numOf(t.episode);
+      if (t.metaSource !== 'tmdb' || !/^\d{1,9}$/.test(String(t.metaExternalId ?? '')) || s === null || e === null) continue;
+      wanted.push({ id: `${r.torrentId}:${r.fileIndex}`, identity: `tmdb:${t.metaExternalId}`, ep: `${s}x${e}`, dur: r.durationSeconds ? r.durationSeconds * 1000 : null });
+    }
+    if (!wanted.length) return out;
+    const found: { identity: string; episode: string; durationMs: number; data: unknown }[] = await this.prisma.skipSegments.findMany({
+      where: { found: true, identity: { in: [...new Set(wanted.map((w) => w.identity))] }, episode: { in: [...new Set(wanted.map((w) => w.ep))] } },
+      select: { identity: true, episode: true, durationMs: true, data: true },
+    }).catch(() => [] as { identity: string; episode: string; durationMs: number; data: unknown }[]);
+    for (const w of wanted) {
+      const near = found
+        .filter((f) => f.identity === w.identity && f.episode === w.ep && (!w.dur || f.durationMs === 0 || Math.abs(f.durationMs - w.dur) <= 30_000))
+        .sort((a, b) => Math.abs(a.durationMs - (w.dur ?? 0)) - Math.abs(b.durationMs - (w.dur ?? 0)))[0];
+      const start = near ? readStored(near.data).credits?.startMs : null;
+      if (start && start > 0) out.set(w.id, Math.round(start / 1000));
+    }
+    return out;
+  }
+
+  /**
    * « Continuer à regarder » de l'accueil : ce que le membre a commencé sans finir (le plus récent d'abord, un seul épisode par série), et pour les séries dont le dernier épisode vu est terminé,
    * l'épisode suivant s'il est déjà sur Seeduction (même résolution et même langue de préférence). Le contenu adulte n'y figure que si le membre l'a activé dans son compte (`viewerId` : le profil qui regarde).
    */
@@ -217,6 +245,7 @@ export class StreamService {
       },
     });
     const usable = rows.filter((r) => r.torrent.status === 'APPROVED' && !hidden.includes(r.torrent.categoryId));
+    const credits = await this.creditsStarts(usable);
     const seenTorrent = new Set<string>();
     const seenSeries = new Set<string>();
     const resume: any[] = [];
@@ -228,7 +257,7 @@ export class StreamService {
       if (seenTorrent.has(t.id)) continue;
       // Lecture active à l'instant même (le lecteur ping toutes les 3 s) : toujours montrée, même avant 2 minutes de lecture, avec la mention « en cours de lecture ».
       const playingNow = Date.now() - r.updatedAt.getTime() < 10_000;
-      const kind = classifyPlayed(r, { series: !!seriesKey, playingNow });
+      const kind = classifyPlayed(r, { series: !!seriesKey, playingNow, creditsStartSeconds: credits.get(`${r.torrentId}:${r.fileIndex}`) ?? null });
       if (kind === 'ignore') continue; // à peine ouvert : ne cache ni ne remplace l'épisode d'avant
       seenTorrent.add(t.id);
       if (seriesKey) { if (seenSeries.has(seriesKey)) continue; seenSeries.add(seriesKey); } // seul le dernier épisode vu de chaque série compte

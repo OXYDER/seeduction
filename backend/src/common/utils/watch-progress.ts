@@ -3,10 +3,15 @@
  */
 export interface Played { positionSeconds: number; durationSeconds: number | null }
 
-/** Presque tout vu : dans les 30 dernières secondes, ou au moins 92 % de la durée. */
-export function isFinished(p: Played): boolean {
+/**
+ * Presque tout vu. Avec le repère du générique (base communautaire, quand on l'a) : dès que le générique commence, l'épisode est fini. Sans repère : dans les 30 dernières
+ * secondes, ou au moins 95 % de la durée (92 % laissait jusqu'à 3 min 40 sur un épisode de 45 min : trop pour un simple générique, on risquait de proposer la suite trop tôt).
+ */
+export function isFinished(p: Played, creditsStartSeconds?: number | null): boolean {
   if (p.durationSeconds == null || p.durationSeconds <= 0) return false;
-  return p.positionSeconds >= p.durationSeconds - 30 || p.positionSeconds / p.durationSeconds >= 0.92;
+  // Un repère de générique plausible : dans la dernière partie de l'épisode seulement (au-delà de 60 % de sa durée).
+  if (creditsStartSeconds != null && creditsStartSeconds >= p.durationSeconds * 0.6 && creditsStartSeconds <= p.durationSeconds && p.positionSeconds >= creditsStartSeconds) return true;
+  return p.positionSeconds >= p.durationSeconds - 30 || p.positionSeconds / p.durationSeconds >= 0.95;
 }
 
 /** Assez entamé pour proposer de reprendre (plus de 2 minutes) et pas terminé. */
@@ -21,8 +26,10 @@ export const MIN_EPISODE_SECONDS = 15;
  * Que fait-on d'une ligne de lecture ? `resume` : à reprendre (« Continuer ») ; `finished` : épisode (presque) terminé, on propose le suivant ; `ignore` : à peine ouvert, il ne remplace
  * pas ce qui précède (l'épisode d'avant, terminé, fait alors proposer celui-ci comme suite).
  */
-export function classifyPlayed(p: Played, opts: { series: boolean; playingNow: boolean }): 'resume' | 'finished' | 'ignore' {
+export function classifyPlayed(p: Played, opts: { series: boolean; playingNow: boolean; creditsStartSeconds?: number | null }): 'resume' | 'finished' | 'ignore' {
   if (opts.playingNow) return 'resume';
+  // Un épisode de série qui a atteint son générique est terminé, même s'il reste plus de 2 minutes : on propose la suite plutôt que de reprendre le générique.
+  if (opts.series && isFinished(p, opts.creditsStartSeconds)) return 'finished';
   if (isResumable(p)) return 'resume';
   if (opts.series) {
     if (isFinished(p)) return 'finished';
