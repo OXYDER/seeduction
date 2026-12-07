@@ -373,11 +373,46 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         return (map.pieceStart(p) - pos).coerceAtLeast(0)
     }
 
+    /** Morceau visé par une reprise (hash → numéro), pour que l'attente du début de lecture porte aussi sur l'endroit où l'on reprend. */
+    private val aims = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /**
+     * Reprise en cours de film : on vise l'endroit où le membre en était (part de la durée × taille du fichier, approximatif pour un film à débit variable) au lieu de télécharger
+     * depuis le début. Le début (en-têtes) et la fin (index) restent demandés ; ce qui précède la zone visée passe en dernier ; la zone visée et la suite partent en priorité.
+     * `fraction` : 0 (ou hors de 2 à 98 %) efface la visée.
+     */
+    fun aimAt(handle: TorrentHandle, map: FileMap, fraction: Double) {
+        val hash = try { handle.infoHash().toHex() } catch (_: Throwable) { return }
+        if (fraction < 0.02 || fraction > 0.98 || map.size <= 0) { aims.remove(hash); return }
+        val est = (map.size * fraction).toLong()
+        val margin = maxOf(24L * 1024 * 1024, map.size / 50)
+        val from = map.pieceAt((est - margin).coerceAtLeast(0))
+        val center = map.pieceAt(est)
+        val headEnd = map.pieceAt((Config.PREBUFFER_BYTES - 1).coerceAtMost(map.size - 1))
+        aims[hash] = center
+        try {
+            for (p in (headEnd + 1) until from) if (!handle.havePiece(p)) handle.piecePriority(p, Priority.LOW)
+            val to = minOf(map.lastPiece, map.pieceAt(est + Config.READ_AHEAD_BYTES * 2))
+            for (p in from..to) {
+                if (handle.havePiece(p)) continue
+                handle.piecePriority(p, Priority.TOP_PRIORITY)
+                // Les plus proches de l'endroit visé d'abord (le début et la fin du fichier gardent leurs échéances, plus courtes).
+                handle.setPieceDeadline(p, 600 + Math.abs(p - center) * 150)
+            }
+        } catch (e: Throwable) { Journal.log("visée de la reprise : " + e.message) }
+    }
+
     /** Début du fichier + dernier morceau (l'index d'un .mkv / .mp4 est souvent à la fin) : prêts pour lancer la lecture ? Renvoie la part prête, de 0 à 1. */
     fun prebuffer(handle: TorrentHandle, map: FileMap): Float {
         val head = map.pieceAt((Config.PREBUFFER_BYTES - 1).coerceAtMost(map.size - 1))
         val needed = (map.firstPiece..head).toMutableList()
         if (map.lastPiece > head) needed.add(map.lastPiece)
+        // Reprise en cours de film : l'endroit visé compte aussi (quelques mégaoctets de part et d'autre).
+        val aim = try { aims[handle.infoHash().toHex()] } catch (_: Throwable) { null }
+        if (aim != null) {
+            val k = (6L * 1024 * 1024 / map.pieceLength).toInt().coerceAtLeast(1)
+            for (p in (aim - 1).coerceAtLeast(map.firstPiece)..minOf(map.lastPiece, aim + k)) if (p !in needed) needed.add(p)
+        }
         val have = needed.count { handle.havePiece(it) }
         return have.toFloat() / needed.size
     }

@@ -311,6 +311,9 @@ class TorrentService : Service(), StreamSource {
         return PieceInputStream(engine, entry.handle, entry.map, engine.fileOf(entry.map), start, end, { lastRead = System.currentTimeMillis() }) { entry.closed }
     }
 
+    /** Reprise en cours de film : vise l'endroit où l'on en est plutôt que le début du fichier (0 pour effacer). */
+    fun aimAt(id: String, fraction: Double) { entries[id]?.let { engine.aimAt(it.handle, it.map, fraction) } }
+
     fun prebuffer(id: String): Float = entries[id]?.let { engine.prebuffer(it.handle, it.map) } ?: 0f
 
     /** Octets reçus d'affilée à partir de la position (voir TorrentEngine.aheadBytes). */

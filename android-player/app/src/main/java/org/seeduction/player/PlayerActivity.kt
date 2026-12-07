@@ -311,6 +311,9 @@ class PlayerActivity : AppCompatActivity() {
                     if (forcedDuration > 0) convertFrom = forced to forcedDuration
                 }
                 resumeAt = start
+                // Reprise en cours de film : le téléchargement vise l'endroit où l'on en est, pas le début du fichier (pendant qu'on choisit, aussi).
+                suspend fun aim(at: Int) { val total = convertFrom?.second ?: knownDuration; val f = if (at > 30 && total > 0) at.toDouble() / total else 0.0; withContext(Dispatchers.IO) { svc.aimAt(entryInfo.id, f) } }
+                aim(start)
                 if (ask && forced == null && start > 30) {
                     val choice = askResume(pretty, start)
                     if (choice == null) { finish(); return@launch }
@@ -318,6 +321,7 @@ class PlayerActivity : AppCompatActivity() {
                     start = choice
                     resumeAt = choice
                     if (choice == 0) convertFrom = null
+                    aim(start)
                 }
                 waitForBuffer(svc, entryInfo)
                 // Réglage « Lecteur externe » : on confie la lecture à une autre application vidéo installée (le flux est prêt) ; sans application, on lit ici.

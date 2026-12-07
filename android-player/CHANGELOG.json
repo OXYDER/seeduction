@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.8",
+    "date": "2026-12-08",
+    "notes": [
+      "Reprendre un film ou une série en cours : le téléchargement vise l'endroit où tu en étais au lieu de repartir du début du fichier, et l'attente porte aussi sur cet endroit."
+    ]
+  },
+  {
     "version": "1.18.7",
     "date": "2026-12-08",
     "notes": [
