@@ -33,6 +33,17 @@ class FocusAndRescueTest {
         assertEquals(Rescue.RECONNECT, rescueAt(10, false))
     }
 
+    @Test fun aLostSoleSeederIsRedialedEveryTick() {
+        val steps = (1..13).map { rescueAt(it, true, peers = 0) }
+        assertEquals(Rescue.RECONNECT, steps[0])
+        assertEquals(Rescue.ANNOUNCE, steps[3])
+        assertEquals(Rescue.RESTART, steps[11])
+        assertEquals(Rescue.RECONNECT, steps[12])
+        assertEquals(Rescue.NONE, rescueAt(1, true, peers = 1)) // encore connecté : l'ancien rythme
+        assertEquals(Rescue.RECONNECT, rescueAt(10, false, peers = 0)) // lecture pas en cours : inchangé
+        assertEquals(Rescue.NONE, rescueAt(1, false, peers = 0))
+    }
+
     @Test fun playerSubtitleDropsThePercent() {
         assertEquals("", playerSubtitle("16 %"))
         assertEquals("Saison 1 · Épisode 5", playerSubtitle("Saison 1 · Épisode 5 · 40 %"))

@@ -5,7 +5,7 @@
     "notes": [
       "Depuis la page des Canadiens en direct du site, « Ouvrir dans Seeduction TV » te demande sur quel appareil regarder (télé du salon, téléphone…) et ouvre le match dessus, même si l'application est en veille.",
       "Pendant un visionnement, le bouton « Transférer » envoie le film ou l'épisode sur un autre de tes appareils (télé, téléphone) : il reprend exactement au même endroit et l'écran actuel se ferme.",
-      "Lecture plus stable : quand l'image rattrape le téléchargement, l'application fait une vraie pause « Mémoire tampon » et repart toute seule avec une réserve confortable, au lieu de saccader. Le moteur BitTorrent a aussi de plus grands tampons réseau et disque."
+      "Lecture plus stable : quand l'image rattrape le téléchargement, l'application fait une vraie pause « Mémoire tampon » et repart toute seule avec une réserve confortable, au lieu de saccader. Le moteur BitTorrent a aussi de plus grands tampons réseau et disque. Avec un seul partageur, la réserve avant de repartir est plus grande et, si ce partageur décroche, l'application le recontacte toutes les 3 secondes."
     ]
   },
 {

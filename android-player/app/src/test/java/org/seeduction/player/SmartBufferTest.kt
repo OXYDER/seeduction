@@ -31,4 +31,12 @@ class SmartBufferTest {
         assertEquals(60.0, SmartBuffer.high(0, video), 0.0)
         assertEquals(45.0, SmartBuffer.high(500_000, 0.0), 0.0)
     }
+
+    @Test fun aSingleSeederGetsABiggerReserve() {
+        val video = 500_000.0
+        assertEquals(75.0, SmartBuffer.high(900_000, video, peers = 1), 0.0) // débit confortable mais sans relève
+        assertEquals(75.0, SmartBuffer.high(520_000, video, peers = 0), 0.0)
+        assertEquals(120.0, SmartBuffer.high(100_000, video, peers = 1), 0.0) // déjà plus grand : inchangé
+        assertEquals(30.0, SmartBuffer.high(900_000, video, peers = 5), 0.0)
+    }
 }

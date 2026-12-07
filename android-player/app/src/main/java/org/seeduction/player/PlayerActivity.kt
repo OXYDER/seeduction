@@ -746,7 +746,7 @@ class PlayerActivity : AppCompatActivity() {
         val filePos = (pos.toDouble() / lengthMs * st.fileSize).toLong().coerceIn(0, st.fileSize)
         val ahead = withContext(Dispatchers.Default) { svc.aheadBytes(info.id, filePos) }
         val aheadSeconds = if (ahead == Long.MAX_VALUE || st.finished) Double.POSITIVE_INFINITY else ahead / bytesPerSec
-        val high = if (quickBuffer) SmartBuffer.QUICK_HIGH else SmartBuffer.high(st.downRate.toLong(), bytesPerSec)
+        val high = if (quickBuffer) SmartBuffer.QUICK_HIGH else SmartBuffer.high(st.downRate.toLong(), bytesPerSec, st.peers)
         when (SmartBuffer.decide(mp.isPlaying, smartPaused, aheadSeconds, high)) {
             BufferAction.PAUSE -> { smartPaused = true; mp.pause(); bufferSpinner.visibility = View.VISIBLE; flash("Mémoire tampon… la lecture reprend toute seule"); Journal.log("mémoire tampon : pause (avance " + aheadSeconds.toInt() + " s, débit " + st.downRate / 1024 + " Ko/s, pairs " + st.peers + ")") }
             BufferAction.RESUME -> { smartPaused = false; quickBuffer = false; mp.play(); Journal.log("mémoire tampon : reprise") }

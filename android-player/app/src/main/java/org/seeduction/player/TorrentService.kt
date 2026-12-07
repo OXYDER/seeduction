@@ -473,7 +473,7 @@ class TorrentService : Service(), StreamSource {
                     if (!e.paused && !e.info.stopped && !st.finished && st.downRate == 0 && !st.state.startsWith("CHECKING")) {
                         val n = (starved[e.info.id] ?: 0) + 1
                         starved[e.info.id] = n
-                        val step = rescueAt(n, e.info.id == playingId && playbackActive())
+                        val step = rescueAt(n, e.info.id == playingId && playbackActive(), st.peers)
                         if (step != Rescue.NONE) { Journal.log("rien ne se télécharge (" + st.peers + " pairs) : " + step.name + " pour " + shown(e.info)); engine.rescue(e.handle, e.map, step) }
                     } else starved.remove(e.info.id)
                     // Toutes les 2 minutes : compteurs et données de reprise, au cas où l'appareil s'éteindrait sans prévenir.

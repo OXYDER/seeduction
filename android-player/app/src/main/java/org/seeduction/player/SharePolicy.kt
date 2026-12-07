@@ -46,8 +46,10 @@ enum class Rescue { NONE, RECONNECT, ANNOUNCE, RESTART }
  * `ticks` : nombre de tours de surveillance (3 s) d'affilée sans rien recevoir. La lecture en cours est relancée vite (se reconnecter aux partageurs, redemander la liste
  * au tracker, puis redémarrer le torrent), les téléchargements de fond plus calmement. Le cycle recommence tant que rien n'arrive.
  */
-fun rescueAt(ticks: Int, played: Boolean): Rescue {
+fun rescueAt(ticks: Int, played: Boolean, peers: Int = -1): Rescue {
     if (ticks <= 0) return Rescue.NONE
+    // Plus aucun partageur connecté pendant une lecture (souvent le seul qu'on avait) : on le recontacte toutes les 3 s, sans attendre, l'annonce et le redémarrage restant aux mêmes moments.
+    if (played && peers == 0) return when (ticks % 20) { 4 -> Rescue.ANNOUNCE; 12 -> Rescue.RESTART; else -> Rescue.RECONNECT }
     return if (played) when (ticks % 20) { 2, 8 -> Rescue.RECONNECT; 4 -> Rescue.ANNOUNCE; 12 -> Rescue.RESTART; else -> Rescue.NONE }
     else when (ticks % 200) { 10 -> Rescue.RECONNECT; 30 -> Rescue.ANNOUNCE; 60 -> Rescue.RESTART; else -> Rescue.NONE }
 }
@@ -66,11 +68,14 @@ object SmartBuffer {
     const val QUICK_HIGH = 15.0 // début de lecture ou après un saut : on ne fait pas attendre longtemps
 
     /** Réserve à atteindre avant de repartir : plus grande quand la vitesse de téléchargement ne suffit pas au débit de la vidéo (moins de pauses, mais plus longues). */
-    fun high(downBytesPerSec: Long, videoBytesPerSec: Double): Double {
-        if (videoBytesPerSec <= 0) return 45.0
-        if (downBytesPerSec <= 0) return 60.0
-        val ratio = downBytesPerSec / videoBytesPerSec
-        return when { ratio >= 1.5 -> 30.0; ratio >= 1.0 -> 45.0; ratio >= 0.6 -> 90.0; else -> 120.0 }
+    fun high(downBytesPerSec: Long, videoBytesPerSec: Double, peers: Int = 2): Double {
+        val base = when {
+            videoBytesPerSec <= 0 -> 45.0
+            downBytesPerSec <= 0 -> 60.0
+            else -> { val ratio = downBytesPerSec / videoBytesPerSec; when { ratio >= 1.5 -> 30.0; ratio >= 1.0 -> 45.0; ratio >= 0.6 -> 90.0; else -> 120.0 } }
+        }
+        // Un seul partageur (ou aucun pour l'instant) : une coupure de sa part n'a pas de relève, donc une réserve plus grande pour la traverser sans pause.
+        return if (peers <= 1) maxOf(base, 75.0) else base
     }
 
     fun decide(playing: Boolean, smartPaused: Boolean, aheadSeconds: Double, highSeconds: Double): BufferAction = when {
