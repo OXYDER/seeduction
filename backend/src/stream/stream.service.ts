@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import { TorrentsService } from '../torrents/torrents.service';
 import { AdultService } from '../adult/adult.service';
 import { PrismaService } from '../common/prisma.service';
-import { isFinished, isResumable, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from '../common/utils/watch-progress';
+import { MIN_EPISODE_SECONDS, classifyPlayed, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from '../common/utils/watch-progress';
 import { episodeRefOf, sameEpisode } from '../common/utils/vod-switch';
 
 // webtorrent 3.x est en ESM pur (Node 22 et plus) : on le charge à la demande avec un import() dynamique, que TypeScript ne transforme pas en require().
@@ -226,18 +226,20 @@ export class StreamService {
       const t = r.torrent;
       const seriesKey = t.metaSource && t.metaExternalId && numOf(t.season) !== null && numOf(t.episode) !== null ? `${t.metaSource}:${t.metaExternalId}` : null;
       if (seenTorrent.has(t.id)) continue;
-      seenTorrent.add(t.id);
-      if (seriesKey) { if (seenSeries.has(seriesKey)) continue; seenSeries.add(seriesKey); } // seul le dernier épisode vu de chaque série compte
       // Lecture active à l'instant même (le lecteur ping toutes les 3 s) : toujours montrée, même avant 2 minutes de lecture, avec la mention « en cours de lecture ».
       const playingNow = Date.now() - r.updatedAt.getTime() < 10_000;
-      if (playingNow || isResumable(r)) {
+      const kind = classifyPlayed(r, { series: !!seriesKey, playingNow });
+      if (kind === 'ignore') continue; // à peine ouvert : ne cache ni ne remplace l'épisode d'avant
+      seenTorrent.add(t.id);
+      if (seriesKey) { if (seenSeries.has(seriesKey)) continue; seenSeries.add(seriesKey); } // seul le dernier épisode vu de chaque série compte
+      if (kind === 'resume') {
         if (seriesKey) resumeSeries.add(seriesKey);
         resume.push({ playingNow,
           torrentId: t.id, name: t.name, title: seriesKey ? seriesTitleOf(t.name) : t.name, cover: t.coverImage, category: t.category?.name ?? null, fileIndex: r.fileIndex,
           season: numOf(t.season), episode: numOf(t.episode), positionSeconds: r.positionSeconds, durationSeconds: r.durationSeconds,
           percent: r.durationSeconds ? Math.min(99, Math.round((r.positionSeconds / r.durationSeconds) * 100)) : null, updatedAt: r.updatedAt,
         });
-      } else if (seriesKey && isFinished(r)) finishedSeries.push(r);
+      } else finishedSeries.push(r);
     }
 
     // Point de départ de chaque série : le dernier épisode terminé à l'écran OU le plus avancé des épisodes téléchargés (le suivant est ce qu'il ne faut pas manquer).
@@ -278,7 +280,7 @@ export class StreamService {
         const best = pickRelease(options, t);
         if (!best) continue;
         // déjà commencé ? alors il apparaît (ou apparaîtra) dans « reprendre »
-        if (seenTorrent.has(best.id) || downloaded.has(best.id) || (await this.prisma.playbackPosition.count({ where: { userId: owner, torrentId: best.id } })) > 0) break;
+        if (seenTorrent.has(best.id) || downloaded.has(best.id) || (await this.prisma.playbackPosition.count({ where: { userId: owner, torrentId: best.id, positionSeconds: { gte: MIN_EPISODE_SECONDS } } })) > 0) break;
         next.push({ torrentId: best.id, name: best.name, title: seriesTitleOf(best.name), cover: best.coverImage ?? t.coverImage, season: cand.season, episode: cand.episode, afterEpisode: e, afterSeason: s, how: r.how, updatedAt: r.updatedAt });
         break;
       }

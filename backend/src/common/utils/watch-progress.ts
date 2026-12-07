@@ -14,6 +14,23 @@ export function isResumable(p: Played): boolean {
   return p.positionSeconds > 120 && !isFinished(p);
 }
 
+/** Un épisode de série est « commencé » dès 15 s (un film : plus de 2 minutes) : quelques secondes ouvertes par erreur ne comptent pas, mais un épisode entamé se retrouve. */
+export const MIN_EPISODE_SECONDS = 15;
+
+/**
+ * Que fait-on d'une ligne de lecture ? `resume` : à reprendre (« Continuer ») ; `finished` : épisode (presque) terminé, on propose le suivant ; `ignore` : à peine ouvert, il ne remplace
+ * pas ce qui précède (l'épisode d'avant, terminé, fait alors proposer celui-ci comme suite).
+ */
+export function classifyPlayed(p: Played, opts: { series: boolean; playingNow: boolean }): 'resume' | 'finished' | 'ignore' {
+  if (opts.playingNow) return 'resume';
+  if (isResumable(p)) return 'resume';
+  if (opts.series) {
+    if (isFinished(p)) return 'finished';
+    if (p.positionSeconds >= MIN_EPISODE_SECONDS) return 'resume';
+  }
+  return 'ignore';
+}
+
 /** Entier d'une saison ou d'un épisode stocké en texte (« 01 », « 1 », « S01 »…), ou null. */
 export function numOf(v: string | null | undefined): number | null {
   const m = /(\d{1,4})/.exec(String(v ?? ''));

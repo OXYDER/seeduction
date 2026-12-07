@@ -1,4 +1,4 @@
-import { isFinished, isResumable, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from './watch-progress';
+import { classifyPlayed, isFinished, isResumable, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from './watch-progress';
 
 describe('continuer à regarder', () => {
   it('reconnaît un épisode terminé ou à reprendre', () => {
@@ -9,6 +9,17 @@ describe('continuer à regarder', () => {
     expect(isResumable({ positionSeconds: 100, durationSeconds: 2600 })).toBe(false); // à peine commencé
     expect(isResumable({ positionSeconds: 1000, durationSeconds: 2600 })).toBe(true);
     expect(isResumable({ positionSeconds: 2590, durationSeconds: 2600 })).toBe(false); // fini
+  });
+  it('classe une lecture : à reprendre, terminée (on propose la suite) ou à peine ouverte', () => {
+    const ep = { series: true, playingNow: false };
+    expect(classifyPlayed({ positionSeconds: 1000, durationSeconds: 2600 }, ep)).toBe('resume');
+    expect(classifyPlayed({ positionSeconds: 2590, durationSeconds: 2600 }, ep)).toBe('finished'); // quelques secondes de la fin : le suivant
+    expect(classifyPlayed({ positionSeconds: 2400, durationSeconds: 2600 }, ep)).toBe('finished');
+    expect(classifyPlayed({ positionSeconds: 60, durationSeconds: 2600 }, ep)).toBe('resume'); // un épisode de série entamé se retrouve dès 15 s
+    expect(classifyPlayed({ positionSeconds: 5, durationSeconds: 2600 }, ep)).toBe('ignore'); // ouvert par erreur : ne cache pas l'épisode d'avant
+    expect(classifyPlayed({ positionSeconds: 60, durationSeconds: 6000 }, { series: false, playingNow: false })).toBe('ignore'); // film : 2 minutes
+    expect(classifyPlayed({ positionSeconds: 2590, durationSeconds: 2600 }, { series: false, playingNow: false })).toBe('ignore'); // film terminé
+    expect(classifyPlayed({ positionSeconds: 3, durationSeconds: 2600 }, { series: true, playingNow: true })).toBe('resume');
   });
   it('lit les numéros de saison et d\'épisode', () => {
     expect(numOf('05')).toBe(5);
