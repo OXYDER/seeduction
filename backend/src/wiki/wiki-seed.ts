@@ -395,7 +395,17 @@ export const WIKI_SEED: WikiSeedCategory[] = [
         keywords: 'resume, reprendre, watching, statut de visionnage',
         content:
           `Dans [b]Seeduction TV[/b], la lecture reprend automatiquement quelques secondes avant l'endroit où tu t'étais arrêté, sur n'importe lequel de tes appareils.\n\n` +
-          `Pendant que tu regardes quelque chose, ton statut de présence affiche automatiquement « 🎬 Regarde [i]titre[/i] » à la place de ton message habituel (visible dans le menu et dans l'infobulle de ton profil), et redevient ton message normal dès que tu fermes la vidéo. [b]Jamais affiché pour du contenu adulte[/b], quel que soit ton réglage — et tu peux désactiver complètement cette fonction depuis Profil > Compte si tu préfères la discrétion.`,
+          `Pendant que tu regardes quelque chose, ton statut de présence affiche automatiquement « 🎬 Regarde [i]titre[/i] » à la place de ton message habituel (visible dans le menu et dans l'infobulle de ton profil), et redevient ton message normal dès que tu fermes la vidéo. [b]Jamais affiché pour du contenu adulte[/b], quel que soit ton réglage — et tu peux désactiver complètement cette fonction depuis Profil > Compte si tu préfères la discrétion.
+
+` +
+          `[b]Continuer sur un autre appareil[/b]
+` +
+          `Pendant un visionnement (film, série ou match en direct), le bouton [b]📲 Transférer[/b] de la barre de commandes liste tes autres appareils où Seeduction TV est ouverte ou en veille (télé du salon, téléphone…). Choisis-en un : il ouvre le même titre [b]exactement à l'endroit où tu en étais[/b], et l'écran que tu quittes se ferme. Pour un match en direct, l'autre appareil ouvre le match du moment. Aucun autre appareil joignable ? Ouvre Seeduction TV dessus une fois, puis réessaie.
+
+` +
+          `[b]Mon historique[/b]
+` +
+          `Le menu du compte > [b]Mon historique[/b] liste ce que tu as regardé dans Seeduction TV (titre, épisode, avancement, date). Avec un compte famille, le titulaire voit aussi ce que regardent ses profils.`,
       },
     ],
   },
