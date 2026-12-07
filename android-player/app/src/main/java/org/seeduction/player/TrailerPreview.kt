@@ -3,13 +3,19 @@ package org.seeduction.player
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
@@ -18,26 +24,43 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Aperçu au survol, comme YouTube : quand on s'arrête quelques secondes sur une affiche (télécommande), la bande-annonce YouTube du titre, si elle existe, joue sans son
- * à la place de l'affiche, à partir de quelques secondes après le début pour tomber vite dans l'action. OK ouvre la fiche (la vidéo n'a jamais le focus), un autre mouvement
- * ou la fin de l'aperçu rend l'affiche. Réglage : Paramètres > Aperçu des bandes-annonces. Jamais pour la section adulte ni sur un téléphone (pas de focus).
+ * Aperçu au survol, comme YouTube : quand on s'arrête quelques secondes sur une affiche (télécommande), la bande-annonce YouTube du titre, si elle existe, s'ouvre dans un panneau
+ * 16:9 qui déborde de l'affiche (la vidéo entière, sans recadrage), sans son, sans bouton ni commande, à partir de quelques secondes après le début pour tomber vite dans l'action.
+ *
+ * Réactivité : un seul lecteur YouTube, chargé et gardé au chaud dès l'arrivée sur l'accueil ; la clé de la vidéo est demandée dès que l'affiche est choisie et la vidéo démarre,
+ * invisible, après 0,8 s. Au bout de 2,5 s (et une fois la lecture vraiment partie depuis un moment, pour que l'interface de YouTube ait disparu), le panneau apparaît en fondu :
+ * l'image est déjà là. OK ouvre la fiche (la vidéo n'a jamais le focus) ; un autre mouvement, la fin de la vidéo ou 45 s ferment le panneau.
+ * Réglage : Paramètres > Aperçu des bandes-annonces. Jamais pour la section adulte ni sur un téléphone (pas de focus).
  */
 object TrailerPreview {
-    const val DWELL_MS = 2500L
+    const val WARM_MS = 800L      // la vidéo démarre (invisible) après ce délai sur la même affiche
+    const val DWELL_MS = 2500L    // le panneau apparaît après ce délai
+    const val UI_GONE_MS = 1800L  // lecture en cours depuis au moins ce temps : l'interface de YouTube (titre) a disparu
     const val START_AT_S = 12
     const val MAX_MS = 45_000L
 
     private var activity: AppCompatActivity? = null
     private var host: FrameLayout? = null
-    private var job: Job? = null
+    private var panel: FrameLayout? = null
     private var web: WebView? = null
+    private var label: TextView? = null
+    private var ready = false
+    private var state = -1               // état du lecteur YouTube : 1 = lecture, 0 = fini, 3 = chargement…
+    private var playingSince = 0L
+    private var failed: String? = null   // identifiant dont la lecture a été refusée
+    private var job: Job? = null
     private var shownFor: String? = null
-    private val keys = HashMap<String, String?>() // clé YouTube par titre (null : pas de bande-annonce) pour ne pas la redemander à chaque passage
+    private var revealed = false
+    private val keys = HashMap<String, String?>() // clé YouTube par titre (null : pas de bande-annonce) pour ne pas la redemander
 
-    fun bind(a: AppCompatActivity, container: FrameLayout) { stop(); activity = a; host = container }
-    fun unbind(a: AppCompatActivity) { if (activity === a) { stop(); activity = null; host = null } }
+    fun bind(a: AppCompatActivity, container: FrameLayout) {
+        release(); activity = a; host = container
+        if (Prefs(a).trailerPreview && a.isTv()) container.post { if (activity === a) warmUp(a) }
+    }
 
-    /** À brancher sur le focus d'une affiche : `target` est la partie « image » de la carte, où la vidéo prend place. */
+    fun unbind(a: AppCompatActivity) { if (activity === a) { release(); activity = null; host = null } }
+
+    /** À brancher sur le focus d'une affiche : `target` est la partie « image » de la carte. */
     fun focusChanged(item: VodItem, card: View, target: View, has: Boolean) {
         if (!has) { if (shownFor == item.id || job != null) stop(); return }
         stop()
@@ -46,39 +69,89 @@ object TrailerPreview {
         if (!prefs.trailerPreview || item.adult || item.type == "saga" || !act.isTv()) return
         val token = prefs.vodToken ?: return
         shownFor = item.id
+        val t0 = SystemClock.elapsedRealtime()
+        fun focused() = card.isFocused && card.isAttachedToWindow
         job = act.lifecycleScope.launch {
             try {
-                delay(DWELL_MS)
-                if (!card.isFocused || !card.isAttachedToWindow) return@launch
+                // 1. La clé de la vidéo, tout de suite (pendant que le membre regarde l'affiche).
                 val key = if (keys.containsKey(item.id)) keys[item.id] else VodApi.trailerKey(token, item.id).also { keys[item.id] = it }
-                if (key == null || !card.isFocused || !card.isAttachedToWindow) return@launch
-                show(act, key, target)
-                // Tant que l'aperçu joue : si la carte perd le focus ou disparaît, on rend l'affiche ; sinon fin au bout de MAX_MS.
+                if (key == null || failed == item.id) return@launch
+                if (web == null) warmUp(act)
+                // 2. La vidéo démarre, invisible, après WARM_MS.
+                delay((WARM_MS - (SystemClock.elapsedRealtime() - t0)).coerceAtLeast(0))
+                if (!focused()) return@launch
+                val w = web ?: return@launch
+                prepare(item, target)
+                w.onResume()
+                state = -1; playingSince = 0L
+                if (!waitReady(5000)) return@launch
+                w.evaluateJavascript("load('$key',$START_AT_S)", null)
+                // 3. Apparition en fondu à DWELL_MS, quand la lecture est partie et que l'interface de YouTube a eu le temps de disparaître.
+                var guard = 0
+                while (guard < 120 && failed != item.id && focused()) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - t0 >= DWELL_MS && state == 1 && playingSince > 0 && now - playingSince >= UI_GONE_MS) break
+                    delay(100); guard++
+                }
+                if (!focused() || state != 1 || failed == item.id) return@launch
+                place(item, target)
+                reveal()
+                // 4. Tant que le membre reste dessus : jusqu'à la fin de la vidéo ou MAX_MS.
                 var waited = 0L
-                while (waited < MAX_MS && card.isFocused && card.isAttachedToWindow) { delay(400); waited += 400 }
+                while (waited < MAX_MS && focused() && state != 0 && failed != item.id) { delay(300); waited += 300 }
                 stop()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("aperçu : " + e.message); stop() }
         }
     }
 
+    /** Ferme le panneau (en fondu) et arrête la vidéo ; le lecteur reste chargé pour la prochaine affiche. */
     fun stop() {
         job?.cancel(); job = null
         shownFor = null
-        web?.let { w -> (w.parent as? ViewGroup)?.removeView(w); try { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() } catch (_: Exception) { /* déjà détruit */ } }
-        web = null
+        val p = panel
+        if (p != null && revealed) p.animate().alpha(0f).setDuration(140).withEndAction { if (!revealed) p.visibility = View.INVISIBLE }.start() else p?.alpha = 0f
+        revealed = false
+        if (ready) web?.evaluateJavascript("halt()", null)
+        state = -1; playingSince = 0L
     }
 
+    /** L'écran quitte le premier plan : tout s'arrête et le lecteur est mis en veille. */
+    fun background() { stop(); web?.onPause() }
+
+    /** Réglage coupé ou écran détruit : le lecteur est libéré. */
+    fun release() {
+        stop()
+        panel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        web?.let { try { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() } catch (_: Exception) { /* déjà détruit */ } }
+        panel = null; web = null; label = null; ready = false; failed = null
+    }
+
+    private suspend fun waitReady(ms: Long): Boolean {
+        var waited = 0L
+        while (!ready && waited < ms) { delay(50); waited += 50 }
+        return ready
+    }
+
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun show(act: AppCompatActivity, key: String, target: View) {
+    private fun warmUp(act: AppCompatActivity) {
         val h = host ?: return
-        val box = IntArray(2); val at = IntArray(2)
-        target.getLocationInWindow(box); h.getLocationInWindow(at)
+        if (web != null) return
+        val d = act.resources.displayMetrics.density
+        val p = FrameLayout(act).apply {
+            alpha = 0f; visibility = View.INVISIBLE; elevation = 30f * d
+            isFocusable = false; isClickable = false; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            setBackgroundColor(Color.BLACK)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, 12f * d) } }
+        }
         val w = WebView(act)
         w.settings.apply { javaScriptEnabled = true; mediaPlaybackRequiresUserGesture = false; domStorageEnabled = true; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW }
         w.setBackgroundColor(Color.BLACK)
         // Jamais le focus ni les touches : OK reste à la carte et ouvre la fiche.
-        w.isFocusable = false; w.isFocusableInTouchMode = false; w.isClickable = false; w.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        w.setOnTouchListener { _, _ -> false }
+        w.isFocusable = false; w.isFocusableInTouchMode = false; w.isClickable = false; w.isLongClickable = false; w.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        w.overScrollMode = View.OVER_SCROLL_NEVER; w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false
         // Le lecteur n'a le droit d'aller que chez YouTube.
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
@@ -86,21 +159,62 @@ object TrailerPreview {
                 return !(u.scheme == "https" && (host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") || host.endsWith(".google.com") || host.endsWith(".gstatic.com") || host.endsWith(".ytimg.com") || host.endsWith(".googlevideo.com")))
             }
         }
-        val radius = target.resources.displayMetrics.density * 8f
-        w.clipToOutline = true
-        w.outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, radius) } }
-        // La vidéo (16:9) est recadrée au centre pour remplir l'affiche ; muette, sans commandes, à partir de START_AT_S.
         val origin = "https://${act.packageName}"
-        val html = "<html><body style='margin:0;background:#000;overflow:hidden'>" +
-            "<div style='position:fixed;inset:0;overflow:hidden'><div id='p' style='position:absolute;top:0;height:100%;width:calc(100vh*16/9);left:50%;transform:translateX(-50%)'></div></div>" +
-            "<script src='https://www.youtube.com/iframe_api'></script>" +
-            "<script>function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'$key'," +
-            "playerVars:{autoplay:1,mute:1,controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,start:$START_AT_S,origin:'$origin'}," +
-            "events:{onReady:function(e){e.target.mute();e.target.playVideo();},onError:function(e){AndroidPreview.onError(e.data);}}});}</script></body></html>"
-        w.addJavascriptInterface(object { @android.webkit.JavascriptInterface fun onError(code: Int) { act.runOnUiThread { if (web === w) stop() } } }, "AndroidPreview")
-        web = w
-        h.addView(w, FrameLayout.LayoutParams(target.width, target.height).apply { leftMargin = box[0] - at[0]; topMargin = box[1] - at[1] })
-        w.elevation = 40f * act.resources.displayMetrics.density
+        val html = "<html><body style='margin:0;background:#000;overflow:hidden'><div id='p' style='position:fixed;inset:0'></div>" +
+            "<script src='https://www.youtube.com/iframe_api'></script><script>var pl=null;" +
+            "function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{width:'100%',height:'100%'," +
+            "playerVars:{controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,mute:1,origin:'$origin'}," +
+            "events:{onReady:function(){pl.mute();AndroidPreview.ready();},onStateChange:function(e){AndroidPreview.state(e.data);},onError:function(e){AndroidPreview.error(e.data);}}});}" +
+            "function load(id,s){if(!pl)return;pl.mute();pl.loadVideoById({videoId:id,startSeconds:s});}" +
+            "function halt(){try{pl.stopVideo();}catch(e){}}</script></body></html>"
+        w.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface fun ready() { ui.post { ready = true } }
+            @android.webkit.JavascriptInterface fun state(s: Int) { ui.post { state = s; if (s == 1) { if (playingSince == 0L) playingSince = SystemClock.elapsedRealtime() } else if (s != 3) playingSince = 0L } }
+            @android.webkit.JavascriptInterface fun error(code: Int) { ui.post { Journal.log("aperçu : lecture refusée (code $code)"); failed = shownFor; shownFor?.let { keys[it] = null } } }
+        }, "AndroidPreview")
+        p.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Bas du panneau : un léger dégradé et le titre, rien d'autre (aucune commande).
+        val shade = View(act).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, Color.parseColor("#D9000000"))) }
+        p.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (84 * d).toInt(), Gravity.BOTTOM))
+        val t = TextView(act).apply {
+            setTextColor(Color.WHITE); textSize = 17f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding((16 * d).toInt(), 0, (16 * d).toInt(), (12 * d).toInt()); setShadowLayer(6f, 0f, 1f, Color.BLACK)
+        }
+        p.addView(t, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        // Fin liseré doré : le panneau a la même allure que le focus des affiches.
+        p.foreground = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = 12f * d; setStroke((2 * d).toInt(), Ui.GOLD2) }
+        h.addView(p, FrameLayout.LayoutParams((320 * d).toInt(), (180 * d).toInt(), Gravity.TOP or Gravity.START))
+        panel = p; web = w; label = t
         w.loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
+    }
+
+    /** Taille du panneau (16:9, plus large que l'affiche) : posée avant de lancer la vidéo pour que le lecteur ait sa taille définitive. */
+    private fun prepare(item: VodItem, target: View) {
+        val h = host ?: return; val p = panel ?: return
+        val d = target.resources.displayMetrics.density
+        val w = (target.width * 2.5f).coerceIn(300f * d, (h.width * 0.46f).coerceAtLeast(300f * d)).toInt()
+        val lp = p.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != w) { lp.width = w; lp.height = w * 9 / 16; p.layoutParams = lp }
+        label?.text = listOfNotNull(item.title, item.year?.toString()).joinToString("  ·  ")
+        p.alpha = 0f; p.visibility = View.INVISIBLE
+    }
+
+    /** Centre le panneau sur l'affiche (sans sortir de l'écran), à sa position du moment : l'affiche a pu défiler depuis le choix. */
+    private fun place(item: VodItem, target: View) {
+        val h = host ?: return; val p = panel ?: return
+        val d = target.resources.displayMetrics.density
+        val box = IntArray(2); val at = IntArray(2)
+        target.getLocationInWindow(box); h.getLocationInWindow(at)
+        val cx = box[0] - at[0] + target.width / 2f; val cy = box[1] - at[1] + target.height / 2f
+        val w = p.layoutParams.width.toFloat(); val hh = p.layoutParams.height.toFloat()
+        p.translationX = (cx - w / 2f).coerceIn(16f * d, (h.width - w - 16f * d).coerceAtLeast(16f * d))
+        p.translationY = (cy - hh / 2f).coerceIn(12f * d, (h.height - hh - 12f * d).coerceAtLeast(12f * d))
+    }
+
+    private fun reveal() {
+        val p = panel ?: return
+        revealed = true
+        p.visibility = View.VISIBLE; p.alpha = 0f; p.scaleX = 0.93f; p.scaleY = 0.93f
+        p.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(DecelerateInterpolator(1.6f)).start()
     }
 }

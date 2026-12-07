@@ -127,7 +127,7 @@ class VodSettingsActivity : AppCompatActivity() {
         col.addView(card(
             choice("Activé", "Quand tu t'arrêtes quelques secondes sur une affiche, sa bande-annonce YouTube (sans le son) joue à la place de l'affiche. OK ouvre la fiche. Sur télé seulement.", prefs.trailerPreview) { prefs.trailerPreview = true; render() },
             divider(),
-            choice("Désactivé", "Les affiches restent fixes.", !prefs.trailerPreview) { prefs.trailerPreview = false; TrailerPreview.stop(); render() },
+            choice("Désactivé", "Les affiches restent fixes.", !prefs.trailerPreview) { prefs.trailerPreview = false; TrailerPreview.release(); render() },
         ))
 
         // --- Langue et connexion

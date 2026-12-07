@@ -35,7 +35,7 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class VodHomeActivity : AppCompatActivity() {
     override fun onStart() { super.onStart(); Presence.enter(this) }
-    override fun onStop() { super.onStop(); Presence.leave(); TrailerPreview.stop() }
+    override fun onStop() { super.onStop(); Presence.leave(); TrailerPreview.background() }
 
     private lateinit var prefs: Prefs
     private lateinit var root: FrameLayout
