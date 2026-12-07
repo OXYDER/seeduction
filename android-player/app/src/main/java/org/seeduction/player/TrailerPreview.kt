@@ -96,11 +96,17 @@ object TrailerPreview {
                 if (!focused() || state != 1 || failed == item.id) return@launch
                 place(item, target)
                 reveal()
-                // Le son n'arrive qu'avec l'image (la vidéo tournait muette pendant le préchargement).
+                // Le son n'arrive qu'avec l'image : la vidéo tournait à volume 0 pendant le préchargement (rallumer un son coupé en pleine lecture mettait la vidéo en pause).
                 if (Prefs(act).trailerSound) w.evaluateJavascript("sound(true)", null)
                 // 4. Tant que le membre reste dessus : jusqu'à la fin de la vidéo ou MAX_MS.
                 var waited = 0L
-                while (waited < MAX_MS && focused() && state != 0 && failed != item.id) { delay(300); waited += 300 }
+                // Garde-fou : si la lecture n'est plus en cours (pause, chargement qui traîne), on ne laisse pas voir l'interface de YouTube.
+                var badFor = 0L
+                while (waited < MAX_MS && focused() && state != 0 && failed != item.id) {
+                    delay(300); waited += 300
+                    badFor = if (state == 1) 0L else badFor + 300
+                    if (badFor >= 900) break
+                }
                 stop()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("aperçu : " + e.message); stop() }
         }
@@ -163,12 +169,12 @@ object TrailerPreview {
         }
         val origin = "https://${act.packageName}"
         val html = "<html><body style='margin:0;background:#000;overflow:hidden'><div id='p' style='position:fixed;inset:0'></div>" +
-            "<script src='https://www.youtube.com/iframe_api'></script><script>var pl=null;" +
+            "<script src='https://www.youtube.com/iframe_api'></script><script>var pl=null,want=false,tried=false,forced=false;" +
             "function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{width:'100%',height:'100%'," +
-            "playerVars:{controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,mute:1,origin:'$origin'}," +
-            "events:{onReady:function(){pl.mute();AndroidPreview.ready();},onStateChange:function(e){AndroidPreview.state(e.data);},onError:function(e){AndroidPreview.error(e.data);}}});}" +
-            "function load(id,s){if(!pl)return;pl.mute();pl.loadVideoById({videoId:id,startSeconds:s});}" +
-            "function halt(){try{pl.mute();pl.stopVideo();}catch(e){}}function sound(on){try{if(on){pl.setVolume(70);pl.unMute();}else{pl.mute();}}catch(e){}}</script></body></html>"
+            "playerVars:{controls:0,disablekb:1,fs:0,modestbranding:1,rel:0,playsinline:1,iv_load_policy:3,origin:'$origin'}," +
+            "events:{onReady:function(){pl.unMute();pl.setVolume(0);AndroidPreview.ready();},onStateChange:function(e){AndroidPreview.state(e.data);if(e.data==2&&want){if(!tried){tried=true;pl.playVideo();}else{pl.mute();forced=true;pl.playVideo();}}},onError:function(e){AndroidPreview.error(e.data);}}});}" +
+            "function load(id,s){if(!pl)return;want=true;tried=false;pl.setVolume(0);pl.loadVideoById({videoId:id,startSeconds:s});}" +
+            "function halt(){want=false;try{pl.setVolume(0);pl.stopVideo();}catch(e){}}function sound(on){try{if(forced)return;pl.setVolume(on?70:0);}catch(e){}}</script></body></html>"
         w.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface fun ready() { ui.post { ready = true } }
             @android.webkit.JavascriptInterface fun state(s: Int) { ui.post { state = s; if (s == 1) { if (playingSince == 0L) playingSince = SystemClock.elapsedRealtime() } else if (s != 3) playingSince = 0L } }
