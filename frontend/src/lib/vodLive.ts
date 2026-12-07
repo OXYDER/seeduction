@@ -11,7 +11,11 @@ export function backgroundWarning(d: Device): string | null {
     : d.canOpenAlone === false
       ? (d.kind === 'tv' ? "Cet appareil n'autorise pas Seeduction TV à s'ouvrir tout seul : rien ne s'affichera probablement." : "Une notification apparaîtra sur l'appareil : il faudra la toucher pour lancer la lecture.")
       : "Selon ses réglages, la lecture s'ouvrira par-dessus ce qui est à l'écran, ou rien ne s'affichera.";
-  return `Seeduction TV est en arrière-plan sur « ${deviceLabel(d)} » : quelqu'un utilise peut-être autre chose. ${effect}`;
+  // Ce qui se passe dans Seeduction TV : une lecture en cours (ou en pause) se remplace ; sans lecture, quelqu'un se sert peut-être quand même de l'appareil pour autre chose.
+  const state = d.playing
+    ? `Seeduction TV est en arrière-plan sur « ${deviceLabel(d)} » et ${d.playing.paused ? 'a une lecture en pause' : 'lit quelque chose'} : « ${d.playing.title} ». L'envoi la remplacera.`
+    : `Seeduction TV est en arrière-plan sur « ${deviceLabel(d)} » et ne lit rien pour l'instant, mais quelqu'un se sert peut-être de l'appareil.`;
+  return `${state} ${effect}`;
 }
 export interface VodPromo { movies: number; series: number; fresh: number; hoursWeek: number; covers: string[]; watchingNow: number }
 export interface VodStatus { eligible: boolean; reason: string | null; label: string | null; rule: string; blocked?: string | null; /** Fin de l'ouverture à tous (accès temporaire seulement). */ until?: string | null; /** Le compte s'est déjà servi de l'application (null : pas d'accès). */ appUsed?: boolean | null; promo: VodPromo | null }
