@@ -131,13 +131,12 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     fun savePeers(hash: String, peers: List<Pair<String, Int>>) {
         val f = peersFile(hash) ?: return
         if (peers.isEmpty()) return
-        try { f.parentFile?.mkdirs(); f.writeText(peers.take(30).joinToString("
-") { it.first + "	" + it.second }) } catch (_: Throwable) { /* pas bloquant */ }
+        try { f.parentFile?.mkdirs(); f.writeText(peers.take(30).joinToString("\n") { it.first + "\t" + it.second }) } catch (_: Throwable) { /* pas bloquant */ }
     }
 
     /** Les partageurs retenus à la dernière annonce réussie (vide s'il n'y en a pas). */
     fun knownPeers(hash: String): List<Pair<String, Int>> = try {
-        peersFile(hash)?.takeIf { it.exists() }?.readLines()?.mapNotNull { l -> l.split('	').takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@let null) } } ?: emptyList()
+        peersFile(hash)?.takeIf { it.exists() }?.readLines()?.mapNotNull { l -> val a = l.split('\t'); val port = a.getOrNull(1)?.toIntOrNull(); if (a.size == 2 && port != null) a[0] to port else null } ?: emptyList()
     } catch (_: Throwable) { emptyList() }
 
     fun forgetPeers(hash: String) { peersFile(hash)?.delete() }
