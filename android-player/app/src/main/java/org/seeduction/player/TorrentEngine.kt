@@ -96,6 +96,9 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         // Souvent un seul partageur : on le recontacte vite après une coupure et on ne l'abandonne pas au bout de trois essais.
         sp.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 5)
         sp.setInteger(settings_pack.int_types.max_failcount.swigValue(), 20)
+        // Débit plus régulier : plus d'écritures en attente avant de ralentir les partageurs (disques lents des téléviseurs) et de plus grands tampons réseau.
+        sp.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 8 * 1024 * 1024)
+        sp.setInteger(settings_pack.int_types.recv_socket_buffer_size.swigValue(), 1024 * 1024)
         // Alertes utiles : erreurs, tracker, connexions, état (pour expliquer à l'écran pourquoi aucun pair n'arrive).
         sp.setInteger(settings_pack.int_types.alert_mask.swigValue(), 1 or 8 or 16 or 32 or 64)
         sm.addListener(object : AlertListener {
@@ -339,6 +342,16 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             if (System.currentTimeMillis() > until) { Journal.log("écriture sur le disque non confirmée"); return }
             Thread.sleep(10)
         }
+    }
+
+    /** Octets déjà reçus d'affilée à partir de la position (Long.MAX_VALUE : tout jusqu'à la fin du fichier est arrivé). Sert à savoir combien de secondes d'avance a la lecture. */
+    fun aheadBytes(handle: TorrentHandle, map: FileMap, pos: Long): Long {
+        var p = map.pieceAt(pos)
+        val last = map.lastPiece
+        var scanned = 0
+        while (p <= last && scanned < 16_384 && handle.havePiece(p)) { p++; scanned++ }
+        if (p > last) return Long.MAX_VALUE
+        return (map.pieceStart(p) - pos).coerceAtLeast(0)
     }
 
     /** Début du fichier + dernier morceau (l'index d'un .mkv / .mp4 est souvent à la fin) : prêts pour lancer la lecture ? Renvoie la part prête, de 0 à 1. */

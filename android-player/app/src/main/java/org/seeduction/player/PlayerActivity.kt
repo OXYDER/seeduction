@@ -109,6 +109,9 @@ class PlayerActivity : AppCompatActivity() {
         lastEntryId = null
     }
     private var userSeeking = false
+    /** Pause décidée par l'application (réserve épuisée) : reprise automatique quand la mémoire tampon est confortable. */
+    private var smartPaused = false
+    private var quickBuffer = true
     private var lengthMs = 0L
     private var skip: SkipSegments? = null
     // Chapitres du fichier : traits sur la barre, bande « Chapitres », aperçu pendant qu'on cherche un moment
@@ -704,6 +707,8 @@ class PlayerActivity : AppCompatActivity() {
                 seek.progress = (pos * 1000 / lengthMs).toInt().coerceIn(0, 1000)
                 timeText.text = timeLine(pos)
             }
+            if (previous >= 0 && Math.abs(pos - previous) > 4000) quickBuffer = true // saut dans le film : pas de longue attente
+            smartBuffer(svc, info, mp, pos)
             updateSkip(pos)
             shootChapter(pos)
             if (controls.visibility == View.VISIBLE) {
@@ -728,6 +733,25 @@ class PlayerActivity : AppCompatActivity() {
         val dur = (lengthMs / 1000).toInt()
         if (sec > 0) Prefs(this).savePosition(i.torrentId, i.fileIndex, sec)
         if (i.passkey != null && i.torrentId != null && sec > 0) { val profile = Prefs(this).profileId; AppScope.scope.launch { SiteApi.watching(i.passkey, i.torrentId, i.fileIndex, sec, dur, profile, playing) }; Unit }
+    }
+
+    /**
+     * Mémoire tampon intelligente : si la lecture rattrape le téléchargement, on met en pause (avec l'indicateur de chargement) et on repart quand une réserve confortable
+     * est arrivée, au lieu de saccader. Seule la pause décidée ici est reprise automatiquement ; celle du membre n'est jamais touchée.
+     */
+    private suspend fun smartBuffer(svc: TorrentService, info: SessionInfo, mp: MediaPlayer, pos: Long) {
+        if (lengthMs <= 0 || userSeeking || loading.visibility == View.VISIBLE || Prefs(this).playerMode == PlayerMode.EXTERNAL) return
+        val st = withContext(Dispatchers.Default) { svc.stats(info.id) } ?: return
+        val bytesPerSec = st.fileSize / (lengthMs / 1000.0)
+        val filePos = (pos.toDouble() / lengthMs * st.fileSize).toLong().coerceIn(0, st.fileSize)
+        val ahead = withContext(Dispatchers.Default) { svc.aheadBytes(info.id, filePos) }
+        val aheadSeconds = if (ahead == Long.MAX_VALUE || st.finished) Double.POSITIVE_INFINITY else ahead / bytesPerSec
+        val high = if (quickBuffer) SmartBuffer.QUICK_HIGH else SmartBuffer.high(st.downRate.toLong(), bytesPerSec)
+        when (SmartBuffer.decide(mp.isPlaying, smartPaused, aheadSeconds, high)) {
+            BufferAction.PAUSE -> { smartPaused = true; mp.pause(); bufferSpinner.visibility = View.VISIBLE; flash("Mémoire tampon… la lecture reprend toute seule"); Journal.log("mémoire tampon : pause (avance " + aheadSeconds.toInt() + " s, débit " + st.downRate / 1024 + " Ko/s, pairs " + st.peers + ")") }
+            BufferAction.RESUME -> { smartPaused = false; quickBuffer = false; mp.play(); Journal.log("mémoire tampon : reprise") }
+            BufferAction.NONE -> if (smartPaused) bufferSpinner.visibility = View.VISIBLE else if (aheadSeconds > SmartBuffer.QUICK_HIGH) quickBuffer = false
+        }
     }
 
     // ------------------------------------------------------------------ chapitres
@@ -870,6 +894,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun togglePause() {
         val mp = player ?: return
+        smartPaused = false // un geste du membre l'emporte sur la reprise automatique
         if (mp.isPlaying) mp.pause() else mp.play()
         showControls()
     }

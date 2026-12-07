@@ -51,3 +51,31 @@ fun rescueAt(ticks: Int, played: Boolean): Rescue {
     return if (played) when (ticks % 20) { 2, 8 -> Rescue.RECONNECT; 4 -> Rescue.ANNOUNCE; 12 -> Rescue.RESTART; else -> Rescue.NONE }
     else when (ticks % 200) { 10 -> Rescue.RECONNECT; 30 -> Rescue.ANNOUNCE; 60 -> Rescue.RESTART; else -> Rescue.NONE }
 }
+
+// ------------------------------------------------------------------ mémoire tampon intelligente (lecture qui rattrape le téléchargement)
+
+enum class BufferAction { NONE, PAUSE, RESUME }
+
+/**
+ * Quand le téléchargement n'avance pas plus vite que la lecture, l'image rattrape les données et saccade sans fin. On préfère une vraie pause : on s'arrête quand il reste
+ * moins de `LOW` secondes d'avance, et on ne repart que lorsque la réserve est confortable. `aheadSeconds` : secondes de film déjà reçues devant la position
+ * (infini si tout est reçu jusqu'à la fin).
+ */
+object SmartBuffer {
+    const val LOW = 8.0
+    const val QUICK_HIGH = 15.0 // début de lecture ou après un saut : on ne fait pas attendre longtemps
+
+    /** Réserve à atteindre avant de repartir : plus grande quand la vitesse de téléchargement ne suffit pas au débit de la vidéo (moins de pauses, mais plus longues). */
+    fun high(downBytesPerSec: Long, videoBytesPerSec: Double): Double {
+        if (videoBytesPerSec <= 0) return 45.0
+        if (downBytesPerSec <= 0) return 60.0
+        val ratio = downBytesPerSec / videoBytesPerSec
+        return when { ratio >= 1.5 -> 30.0; ratio >= 1.0 -> 45.0; ratio >= 0.6 -> 90.0; else -> 120.0 }
+    }
+
+    fun decide(playing: Boolean, smartPaused: Boolean, aheadSeconds: Double, highSeconds: Double): BufferAction = when {
+        smartPaused && aheadSeconds >= highSeconds -> BufferAction.RESUME
+        !smartPaused && playing && aheadSeconds < LOW -> BufferAction.PAUSE
+        else -> BufferAction.NONE
+    }
+}

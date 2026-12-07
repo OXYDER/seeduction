@@ -303,6 +303,9 @@ class TorrentService : Service(), StreamSource {
 
     fun prebuffer(id: String): Float = entries[id]?.let { engine.prebuffer(it.handle, it.map) } ?: 0f
 
+    /** Octets reçus d'affilée à partir de la position (voir TorrentEngine.aheadBytes). */
+    fun aheadBytes(id: String, pos: Long): Long = entries[id]?.let { engine.aheadBytes(it.handle, it.map, pos) } ?: 0L
+
     fun stats(id: String): SessionStats? = entries[id]?.let { engine.stats(it.handle, it.map, it.paused) }
 
     // ------------------------------------------------------------------ « Mes téléchargements »
