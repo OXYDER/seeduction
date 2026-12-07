@@ -1297,9 +1297,11 @@ case "${1:-}" in
 import sys
 p = sys.argv[1]
 with open(p) as f: s = f.read()
-i = s.rfind("\\n}")
-if i >= 0:
-    bloc = """
+i = s.rfind("\n}")
+if i < 0:
+    print("!! Impossible de trouver la fin du bloc server Nginx : route /archives/ non ajoutée.")
+    sys.exit(1)
+bloc = """
     location /archives/ {
         alias /var/lib/relais-live/archives/;
         add_header Cache-Control "no-cache";
@@ -1307,8 +1309,8 @@ if i >= 0:
         types { application/vnd.apple.mpegurl m3u8; video/mp2t ts; }
     }
 """
-    s = s[:i] + "\\n" + bloc + s[i:]
-    with open(p, "w") as f: f.write(s)
+s = s[:i] + "\n" + bloc + s[i:]
+with open(p, "w") as f: f.write(s)
 PYTHON
       nginx -t >/dev/null 2>&1 && systemctl reload nginx || echo "!! Vérifie la configuration Nginx : la route des archives n'a pas pu être activée."
     fi
