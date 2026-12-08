@@ -1009,9 +1009,16 @@ export class VodService {
     const r = nextEpisode(st.best.map((e) => ({ season: e.season!, episode: e.episode! })), curRef, st.sizes);
     const nextSrc = r.next ? st.best.find((e) => e.season === r.next!.season && e.episode === r.next!.episode) : null;
     const missing = await Promise.all(r.missing.map(async (m) => ({ ...m, label: episodeLabel(m.season, m.episode), request: await this.requestState(viewer.accountId, st.title, m) })));
+    // Image d'aperçu, titre et résumé de l'épisode suivant (copiés sur Seeduction : la carte « épisode suivant » du lecteur les montre).
+    let info: { title?: string | null; overview?: string | null; image?: string | null; runtime?: number | null } | null = null;
+    if (nextSrc && st.t.metaSource && st.t.metaExternalId) {
+      const m = metaOf(st.t);
+      const found = await this.episodeInfo.lookup({ source: st.t.metaSource, externalId: st.t.metaExternalId, imdbId: typeof m.imdbId === 'string' ? m.imdbId : null, title: titleOf(st.t), year: st.t.year ?? null }, [nextSrc.season as number]).catch(() => new Map());
+      info = found.get(`${nextSrc.season}:${nextSrc.episode}`) ?? null;
+    }
     return {
       status: r.status, show: st.title, cover: st.cover, current: { ...curRef, label: episodeLabel(curRef.season, curRef.episode) },
-      next: nextSrc ? { season: nextSrc.season, episode: nextSrc.episode, label: episodeLabel(nextSrc.season, nextSrc.episode), torrentId: nextSrc.torrentId, fileIndex: nextSrc.fileIndex, health: vodHealth(nextSrc.seeders) } : null,
+      next: nextSrc ? { season: nextSrc.season, episode: nextSrc.episode, label: episodeLabel(nextSrc.season, nextSrc.episode), torrentId: nextSrc.torrentId, fileIndex: nextSrc.fileIndex, health: vodHealth(nextSrc.seeders), name: info?.title ?? null, overview: info?.overview ?? null, still: info?.image ?? null, runtime: info?.runtime ?? null } : null,
       missing,
     };
   }

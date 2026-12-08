@@ -135,6 +135,8 @@ class PlayerActivity : AppCompatActivity() {
     private var showSub = ""
     private var curSeason: Int? = null
     private var pendingNext: NextResult? = null
+    /** La carte « épisode suivant » / « ça pourrait te plaire », offerte au début du générique (voir EndOffer). */
+    private val endOffer by lazy { EndOffer(this, findViewById<View>(R.id.nextBanner).parent as ViewGroup, { r -> playNextRef(r) }, { item -> openItem(item) }) }
     private var nextJob: Job? = null
     private var rate = 1f
     private var brightness = -1f
@@ -281,7 +283,7 @@ class PlayerActivity : AppCompatActivity() {
         val forced = i.getIntExtra(EXTRA_START, -1).takeIf { it >= 0 }
         val forcedDuration = i.getIntExtra(EXTRA_OLD_DURATION, 0)
         findViewById<View>(R.id.next).visibility = if (series) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.nextBanner).visibility = View.GONE; findViewById<View>(R.id.voteBox).visibility = View.GONE; nextJob?.cancel()
+        findViewById<View>(R.id.nextBanner).visibility = View.GONE; findViewById<View>(R.id.voteBox).visibility = View.GONE; nextJob?.cancel(); endOffer.reset()
         if (token == null && existing == null) { showError("Aucune lecture à ouvrir : clique sur « Ouvrir dans le lecteur Seeduction » depuis le site."); return }
         loadJob?.cancel()
         releasePlayer()
@@ -626,6 +628,7 @@ class PlayerActivity : AppCompatActivity() {
             MediaPlayer.Event.EndReached -> {
                 if (resumeAfterCut()) return
                 watchedToEnd = true
+                endOffer.hide()
                 info?.let { Prefs(this).savePosition(it.torrentId, it.fileIndex, 0) }
                 sendPing(finalPosition = true, playing = false)
                 if (series) resolveNext(auto = true) else endOfFilm()
@@ -721,6 +724,7 @@ class PlayerActivity : AppCompatActivity() {
             if (previous >= 0 && Math.abs(pos - previous) > 4000) quickBuffer = true // saut dans le film : pas de longue attente
             smartBuffer(svc, info, mp, pos)
             updateSkip(pos)
+            endOffer.update(info, series, pos, lengthMs, skip?.credits?.startMs) { r -> scope != "season" || curSeason == null || r.next?.season == curSeason }
             shootChapter(pos)
             if (controls.visibility == View.VISIBLE) {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
@@ -876,7 +880,7 @@ class PlayerActivity : AppCompatActivity() {
         val mode = when {
             s == null || len <= 0 || loading.visibility == View.VISIBLE -> 0
             intro != null && pos >= intro.startMs && pos < (intro.endMs ?: 0L) - 1500 -> 1
-            credits != null && pos >= credits.startMs && pos < len - 3000 -> 2
+            credits != null && pos >= credits.startMs && pos < len - 3000 && !endOffer.isShown -> 2 // la carte de fin prend la place du bouton
             // Aucun repère d'intro : un saut simple, proposé avec les commandes pendant les premières minutes (OK, puis haut, à la télécommande).
             intro == null && controls.visibility == View.VISIBLE && aheadOffered(pos, len) -> 3
             else -> 0
@@ -931,6 +935,8 @@ class PlayerActivity : AppCompatActivity() {
      * gauche/droite = ±10 s (plus long en maintenant), haut/bas = afficher les commandes. Les touches multimédia pause/lecture agissent tout de suite.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // Retour pendant que la carte de fin est affichée : on la ferme (elle ne revient pas pour cette lecture) au lieu de quitter le lecteur.
+        if (keyCode == KeyEvent.KEYCODE_BACK && endOffer.isShown) { endOffer.dismiss(); return true }
         if (player == null || loading.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
         val visible = controls.visibility == View.VISIBLE
         // un bouton « Passer… » est affiché : OK le déclenche tout de suite (comme sur les grandes plateformes)
@@ -1143,6 +1149,7 @@ class PlayerActivity : AppCompatActivity() {
         val n = r.next ?: return
         val token = Prefs(this).vodToken ?: return
         nextJob?.cancel()
+        endOffer.hide()
         findViewById<View>(R.id.nextBanner).visibility = View.GONE
         findViewById<View>(R.id.voteBox).visibility = View.GONE
         val sub = "Saison ${n.season} · Épisode ${n.episode}"

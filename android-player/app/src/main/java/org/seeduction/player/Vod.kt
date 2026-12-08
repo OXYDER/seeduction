@@ -102,7 +102,7 @@ class VodTitle(
 /** Un épisode qui manque, avec l'état de la demande déjà faite sur le site (« mine », « others » ou aucune). */
 class MissingEpisode(val season: Int, val episode: Int, val requestState: String?, val requestAt: String?)
 
-class NextRef(val season: Int, val episode: Int, val torrentId: String, val fileIndex: Int)
+class NextRef(val season: Int, val episode: Int, val torrentId: String, val fileIndex: Int, val name: String? = null, val still: String? = null)
 
 /** L'épisode suivant d'une série : « next » (le bon), « gap » (il en manque avant le suivant disponible), « missing » (le suivant n'existe pas encore sur le site), « end ». */
 class NextResult(val status: String, val show: String, val cover: String?, val curSeason: Int?, val curEpisode: Int?, val next: NextRef?, val missing: List<MissingEpisode>)
@@ -379,7 +379,7 @@ object VodApi {
         val ms = o.optJSONArray("missing") ?: JSONArray()
         NextResult(
             o.optString("status", "end"), o.optString("show"), o.str("cover"), cur?.intOrNull("season"), cur?.intOrNull("episode"),
-            n?.let { NextRef(it.optInt("season"), it.optInt("episode"), it.getString("torrentId"), it.optInt("fileIndex")) },
+            n?.let { NextRef(it.optInt("season"), it.optInt("episode"), it.getString("torrentId"), it.optInt("fileIndex"), it.str("name"), it.str("still")) },
             (0 until ms.length()).map { val m = ms.getJSONObject(it); val r = m.optJSONObject("request"); MissingEpisode(m.optInt("season"), m.optInt("episode"), r?.str("state"), r?.str("at")) },
         )
     }

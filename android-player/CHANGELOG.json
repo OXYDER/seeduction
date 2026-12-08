@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.15",
+    "date": "2026-12-08",
+    "notes": [
+      "Fin d'un épisode : l'épisode suivant est offert avec son image, son numéro et son titre, au début du générique quand on le connaît (sinon 45 secondes avant la fin), avec « Lire maintenant » ou « Rester sur le générique ». Fin d'un film (ou du dernier épisode d'une série) : quelques titres dans tes goûts sont offerts de la même façon, 2 min 30 avant la fin ou au début du générique. Retour ferme la carte ; si tu ne fais rien, la fin habituelle suit comme avant."
+    ]
+  },
+  {
     "version": "1.18.14",
     "date": "2026-12-08",
     "notes": [
