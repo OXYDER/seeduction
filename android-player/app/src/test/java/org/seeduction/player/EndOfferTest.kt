@@ -1,6 +1,7 @@
 package org.seeduction.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EndOfferTest {
@@ -28,5 +29,17 @@ class EndOfferTest {
         assertEquals(len - 45_000, offerTriggerMs(len, null, series = true))
         assertEquals(Long.MAX_VALUE, offerTriggerMs(4 * 60_000L, null, series = true))
         assertEquals(len * 3 / 4, offerTriggerMs(len, len / 2, series = true).coerceAtLeast(len * 3 / 4))
+    }
+
+    @Test fun filmRowAlwaysFitsItsShareOfTheScreen() {
+        // télé / tablette en paysage (2000 x 1077 px, 3x) et téléphone en portrait (1080 x 2200, 3x)
+        for ((w, h, frac) in listOf(Triple(2000, 1077, 0.5f), Triple(1920, 1080, 0.5f), Triple(1080, 2200, 0.92f))) {
+            for (n in 1..4) {
+                val c = filmCardWidth(w, h, n, frac, 102, 36)
+                assertTrue("affiche trop grande ($c px, $n titres, écran $w x $h)", n * (c + 36) + 102 <= w * frac + 1)
+                assertTrue("affiche trop haute", c * 1.5f <= h * 0.36f + 1)
+                assertTrue("affiche trop petite", c >= 60)
+            }
+        }
     }
 }

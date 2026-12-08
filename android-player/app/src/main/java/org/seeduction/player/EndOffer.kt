@@ -24,6 +24,17 @@ fun offerTriggerMs(lengthMs: Long, creditsStartMs: Long?, series: Boolean): Long
 }
 
 /**
+ * Largeur d'une affiche de la carte « Ça pourrait te plaire » : la rangée entière tient dans la part de l'écran réservée à la carte (`panelFraction`),
+ * et l'affiche (2:3) ne dépasse pas 36 % de la hauteur de l'écran. `padPx` : marges de la carte ; `gapPx` : espace entre deux affiches.
+ */
+fun filmCardWidth(screenW: Int, screenH: Int, count: Int, panelFraction: Float, padPx: Int, gapPx: Int): Int {
+    val n = count.coerceAtLeast(1)
+    val byWidth = ((screenW * panelFraction).toInt() - padPx - n * gapPx) / n
+    val byHeight = (screenH * 0.36f / 1.5f).toInt()
+    return minOf(byWidth, byHeight).coerceAtLeast(60)
+}
+
+/**
  * Carte offerte pendant la fin de la lecture, avant la fin du générique : pour un épisode, le suivant avec l'image de l'épisode ;
  * pour un film (ou le dernier épisode d'une série), quelques titres dans les goûts du membre. Les données sont demandées un peu avant, pour qu'elle apparaisse tout de suite.
  * Ne revient pas une fois fermée ; si le membre ne fait rien, la fin de lecture habituelle (compte à rebours, note, « Et maintenant ? ») suit comme avant.
@@ -92,7 +103,7 @@ class EndOffer(
         orientation = LinearLayout.VERTICAL
         background = roundRect(Ui.SURFACE, act.dpf(14f), Ui.LINE, act.dp(1))
         setPadding(act.dp(14), act.dp(12), act.dp(14), act.dp(14))
-        layoutParams = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(act.dp(24), act.dp(24), act.dp(24), act.dp(24)) }
+        layoutParams = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(act.dp(24), act.dp(24), act.dp(24), act.dp(96)) } // le bas reste libre pour les commandes (audio, vitesse, format...)
         alpha = 0f
         elevation = act.dpf(10f)
     }
@@ -106,7 +117,7 @@ class EndOffer(
 
     private fun showEpisode(r: NextResult) {
         val n = r.next ?: return
-        val box = panel((act.screenW() * (if (act.isTv()) 0.34f else 0.62f)).toInt())
+        val box = panel(if (act.wide()) minOf((act.screenW() * 0.34f).toInt(), (act.screenH() * 0.6f).toInt()) else (act.screenW() * 0.62f).toInt())
         box.addView(act.label("ÉPISODE SUIVANT", 11f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.12f; setPadding(0, 0, 0, act.dp(8)) })
         val frame = FrameLayout(act).apply {
             outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, act.dpf(8f)) } }
@@ -133,8 +144,7 @@ class EndOffer(
 
     private fun showFilms(items: List<VodItem>) {
         val shown = items.take(4)
-        val tv = act.isTv()
-        val cardW = (act.screenW() * (if (tv) 0.115f else 0.26f)).toInt()
+        val cardW = filmCardWidth(act.screenW(), act.screenH(), shown.size, if (act.wide()) 0.5f else 0.92f, act.dp(28) + act.dp(6), act.dp(12))
         val box = panel(ViewGroup.LayoutParams.WRAP_CONTENT)
         box.addView(act.label("ÇA POURRAIT TE PLAIRE", 11f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.12f; setPadding(0, 0, 0, act.dp(10)) })
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(0, act.dp(6), act.dp(6), act.dp(6)) }

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.18",
+    "date": "2026-12-08",
+    "notes": [
+      "Carte de fin « Ça pourrait te plaire » / « Épisode suivant » : elle s'adapte maintenant à la taille de l'écran (les 4 affiches tiennent côte à côte, le titre n'est plus coupé) et ne recouvre plus les boutons du bas (audio, vitesse, format, transférer)."
+    ]
+  },
+  {
     "version": "1.18.17",
     "date": "2026-12-08",
     "notes": [
