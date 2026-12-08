@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.13",
+    "date": "2026-12-08",
+    "notes": [
+      "Démarrage plus rapide des titres déjà commencés : quand tu t'arrêtes un instant sur une affiche ou une page de titre, l'application ouvre à l'avance la connexion aux derniers partageurs et reçoit le début de l'endroit où tu en étais. Rien n'est déclaré au site (ni annonce, ni compteur, ni activité visible), le débit est limité, seulement en Wi-Fi, jamais pendant une lecture ni pour la section XXX, et ça s'arrête après 30 secondes."
+    ]
+  },
+  {
     "version": "1.18.12",
     "date": "2026-12-08",
     "notes": [

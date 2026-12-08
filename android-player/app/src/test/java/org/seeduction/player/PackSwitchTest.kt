@@ -96,4 +96,14 @@ class PackSwitchTest {
         println("PACK épisode suivant (fichier ignoré d'abord) : $ms ms")
         assertTrue("trop lent : $ms ms", ms < 2_000)
     }
+
+    /** Un titre préchargé en silence (débit limité) est repris tel quel par la vraie lecture, sans limite de débit. */
+    @Test fun aWarmedTorrentIsAdoptedWithoutTheSpeedLimit() {
+        val e1 = indexOf("e1.mkv")
+        val warm = engine.add(bytes, e1, listOf(TcpEndpoint("127.0.0.1", seederPort)))
+        warm.downloadLimit = 1_000_000
+        val played = engine.add(bytes, e1)
+        org.junit.Assert.assertEquals(0, played.downloadLimit)
+        org.junit.Assert.assertTrue(played.isValid)
+    }
 }

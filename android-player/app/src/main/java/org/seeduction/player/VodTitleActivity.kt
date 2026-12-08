@@ -57,7 +57,7 @@ class VodTitleActivity : AppCompatActivity() {
     }
 
     override fun onStart() { super.onStart(); Presence.enter(this) }
-    override fun onStop() { super.onStop(); Presence.leave() }
+    override fun onStop() { super.onStop(); Presence.leave(); Prewarm.focus(this, null, 0, null, false) }
 
     override fun onResume() {
         super.onResume()
@@ -65,6 +65,19 @@ class VodTitleActivity : AppCompatActivity() {
         // L'application a été quittée : la fiche d'un titre protégé se cache jusqu'au NIP.
         if (data?.adult == true && !AdultGate.isOpen) { data = null; showLoader() }
         load()
+    }
+
+    /** La page d'un titre déjà commencé prépare sa lecture (voir Prewarm) : l'épisode ou la version qui serait lancé par « Lecture ». */
+    private fun prewarmFor(t: VodTitle) {
+        if (t.adult) return
+        if (t.kind == "serie" && t.episodes.isNotEmpty()) {
+            val e = t.episodes.firstOrNull { it.percent != null && it.percent in 1..98 } ?: return
+            val o = e.options.firstOrNull { it.percent != null && it.percent in 1..98 }
+            Prewarm.focus(this, o?.torrentId ?: e.torrentId, o?.fileIndex ?: e.fileIndex, e.percent, true)
+        } else {
+            val v = t.versions.firstOrNull { it.percent != null && it.percent in 1..98 } ?: return
+            Prewarm.focus(this, v.id, v.fileIndex, v.percent, true)
+        }
     }
 
     private fun load() {
@@ -81,6 +94,7 @@ class VodTitleActivity : AppCompatActivity() {
                 val t = VodApi.title(token, id, mbps, prefs.audioPref)
                 val first = data == null
                 data = t
+                prewarmFor(t)
                 community = t.community
                 inList = t.inList
                 if (season == null) season = (t.episodes.firstOrNull { it.percent != null && it.percent < 92 } ?: t.episodes.firstOrNull())?.season

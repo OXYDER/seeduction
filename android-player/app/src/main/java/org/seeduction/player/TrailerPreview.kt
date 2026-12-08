@@ -63,6 +63,7 @@ object TrailerPreview {
 
     /** À brancher sur le focus d'une affiche : `target` est la partie « image » de la carte. */
     fun focusChanged(item: VodItem, card: View, target: View, has: Boolean) {
+        if (!item.adult) Prewarm.focus(card.context, item.playTorrentId, item.playFileIndex, item.percent, has)
         if (!has) { if (shownFor == item.id || job != null) stop(); return }
         stop()
         val act = activity ?: return

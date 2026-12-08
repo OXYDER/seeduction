@@ -318,6 +318,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         if (existing != null && existing.isValid) {
             existing.filePriority(fileIndex, Priority.TOP_PRIORITY)
             ignoreOthers(existing, fileIndex)
+            try { existing.downloadLimit = 0 } catch (_: Throwable) { /* pas bloquant */ } // un préchargement silencieux avait limité le débit
             existing.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
             wantedFiles[existing.infoHash().toHex()] = setOf(fileIndex)
             muted.remove(existing.infoHash().toHex())

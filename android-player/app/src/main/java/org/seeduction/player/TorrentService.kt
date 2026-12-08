@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -93,6 +94,11 @@ class TorrentService : Service(), StreamSource {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_PREWARM) {
+            val tid = intent.getStringExtra("torrentId"); val fi = intent.getIntExtra("fileIndex", 0); val fraction = intent.getDoubleExtra("fraction", 0.0)
+            if (tid != null) scope.launch(Dispatchers.IO) { try { prewarm(tid, fi, fraction) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("préchargement : " + e.message) } }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP_ALL) {
             known.keys.toList().forEach { pause(it, true) }
             stopSelfIfIdle(force = true)
@@ -450,6 +456,52 @@ class TorrentService : Service(), StreamSource {
 
     // ------------------------------------------------------------------ vie du service
 
+    // ------------------------------------------------------------------ préchargement silencieux
+
+    /** Le titre préparé d'avance (hash, handle) : un seul à la fois, jamais déclaré au site. */
+    @Volatile private var warm: Pair<String, TorrentHandle>? = null
+    private var warmJob: Job? = null
+
+    /**
+     * Quand le membre s'arrête sur un titre déjà commencé sur cet appareil, la connexion aux derniers partageurs connus est ouverte et le début de l'endroit où il en était est reçu à l'avance :
+     * la lecture démarre alors presque tout de suite. Rien n'est jamais déclaré au site : aucune annonce au tracker, aucune demande de lecture, aucun compteur (les octets reçus ne sont pas
+     * comptés : l'annonce de la vraie lecture repart de zéro). Débit limité, Wi-Fi seulement, jamais pendant une lecture, jamais la section XXX, 30 s au plus, un seul titre à la fois.
+     */
+    private fun prewarm(torrentId: String, fileIndex: Int, fraction: Double) {
+        if (playbackActive() || !isUnmetered(this) || saveDir.usableSpace < 2L * 1024 * 1024 * 1024) return
+        synchronized(lock) {
+            val s = known.values.filter { it.torrentId == torrentId && it.fileIndex == fileIndex && !it.adult }.maxByOrNull { it.usedAt } ?: return
+            // Fichier complet : rien à préparer. Torrent déjà chargé (partage ou épisode juste vu) : sa connexion existe déjà.
+            if (s.completedAt > 0 || entries.values.any { it.info.infoHash == s.infoHash } || warm?.first == s.infoHash) return
+            endWarm()
+            // Sans partageurs retenus, il faudrait interroger le tracker, donc se déclarer : on s'abstient.
+            if (engine.knownPeers(s.infoHash).isEmpty()) return
+            val bytes = torrentCopy(s.id).takeIf { it.exists() }?.readBytes() ?: return
+            val h = engine.add(bytes, fileIndex)
+            try { h.downloadLimit = 1_000_000; h.uploadLimit = 16 * 1024 } catch (_: Throwable) { /* pas bloquant */ }
+            val map = FileMap(h.torrentFile(), fileIndex)
+            engine.aimAt(h, map, fraction.coerceIn(0.0, 0.98))
+            engine.primePrebuffer(h, map)
+            warm = s.infoHash to h
+            Journal.log("préchargement silencieux (aucune annonce)")
+            val hash = s.infoHash
+            warmJob = scope.launch { delay(30_000); synchronized(lock) { if (warm?.first == hash) endWarm() } }
+        }
+    }
+
+    /** Arrête le préchargement en cours, sauf si une vraie lecture a repris ce torrent entre-temps. */
+    private fun endWarm() {
+        val (hash, h) = warm ?: return
+        warm = null; warmJob?.cancel(); warmJob = null
+        if (entries.values.any { it.info.infoHash == hash }) return
+        scope.launch(Dispatchers.IO) {
+            engine.saveResume(h) // ce qui est arrivé n'est pas retéléchargé
+            delay(800)
+            synchronized(lock) { if (entries.values.none { it.info.infoHash == hash }) engine.remove(h) }
+            stopSelfIfIdle()
+        }
+    }
+
     /** Le service doit survivre à l'écran qui s'en sert : (re)démarré au premier plan. */
     private fun keepAlive() {
         try {
@@ -459,7 +511,7 @@ class TorrentService : Service(), StreamSource {
     }
 
     private fun stopSelfIfIdle(force: Boolean = false) {
-        if (force || (!restoring && playingId == null && entries.values.all { it.info.stopped })) {
+        if (force || (!restoring && playingId == null && warm == null && entries.values.all { it.info.stopped })) {
             Journal.log("plus rien à partager : arrêt du service")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -557,6 +609,17 @@ class TorrentService : Service(), StreamSource {
         const val CHANNEL = "partage"
         const val NOTIF_ID = 42
         const val ACTION_STOP_ALL = "org.seeduction.player.STOP_ALL"
+        const val ACTION_PREWARM = "org.seeduction.player.PREWARM"
+
+        /** Voir TorrentService.prewarm : seulement pour un titre déjà commencé sur cet appareil (une copie du .torrent et les derniers partageurs y sont gardés). */
+        fun prewarm(ctx: Context, torrentId: String, fileIndex: Int, percent: Int?) {
+            if (!engineAvailable) return
+            if (Prefs(ctx).sessions().none { it.torrentId == torrentId && it.fileIndex == fileIndex && it.completedAt == 0L && !it.adult }) return
+            try {
+                ContextCompat.startForegroundService(ctx, Intent(ctx, TorrentService::class.java).setAction(ACTION_PREWARM)
+                    .putExtra("torrentId", torrentId).putExtra("fileIndex", fileIndex).putExtra("fraction", (percent ?: 0) / 100.0))
+            } catch (e: Exception) { Journal.log("préchargement impossible : " + e.message) }
+        }
 
         /** Le moteur de téléchargement existe-t-il pour ce processeur ? Sinon l'application doit quand même s'ouvrir. */
         val engineAvailable: Boolean by lazy { try { Class.forName("org.libtorrent4j.swig.libtorrent_jni"); true } catch (_: Throwable) { false } }
