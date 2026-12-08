@@ -106,7 +106,7 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
     /** Ce qui bouge chaque seconde : le décompte ou le chrono. */
     private fun tick() {
         val d = data ?: return
-        val g = d.featured ?: return
+        val g = cardGame(d) ?: return
         val label = status ?: return
         val now = System.currentTimeMillis()
         label.text = when {
@@ -117,9 +117,12 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         }
     }
 
+    /** Le match de la grande carte : celui que le site met en avant (en cours, tout proche ou tout juste fini), sinon toujours le prochain au calendrier, avec son décompte. */
+    private fun cardGame(d: HockeyData): HockeyGame? = d.featured ?: d.upcoming.firstOrNull()
+
     private fun render(d: HockeyData) {
         val now = d.siteNow(System.currentTimeMillis())
-        val g = d.featured
+        val g = cardGame(d)
         val next = listOf(
             g?.let { "${it.id}:${it.state}:${it.home.score}:${it.away.score}:${it.broadcast}:${it.remindAtMs}:${waitingRoomOpen(it, now)}:${directIsFor(it, d.direct, now)}" },
             d.direct.live, d.direct.title, d.available, d.remindersAllowed, Prefs(act).hockeyReminders,
@@ -150,7 +153,8 @@ class HockeyScreen(private val act: VodHomeActivity) : VodScreen {
         val upcoming = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         upcoming.addView(heading("Prochains matchs"))
         if (d.upcoming.isEmpty()) upcoming.addView(note("Aucun match à venir au calendrier pour l'instant."))
-        d.upcoming.forEach { upcoming.addView(row(d, it, now)) }
+        else if (d.featured == null && d.upcoming.size == 1) upcoming.addView(note("Le prochain match est affiché ci-dessus."))
+        d.upcoming.filter { d.featured != null || it.id != g?.id }.forEach { upcoming.addView(row(d, it, now)) } // sans la carte du haut, le prochain match n'est pas répété dans la liste
         val past = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         past.addView(heading("Résultats"))
         if (d.past.isEmpty()) past.addView(note("Aucun match joué cette saison pour l'instant."))

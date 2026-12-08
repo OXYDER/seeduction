@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.19",
+    "date": "2026-12-08",
+    "notes": [
+      "Hockey : la grande carte du prochain match des Canadiens (équipes, date, décompte, rappel) est maintenant toujours affichée en haut, au lieu de n'apparaître que dans les 12 heures avant la mise au jeu. Le bouton « Salle d'attente du direct » / « Regarder en direct » s'y ajoute dès que la diffusion s'ouvre."
+    ]
+  },
+  {
     "version": "1.18.18",
     "date": "2026-12-08",
     "notes": [
