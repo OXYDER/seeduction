@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.11",
+    "date": "2026-12-08",
+    "notes": [
+      "Dernier recours quand plus aucun partageur ne se connecte : après une demi-minute d'attente, le torrent est entièrement remis à neuf dans le moteur (ce qui est déjà téléchargé est gardé) et la lecture repart toute seule, puis chaque minute si besoin. L'écran d'attente montre aussi un essai de connexion directe aux partageurs (ok, refusé ou sans réponse) pour savoir si le réseau les atteint."
+    ]
+  },
+  {
     "version": "1.18.10",
     "date": "2026-12-08",
     "notes": [

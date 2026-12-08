@@ -33,7 +33,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** Un torrent actif dans le service : sa fiche enregistrée, son handle libtorrent et la carte du fichier lu. */
-class Entry(val info: SessionInfo, val handle: TorrentHandle, val map: FileMap) {
+class Entry(val info: SessionInfo, handle: TorrentHandle, val map: FileMap) {
+    /** Remplacé quand le torrent est remis à neuf (voir TorrentService.rebuild). */
+    @Volatile var handle: TorrentHandle = handle
     @Volatile var paused = false
     @Volatile var closed = false
     /** En pause seulement parce qu'on regarde autre chose. */
@@ -308,7 +310,7 @@ class TorrentService : Service(), StreamSource {
     override fun openStream(entry: Entry, start: Long, end: Long): InputStream {
         lastRead = System.currentTimeMillis()
         engine.prioritize(entry.handle, entry.map, start)
-        return PieceInputStream(engine, entry.handle, entry.map, engine.fileOf(entry.map), start, end, { lastRead = System.currentTimeMillis() }) { entry.closed }
+        return PieceInputStream(engine, { entry.handle }, entry.map, engine.fileOf(entry.map), start, end, { lastRead = System.currentTimeMillis() }) { entry.closed }
     }
 
     /** Reprise en cours de film : vise l'endroit où l'on en est plutôt que le début du fichier (0 pour effacer). */
@@ -469,6 +471,7 @@ class TorrentService : Service(), StreamSource {
     private suspend fun loop() {
         var tick = 0
         val starved = HashMap<String, Int>() // tours d'affilée sans rien recevoir, par lecture
+        val rebuilding: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
         while (true) {
             // Une lecture qui attend ses données est surveillée de plus près (relances plus rapprochées) ; sinon, un tour toutes les 3 s.
             delay(if (starved.isNotEmpty() && playingId != null) 1000 else 3000)
@@ -488,6 +491,10 @@ class TorrentService : Service(), StreamSource {
                         val n = (starved[e.info.id] ?: 0) + 1
                         starved[e.info.id] = n
                         val step = rescueAt(n, e.info.id == playingId && playbackActive(), st.peers)
+                        // Dernier recours : toujours aucun partageur après une demi-minute de lecture attendue (puis chaque minute) → le torrent est remis à neuf.
+                        if (e.info.id == playingId && playbackActive() && st.peers == 0 && n >= 30 && (n - 30) % 60 == 0 && rebuilding.add(e.info.id)) {
+                            scope.launch(Dispatchers.IO) { try { rebuild(e) } catch (ex: Exception) { Journal.log("remise à neuf impossible : " + ex.message) } finally { rebuilding.remove(e.info.id) } }
+                        }
                         if (step != Rescue.NONE) { Journal.log("rien ne se télécharge (" + st.peers + " pairs) : " + step.name + " pour " + shown(e.info)); engine.rescue(e.handle, e.map, step) }
                     } else starved.remove(e.info.id)
                     // Toutes les 2 minutes : compteurs et données de reprise, au cas où l'appareil s'éteindrait sans prévenir.
@@ -506,7 +513,18 @@ class TorrentService : Service(), StreamSource {
         }
     }
 
-    private fun createChannel() {
+    /** Remet le torrent à neuf dans le moteur (tous les fichiers du même torrent suivent le nouveau handle). */
+    private fun rebuild(e: Entry) {
+        val bytes = torrentCopy(e.info.id).takeIf { it.exists() }?.readBytes() ?: return
+        val group = synchronized(lock) { entries.values.filter { it.info.infoHash == e.info.infoHash } }
+        val h = engine.rebuild(e.handle, bytes, e.info.fileIndex)
+        engine.ensureTracker(h, announceOf(bytes))
+        for (o in group) o.handle = h
+        engine.primePrebuffer(h, e.map)
+        Journal.log("torrent remis à neuf pour " + shown(e.info))
+    }
+
+        private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(CHANNEL, "Partage Seeduction", NotificationManager.IMPORTANCE_LOW)
             ch.description = "Indique que Seeduction télécharge ou partage un torrent en arrière-plan."

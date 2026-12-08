@@ -20,8 +20,8 @@ android {
         applicationId = "org.seeduction.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 54
-        versionName = "1.18.10"
+        versionCode = 55
+        versionName = "1.18.11"
         // Les tÃ©lÃ©phones d'aujourd'hui : 64 bits (la grande majoritÃ©) et 32 bits (anciens modÃ¨les). Pas x86 : l'APK serait bien plus gros.
         // -PabiOnly=arm64-v8a : version allÃ©gÃ©e pour les tÃ©lÃ©phones rÃ©cents (envoi par messagerie).
         ndk { abiFilters += ((project.findProperty("abiOnly") as String?)?.split(",") ?: listOf("arm64-v8a", "armeabi-v7a")) }

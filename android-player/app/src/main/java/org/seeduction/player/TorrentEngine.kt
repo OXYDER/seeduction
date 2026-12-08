@@ -1,5 +1,6 @@
 package org.seeduction.player
 
+import kotlinx.coroutines.launch
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.Priority
 import org.libtorrent4j.AlertListener
@@ -217,6 +218,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         try {
             val hash = handle.infoHash().toHex()
             if (hash in muted) return
+            if (handle.status().numPeers() == 0) probe(hash)
             if (handle.filePriority(map.fileIndex) == Priority.IGNORE) startFile(handle, map)
             if (step == Rescue.RESTART) {
                 val alone = handle.status().numPeers() == 0
@@ -244,7 +246,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val t = tracker.statusOf(h.infoHash().toHex())?.replace("selon le tracker", "")?.trim() ?: "pas encore d'annonce"
         val st = h.status()
         val loss = lastLoss[h.infoHash().toHex()]?.let { " · dernier échec : $it" } ?: ""
-        "$t · connectés : ${st.numPeers()} · connus : ${st.listPeers()}$loss"
+        val direct = probes[h.infoHash().toHex()]?.let { " · $it" } ?: ""
+        "$t · connectés : ${st.numPeers()} · connus : ${st.listPeers()}$loss$direct"
     } catch (_: Throwable) { "" }
 
     fun trackerLines(h: TorrentHandle): List<String> {
@@ -367,6 +370,50 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         for (i in 0 until 30) { if (sm.find(hash)?.isValid != true) break; Thread.sleep(100) }
     }
 
+    /**
+     * Dernier recours quand plus aucun partageur ne se connecte : le torrent est retiré du moteur puis remis à neuf (connexions, liste de pairs, pairs écartés, état interne),
+     * en gardant ce qui est déjà téléchargé. Renvoie le nouveau handle ; l'ancien n'est plus valide.
+     */
+    fun rebuild(handle: TorrentHandle, torrentBytes: ByteArray, fileIndex: Int): TorrentHandle {
+        val hex = handle.infoHash().toHex()
+        val rf = resumeFile(hex)
+        try {
+            if (rf != null && handle.needSaveResumeData()) {
+                val before = if (rf.exists()) rf.lastModified() else 0L
+                saveResume(handle)
+                val until = System.currentTimeMillis() + 2500
+                while (System.currentTimeMillis() < until && (!rf.exists() || rf.lastModified() == before)) Thread.sleep(50)
+            }
+        } catch (_: Throwable) { /* pas bloquant */ }
+        note("torrent remis à neuf (aucun partageur ne se connectait)")
+        remove(handle)
+        lastLoss.remove(hex); probes.remove(hex)
+        return add(torrentBytes, fileIndex)
+    }
+
+    /** Résultat du dernier essai de connexion directe (hors libtorrent) aux partageurs connus : dit si le réseau les atteint. */
+    private val probes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val probing: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    private fun probe(hash: String) {
+        val peers = knownPeers(hash).take(4)
+        if (peers.isEmpty() || !probing.add(hash)) return
+        AppScope.scope.launch {
+            try {
+                val out = peers.mapIndexed { i, (ip, port) ->
+                    val r = try {
+                        java.net.Socket().use { it.connect(java.net.InetSocketAddress(ip, port), 3000) }; "ok"
+                    } catch (_: java.net.SocketTimeoutException) { "délai"
+                    } catch (e: java.net.ConnectException) { if ((e.message ?: "").contains("refused", true)) "refusé" else "injoignable"
+                    } catch (e: Exception) { e.javaClass.simpleName }
+                    "#" + (i + 1) + " " + r
+                }
+                probes[hash] = "test direct : " + out.joinToString(" ")
+                Journal.log(probes[hash]!!)
+            } finally { probing.remove(hash) }
+        }
+    }
+
     /** Demande en priorité les morceaux qui suivent la position de lecture (les plus urgents en premier). */
     fun prioritize(handle: TorrentHandle, map: FileMap, pos: Long) {
         val ahead = (Config.READ_AHEAD_BYTES / map.pieceLength).toInt().coerceIn(4, 64)
@@ -380,20 +427,24 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     }
 
     /** Bloque jusqu'à ce que tous les morceaux qui couvrent [pos, pos+len) soient arrivés (ou lève une erreur après `timeoutMs`). */
-    fun ensure(handle: TorrentHandle, map: FileMap, pos: Long, len: Int, timeoutMs: Long, cancelled: () -> Boolean) {
+    fun ensure(handle: TorrentHandle, map: FileMap, pos: Long, len: Int, timeoutMs: Long, cancelled: () -> Boolean) = ensure({ handle }, map, pos, len, timeoutMs, cancelled)
+
+    /** Comme ci-dessus, mais le torrent est redemandé à chaque tour : s'il est remis à neuf pendant l'attente, on continue avec le nouveau. */
+    fun ensure(handleOf: () -> TorrentHandle, map: FileMap, pos: Long, len: Int, timeoutMs: Long, cancelled: () -> Boolean) {
         val firstP = map.pieceAt(pos)
         val lastP = map.pieceAt(pos + len - 1)
         var p = firstP
-        if ((firstP..lastP).all { handle.havePiece(it) }) return
-        prioritize(handle, map, pos)
+        fun have(i: Int) = try { handleOf().havePiece(i) } catch (_: Throwable) { false } // torrent en cours de remplacement : pas encore là
+        if ((firstP..lastP).all { have(it) }) return
+        try { prioritize(handleOf(), map, pos) } catch (_: Throwable) { /* remis à neuf : au prochain tour */ }
         val until = System.currentTimeMillis() + timeoutMs
         var lastPrio = System.currentTimeMillis()
         while (true) {
-            while (p <= lastP && handle.havePiece(p)) p++
+            while (p <= lastP && have(p)) p++
             if (p > lastP) return
             if (cancelled()) throw IOException("annulé")
             if (System.currentTimeMillis() > until) throw IOException("Aucun seeder ne répond : le morceau $p n'arrive pas")
-            if (System.currentTimeMillis() - lastPrio > 2500) { prioritize(handle, map, pos); lastPrio = System.currentTimeMillis() }
+            if (System.currentTimeMillis() - lastPrio > 2500) { try { prioritize(handleOf(), map, pos) } catch (_: Throwable) { /* idem */ }; lastPrio = System.currentTimeMillis() }
             Thread.sleep(120)
         }
     }
@@ -489,9 +540,13 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
 
 /** Flux de lecture d'une zone du fichier en cours de téléchargement : chaque lecture attend les morceaux nécessaires. Sert VLC par HTTP. */
 class PieceInputStream(
-    private val engine: TorrentEngine, private val handle: TorrentHandle, private val map: FileMap, private val file: File,
+    private val engine: TorrentEngine, private val handleOf: () -> TorrentHandle, private val map: FileMap, private val file: File,
     start: Long, private val endInclusive: Long, private val onRead: () -> Unit = {}, private val cancelled: () -> Boolean,
 ) : InputStream() {
+    constructor(engine: TorrentEngine, handle: TorrentHandle, map: FileMap, file: File, start: Long, endInclusive: Long, onRead: () -> Unit = {}, cancelled: () -> Boolean) :
+        this(engine, { handle }, map, file, start, endInclusive, onRead, cancelled)
+
+    private val handle: TorrentHandle get() = handleOf() // le torrent peut être remis à neuf pendant une lecture (voir TorrentEngine.rebuild)
     private var pos = start
     private var raf: RandomAccessFile? = null
     private var onDisk = -1 // dernier morceau dont les octets sont confirmés sur le disque
@@ -518,7 +573,7 @@ class PieceInputStream(
         val piece = map.pieceAt(pos)
         // Jamais plus d'un morceau à la fois : chacun est confirmé sur le disque avant d'être servi.
         val chunk = minOf(len.toLong(), endInclusive - pos + 1, 256L * 1024, map.pieceEnd(piece) - pos).toInt()
-        engine.ensure(handle, map, pos, chunk, 150_000, cancelled)
+        engine.ensure(handleOf, map, pos, chunk, 150_000, cancelled)
         val f = open()
         if (piece != onDisk) { awaitOnDisk(f, piece); onDisk = piece }
         f.seek(pos)
