@@ -36,9 +36,9 @@ class FocusAndRescueTest {
     @Test fun aLostSoleSeederIsRedialedEveryTick() {
         val steps = (1..13).map { rescueAt(it, true, peers = 0) }
         assertEquals(Rescue.RECONNECT, steps[0])
-        assertEquals(Rescue.ANNOUNCE, steps[3])
-        assertEquals(Rescue.RESTART, steps[11])
-        assertEquals(Rescue.RECONNECT, steps[12])
+        assertEquals(Rescue.ANNOUNCE, steps[2])
+        assertEquals(Rescue.RESTART, steps[5])
+        assertEquals(Rescue.RECONNECT, steps[6])
         assertEquals(Rescue.NONE, rescueAt(1, true, peers = 1)) // encore connecté : l'ancien rythme
         assertEquals(Rescue.RECONNECT, rescueAt(10, false, peers = 0)) // lecture pas en cours : inchangé
         assertEquals(Rescue.NONE, rescueAt(1, false, peers = 0))

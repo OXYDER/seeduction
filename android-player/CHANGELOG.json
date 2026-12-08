@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.12",
+    "date": "2026-12-08",
+    "notes": [
+      "Cause trouvée pour les packs et les reprises : quand le fichier choisi était complet, libtorrent jugeait le torrent « terminé » et fermait la connexion au partageur, qu'il fallait ensuite rétablir (plus de 5 s mesurées, davantage sur un vrai réseau). La connexion reste maintenant ouverte : l'épisode suivant démarre en une fraction de seconde. Moteur plus vif (reconnexion à 1 s, tentatives plus rapides, abandon plus tôt d'une demande sans réponse), relances à 3 s et 6 s, torrent remis à neuf à 10 s au lieu de 30 s, et l'uTP essayé en secours quand le TCP ne passe pas."
+    ]
+  },
+  {
     "version": "1.18.11",
     "date": "2026-12-08",
     "notes": [

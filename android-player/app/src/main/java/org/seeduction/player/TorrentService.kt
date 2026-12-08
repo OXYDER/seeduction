@@ -491,8 +491,8 @@ class TorrentService : Service(), StreamSource {
                         val n = (starved[e.info.id] ?: 0) + 1
                         starved[e.info.id] = n
                         val step = rescueAt(n, e.info.id == playingId && playbackActive(), st.peers)
-                        // Dernier recours : toujours aucun partageur après une demi-minute de lecture attendue (puis chaque minute) → le torrent est remis à neuf.
-                        if (e.info.id == playingId && playbackActive() && st.peers == 0 && n >= 30 && (n - 30) % 60 == 0 && rebuilding.add(e.info.id)) {
+                        // Dernier recours : toujours aucun partageur après 10 s de lecture attendue (puis toutes les 20 s) → le torrent est remis à neuf.
+                        if (e.info.id == playingId && playbackActive() && st.peers == 0 && n >= 10 && (n - 10) % 20 == 0 && rebuilding.add(e.info.id)) {
                             scope.launch(Dispatchers.IO) { try { rebuild(e) } catch (ex: Exception) { Journal.log("remise à neuf impossible : " + ex.message) } finally { rebuilding.remove(e.info.id) } }
                         }
                         if (step != Rescue.NONE) { Journal.log("rien ne se télécharge (" + st.peers + " pairs) : " + step.name + " pour " + shown(e.info)); engine.rescue(e.handle, e.map, step) }

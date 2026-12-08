@@ -108,10 +108,19 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         sp.setString(settings_pack.string_types.user_agent.swigValue(), "Seeduction-Android/" + Config.APP_VERSION)
         sp.connectionsLimit(150)
         // Souvent un seul partageur : on le recontacte vite après une coupure et on ne l'abandonne pas au bout de trois essais.
-        sp.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 5)
+        sp.setInteger(settings_pack.int_types.min_reconnect_time.swigValue(), 1)
+        // Ne jamais couper un partageur parce que nous n'avons « plus rien à lui demander » : dans un pack, l'épisode 1 fini (ou un fichier choisi complet) rendait le torrent « terminé »,
+        // libtorrent fermait alors la connexion au seeder (deux seeders n'ont rien à s'échanger) et l'épisode suivant devait la rétablir : plus de 5 s mesurées, davantage sur un vrai réseau.
+        sp.setBoolean(settings_pack.bool_types.close_redundant_connections.swigValue(), false)
+        // Moteur plus vif au démarrage : plus de tentatives de connexion à la seconde, abandon plus rapide d'une connexion ou d'une demande restée sans réponse.
+        sp.setInteger(settings_pack.int_types.connection_speed.swigValue(), 60)
+        sp.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 60)
+        sp.setInteger(settings_pack.int_types.handshake_timeout.swigValue(), 6)
+        sp.setInteger(settings_pack.int_types.request_timeout.swigValue(), 12)
+        sp.setInteger(settings_pack.int_types.piece_timeout.swigValue(), 12)
         sp.setInteger(settings_pack.int_types.max_failcount.swigValue(), 20)
-        // Une tentative de connexion sans réponse est abandonnée (puis refaite) au bout de 8 s au lieu de 15 : la reconnexion à un partageur qui tarde est plus rapide.
-        sp.setInteger(settings_pack.int_types.peer_connect_timeout.swigValue(), 8)
+        // Une tentative de connexion sans réponse est abandonnée (puis refaite) au bout de 5 s au lieu de 15 : la reconnexion à un partageur qui tarde est plus rapide.
+        sp.setInteger(settings_pack.int_types.peer_connect_timeout.swigValue(), 5)
         // Débit plus régulier : plus d'écritures en attente avant de ralentir les partageurs (disques lents des téléviseurs) et de plus grands tampons réseau.
         sp.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 8 * 1024 * 1024)
         sp.setInteger(settings_pack.int_types.recv_socket_buffer_size.swigValue(), 1024 * 1024)
@@ -212,6 +221,17 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         } catch (e: Throwable) { Journal.log("relance : " + e.message) }
     }
 
+    @Volatile private var utpUntil = 0L
+
+    /** Aucun partageur ne se connecte en TCP : pendant 90 s, les connexions sortantes essaient aussi l'uTP (certains partageurs ne sont joignables que par là). Remis ensuite : l'uTP est plus lent face à un seul partageur. */
+    private fun utpFallback() {
+        if (System.currentTimeMillis() < utpUntil) return
+        utpUntil = System.currentTimeMillis() + 90_000
+        fun set(on: Boolean) { try { val sp = SettingsPack(); sp.setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), on); sm.applySettings(sp) } catch (_: Throwable) { /* pas bloquant */ } }
+        set(true)
+        AppScope.scope.launch { kotlinx.coroutines.delay(90_000); set(false) }
+    }
+
     /** Un téléchargement attendu ne reçoit rien : on tente de le débloquer. Le fichier voulu est aussi remis en priorité s'il l'avait perdue. */
     fun rescue(handle: TorrentHandle, map: FileMap, step: Rescue) {
         if (step == Rescue.NONE) return
@@ -225,6 +245,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
                 handle.pause(); try { handle.swig().clear_peers() } catch (_: Throwable) { /* pas bloquant */ }
                 // Aucun partageur ne répond alors que le tracker en donne : les connexions du moteur sont peut-être liées à une ancienne adresse (réseau de la télé changé ou réveillé) : on les rouvre.
                 if (alone) try { sm.reopenNetworkSockets() } catch (_: Throwable) { /* pas bloquant */ }
+                if (alone) utpFallback()
             }
             handle.resume()
             tracker.reconnect(handle)

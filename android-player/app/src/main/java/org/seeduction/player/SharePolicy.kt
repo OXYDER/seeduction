@@ -48,8 +48,8 @@ enum class Rescue { NONE, RECONNECT, ANNOUNCE, RESTART }
  */
 fun rescueAt(ticks: Int, played: Boolean, peers: Int = -1): Rescue {
     if (ticks <= 0) return Rescue.NONE
-    // Plus aucun partageur connecté pendant une lecture (souvent le seul qu'on avait) : on le recontacte toutes les 3 s, sans attendre, l'annonce et le redémarrage restant aux mêmes moments.
-    if (played && peers == 0) return when (ticks % 20) { 4 -> Rescue.ANNOUNCE; 12 -> Rescue.RESTART; else -> Rescue.RECONNECT }
+    // Plus aucun partageur connecté pendant une lecture (souvent le seul qu'on avait) : on le recontacte à chaque tour (1 s), redemande la liste au tracker au 3e, redémarre le torrent au 6e (et TorrentService le remet à neuf au 10e).
+    if (played && peers == 0) return when (ticks % 20) { 3 -> Rescue.ANNOUNCE; 6 -> Rescue.RESTART; else -> Rescue.RECONNECT }
     return if (played) when (ticks % 20) { 2, 8 -> Rescue.RECONNECT; 4 -> Rescue.ANNOUNCE; 12 -> Rescue.RESTART; else -> Rescue.NONE }
     else when (ticks % 200) { 10 -> Rescue.RECONNECT; 30 -> Rescue.ANNOUNCE; 60 -> Rescue.RESTART; else -> Rescue.NONE }
 }
