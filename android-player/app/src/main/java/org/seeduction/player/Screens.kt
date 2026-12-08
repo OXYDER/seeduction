@@ -9,6 +9,9 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -254,7 +257,36 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
 
 /** Les grandes affiches de l'accueil : elles défilent toutes les 7 secondes (fondu et lent zoom), avec titre, genres, synopsis et boutons Lecture et Infos. */
 class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<VodItem>, topBar: Boolean) {
-    val view = FrameLayout(act)
+    /** Glisser du doigt à gauche ou à droite change d'affiche ; sur télé, gauche (sur Lecture) et droite (sur Infos). */
+    val view: FrameLayout = object : FrameLayout(act) {
+        private var downX = 0f
+        private var downY = 0f
+        private var swiping = false
+        private val slop = ViewConfiguration.get(act).scaledTouchSlop
+
+        private fun horizontal(e: MotionEvent) = Math.abs(e.x - downX) > slop * 2 && Math.abs(e.x - downX) > Math.abs(e.y - downY) * 1.5f
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; swiping = false }
+                MotionEvent.ACTION_MOVE -> if (!swiping && heroes.size > 1 && horizontal(e)) { swiping = true; parent?.requestDisallowInterceptTouchEvent(true); return true }
+            }
+            return false
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; swiping = false }
+                MotionEvent.ACTION_MOVE -> if (!swiping && heroes.size > 1 && horizontal(e)) { swiping = true; parent?.requestDisallowInterceptTouchEvent(true) }
+                MotionEvent.ACTION_UP -> {
+                    if (swiping && Math.abs(e.x - downX) > act.dp(56)) go(if (e.x < downX) 1 else -1)
+                    swiping = false
+                }
+                MotionEvent.ACTION_CANCEL -> swiping = false
+            }
+            return true
+        }
+    }
     /** Tablette couchée : le décor sur toute la largeur et le texte à gauche. */
     private val wide = act.screenW() > act.screenH()
     private val img = ImageView(act).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -284,9 +316,16 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
         title.setPadding(0, act.dp(2), 0, act.dp(4)); synopsis.setPadding(0, act.dp(8), 0, 0)
         info.addView(kind); info.addView(title); info.addView(genres); info.addView(synopsis)
         val buttons = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = if (wide) Gravity.START else Gravity.CENTER; setPadding(0, act.dp(14), 0, 0); clipChildren = false }
-        buttons.addView(act.pillButton("Lecture", R.drawable.ic_play, true) { act.startActivity(Intent(act, VodTitleActivity::class.java).putExtra(VodTitleActivity.EXTRA_ID, heroes[index].id).putExtra(VodTitleActivity.EXTRA_AUTOPLAY, true)) })
+        val play = act.pillButton("Lecture", R.drawable.ic_play, true) { act.startActivity(Intent(act, VodTitleActivity::class.java).putExtra(VodTitleActivity.EXTRA_ID, heroes[index].id).putExtra(VodTitleActivity.EXTRA_AUTOPLAY, true)) }
+        val infos = act.pillButton("Infos", R.drawable.ic_info, false) { act.openItem(heroes[index]) }
+        // télécommande : gauche depuis Lecture = affiche précédente, droite depuis Infos = affiche suivante (entre les deux boutons, la flèche passe de l'un à l'autre)
+        if (heroes.size > 1) {
+            play.setOnKeyListener { _, code, ev -> if (code == KeyEvent.KEYCODE_DPAD_LEFT) { if (ev.action == KeyEvent.ACTION_DOWN) go(-1); true } else false }
+            infos.setOnKeyListener { _, code, ev -> if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { if (ev.action == KeyEvent.ACTION_DOWN) go(1); true } else false }
+        }
+        buttons.addView(play)
         buttons.addView(View(act), LinearLayout.LayoutParams(act.dp(12), 1))
-        buttons.addView(act.pillButton("Infos", R.drawable.ic_info, false) { act.openItem(heroes[index]) })
+        buttons.addView(infos)
         info.addView(buttons)
         if (heroes.size > 1) {
             dots.gravity = if (wide) Gravity.START else Gravity.CENTER
@@ -306,23 +345,33 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
         if (heroes.size > 1) rotate()
     }
 
+    private val auto = Runnable { go(1, manual = false) }
+
+    private fun schedule(ms: Long) { view.removeCallbacks(auto); if (heroes.size > 1 && view.isAttachedToWindow) view.postDelayed(auto, ms) }
+
+    /** Affiche suivante (+1) ou précédente (−1), en boucle. Après un geste du membre, la prochaine rotation attend plus longtemps. */
+    private fun go(dir: Int, manual: Boolean = true) {
+        val n = heroes.size
+        show(((index + dir) % n + n) % n, true, dir)
+        schedule(if (manual) 12_000 else 7_000)
+    }
+
     /** Les affiches ne défilent que lorsque le carrousel est à l'écran. */
     private fun rotate() {
-        val next = object : Runnable { override fun run() { show((index + 1) % heroes.size, true); view.postDelayed(this, 7000) } }
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { v.removeCallbacks(next); v.postDelayed(next, 7000) }
-            override fun onViewDetachedFromWindow(v: View) { v.removeCallbacks(next) }
+            override fun onViewAttachedToWindow(v: View) { schedule(7_000) }
+            override fun onViewDetachedFromWindow(v: View) { v.removeCallbacks(auto) }
         })
     }
 
     private fun imageOf(h: VodItem) = if (wide) h.backdrop ?: h.cover else h.cover ?: h.backdrop
 
-    private fun show(i: Int, fade: Boolean) {
+    private fun show(i: Int, fade: Boolean, dir: Int = 0) {
         index = i
         val h = heroes[i]
-        if (fade) { img.animate().cancel(); img.alpha = 0f }
+        if (fade) { img.animate().cancel(); img.alpha = 0f; img.translationX = dir * act.dp(48).toFloat() }
         Images.load(img, imageOf(h), act.screenW() * 2)
-        if (fade) img.animate().alpha(1f).setDuration(700).start()
+        if (fade) img.animate().alpha(1f).translationX(0f).setDuration(if (dir == 0) 700 else 450).start()
         kind.text = if (h.adult) "XXX" else if (h.kind == "serie") "SÉRIE" else "FILM"
         title.text = h.title
         genres.text = (h.genres.take(3) + listOfNotNull(h.year?.toString())).joinToString("  •  ")
@@ -408,7 +457,24 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
 class SearchScreen(private val act: VodHomeActivity) : VodScreen {
     private var query = ""
     private var asked: String? = null
-    private val grid = PagedGrid(act, "Aucun titre trouvé. Essaie un autre mot.") { page -> VodApi.browse(Prefs(act).vodToken ?: "", mapOf("q" to query, "sort" to "seeders"), page) }
+    private val prefs = Prefs(act)
+    /** Titres trouvés par le site pour ce qui est tapé : ils servent de choix sous la barre. */
+    private var titles: List<String> = emptyList()
+    private var hidePanel = false
+    private var panelSignature = ""
+    private var saveJob: Job? = null
+    private val grid = PagedGrid(act, "Aucun titre trouvé. Essaie un autre mot.") { page ->
+        val asking = query
+        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("q" to asking, "sort" to "seeders"), page).also { r ->
+            if (page == 1 && asking == query) { titles = if (asking.isEmpty()) emptyList() else r.first.map { it.title }.distinct().take(12); refreshPanel() }
+        }
+    }
+    /** Les choix sous la barre : recherches récentes (rien de tapé) ou ce qui correspond à ce qui est tapé. */
+    private val panel = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL; visibility = View.GONE
+        background = roundRect(Fx.alpha(Ui.SURFACE, 0.97f), act.dpf(12f), Ui.LINE, act.dp(1))
+        setPadding(act.dp(6), act.dp(6), act.dp(6), act.dp(6))
+    }
     private val heading = act.sectionTitle("Les plus regardés", 13f)
     private val field = EditText(act).apply {
         hint = "Films, séries, sagas…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 16f; setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -425,6 +491,7 @@ class SearchScreen(private val act: VodHomeActivity) : VodScreen {
         bar.addView(act.icon(R.drawable.ic_search, 22, Ui.GOLD))
         bar.addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side, act.dp(16), side, act.dp(10)) })
+        addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side, 0, side, act.dp(8)) })
         addView(heading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
         addView(grid.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
@@ -434,12 +501,67 @@ class SearchScreen(private val act: VodHomeActivity) : VodScreen {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
                 val typed = s?.toString()?.trim() ?: ""
-                debounce?.cancel()
-                debounce = act.lifecycleScope.launch { delay(350); search(if (typed.length >= 2) typed else "") }
+                debounce?.cancel(); saveJob?.cancel()
+                hidePanel = false
+                refreshPanel()
+                debounce = act.lifecycleScope.launch {
+                    delay(350); search(if (typed.length >= 2) typed else "")
+                    // la recherche reste affichée 3 s avec des résultats : elle compte dans les recherches récentes
+                    if (typed.length >= 2) saveJob = launch { delay(3000); if (asked == typed && titles.isNotEmpty()) prefs.addSearch(typed) }
+                }
             }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
-        field.setOnEditorActionListener { v, _, _ -> (act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0); true }
+        field.setOnEditorActionListener { v, _, _ ->
+            (act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+            val typed = field.text.toString().trim()
+            if (typed.length >= 2) { prefs.addSearch(typed); hidePanel = true; refreshPanel() }
+            true
+        }
+    }
+
+    private fun refreshPanel() {
+        val typed = field.text.toString().trim()
+        val choices = if (hidePanel) emptyList() else searchChoices(typed, prefs.searchHistory(), if (typed.length >= 2) titles else emptyList())
+        if (choices.isEmpty() || !(field.hasFocus() || panel.hasFocus())) { panel.visibility = View.GONE; return }
+        val signature = typed + "|" + choices.joinToString("|") { it.text }
+        if (signature != panelSignature) {
+            panelSignature = signature
+            panel.removeAllViews()
+            if (typed.isEmpty()) panel.addView(act.label("Recherches récentes", 11.5f, Ui.MUTED, Ui.bold).apply { isAllCaps = true; letterSpacing = 0.1f; setPadding(act.dp(10), act.dp(4), 0, act.dp(4)) })
+            choices.forEach { panel.addView(choiceRow(it)) }
+            if (typed.isEmpty()) panel.addView(LinearLayout(act).apply {
+                gravity = Gravity.END; isClickable = true; isFocusable = true; tvFocus(6f, 1.02f); setPadding(act.dp(10), act.dp(8), act.dp(10), act.dp(8))
+                addView(act.label("Effacer l'historique", 12f, Ui.GOLD2, Ui.bold))
+                setOnClickListener { prefs.clearSearches(); panelSignature = ""; refreshPanel(); field.requestFocus() }
+            })
+        }
+        panel.visibility = View.VISIBLE
+    }
+
+    private fun choiceRow(c: SearchChoice): View = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(act.dp(10), act.dp(10), act.dp(6), act.dp(10))
+        isClickable = true; isFocusable = true; tvFocus(6f, 1.02f)
+        addView(act.icon(R.drawable.ic_search, 18, if (c.recent) Ui.MUTED else Ui.GOLD))
+        addView(act.label(c.text, 14.5f, Ui.TEXT, if (c.recent) Ui.medium else Ui.bold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(act.dp(12), 0, act.dp(8), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (c.recent) addView(act.label("✕", 14f, Ui.MUTED, Ui.bold).apply {
+            setPadding(act.dp(12), act.dp(4), act.dp(12), act.dp(4)); isClickable = true; isFocusable = true; tvFocus(6f, 1.1f); contentDescription = "Retirer de l'historique"
+            setOnClickListener { prefs.removeSearch(c.text); panelSignature = ""; refreshPanel() }
+        })
+        setOnClickListener { pick(c.text) }
+    }
+
+    /** Un choix touché : il remplit la barre, la recherche part tout de suite et il rejoint les recherches récentes. */
+    private fun pick(text: String) {
+        debounce?.cancel(); saveJob?.cancel()
+        field.setText(text); field.setSelection(text.length)
+        hidePanel = true
+        prefs.addSearch(text)
+        (act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(field.windowToken, 0)
+        search(text)
+        refreshPanel()
+        field.requestFocus()
     }
 
     private fun search(q: String) {
@@ -452,8 +574,18 @@ class SearchScreen(private val act: VodHomeActivity) : VodScreen {
     override fun scrollOffset() = grid.offset()
     override fun scrollToTop() = grid.toTop()
 
+    private var focusWatch: android.view.ViewTreeObserver.OnGlobalFocusChangeListener? = null
+
     override fun onShow() {
         if (asked == null || grid.isEmpty) { asked = null; search(query) }
         field.requestFocus()
+        panelSignature = ""
+        if (focusWatch == null) {
+            // le panneau suit le focus : visible tant que la barre ou un de ses choix l'a, caché dès que la télécommande passe aux affiches
+            val l = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> view.post { refreshPanel() } }
+            focusWatch = l
+            view.viewTreeObserver.addOnGlobalFocusChangeListener(l)
+        }
+        view.post { refreshPanel() }
     }
 }

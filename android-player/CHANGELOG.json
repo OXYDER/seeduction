@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.18.21",
+    "date": "2026-12-08",
+    "notes": [
+      "Recherche : tes recherches récentes sont gardées (une liste par profil, effaçable, avec ✕ pour en retirer une) et s'affichent sous la barre avant de taper. En tapant, des choix apparaissent : tes recherches récentes qui correspondent, puis les titres trouvés (sans tenir compte des accents). Touche un choix pour lancer la recherche tout de suite.",
+      "Accueil : l'affiche d'ouverture se change aussi à la main : glisse le doigt à gauche ou à droite, ou, à la télécommande, appuie sur gauche depuis « Lecture » (précédente) ou sur droite depuis « Infos » (suivante). Après un geste, le défilement automatique attend 12 secondes.",
+      "Pochettes : un crochet doré ✓ apparaît en haut à droite des films et séries que tu as déjà regardés jusqu'au bout (une série quand tous ses épisodes disponibles sont vus)."
+    ]
+  },
+  {
     "version": "1.18.20",
     "date": "2026-12-08",
     "notes": [

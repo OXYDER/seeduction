@@ -178,6 +178,7 @@ class Prefs(ctx: Context) {
                     // Accès refermé : on garde de quoi demander au site s'il s'est rouvert (« Déconnecter » l'oublie, voir forgetOpening).
                     if (old != null) { putString("openingToken", old); putBoolean("openingFamily", p.getBoolean("family", false)) }
                     listOf("vodToken", "vodAvatar", "vodStatus", "vodStatusDetail", "hockeyEnabled", "hockeyPlan", "hockeyRefreshedAt", "family", "profileId", "profileName", "kids", "kidsSection").forEach { remove(it) }
+                    p.all.keys.filter { it.startsWith("searchHistory_") }.forEach { remove(it) }
                 } else { putString("vodToken", v); putString("openingToken", v) }
             }.apply()
         }
@@ -273,6 +274,13 @@ class Prefs(ctx: Context) {
     var hockeyReminders: Boolean
         get() = p.getBoolean("hockeyReminders", true)
         set(v) { p.edit().putBoolean("hockeyReminders", v).apply() }
+
+    /** Recherches récentes du profil actif (la plus récente en premier). Gardées sur l'appareil, une liste par profil, effacées quand l'accès est refermé. */
+    private fun searchKey() = "searchHistory_" + (profileId ?: "main")
+    fun searchHistory(): List<String> = (p.getString(searchKey(), null) ?: "").split('\n').filter { it.isNotBlank() }
+    fun addSearch(q: String) { p.edit().putString(searchKey(), updatedHistory(searchHistory(), q).joinToString("\n")).apply() }
+    fun removeSearch(q: String) { p.edit().putString(searchKey(), searchHistory().filter { it != q }.joinToString("\n")).apply() }
+    fun clearSearches() { p.edit().remove(searchKey()).apply() }
 
     /** Rappels prévus (JSON), ceux déjà montrés et les alarmes posées. */
     var hockeyPlan: String

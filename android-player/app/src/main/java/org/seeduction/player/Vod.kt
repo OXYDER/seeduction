@@ -34,6 +34,8 @@ class VodItem(
     val adult: Boolean = false,
     /** « Et maintenant ? » : ce qui apparente ce titre à celui qu'on vient de regarder (« Même saga que… »). */
     val reason: String? = null,
+    /** Déjà vu jusqu'au bout par ce profil : un crochet sur l'affiche. */
+    val seen: Boolean = false,
 )
 
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
@@ -130,7 +132,7 @@ private fun itemOf(o: JSONObject): VodItem {
         seeders = o.optInt("seeders"), health = o.str("health"), quality = o.str("quality"), percent = o.intOrNull("percent"),
         playTorrentId = play?.optString("torrentId")?.ifEmpty { null }, playFileIndex = play?.optInt("fileIndex", 0) ?: 0,
         type = o.str("type"), genres = (0 until gs.length()).map { gs.getString(it) }, synopsis = o.str("synopsis"), versions = o.optInt("versions"),
-        backdrop = o.str("backdrop"), epLabel = o.str("epLabel"), remainingMin = o.intOrNull("remainingMin"), adult = o.optBoolean("adult"), reason = o.str("reason"),
+        backdrop = o.str("backdrop"), epLabel = o.str("epLabel"), remainingMin = o.intOrNull("remainingMin"), adult = o.optBoolean("adult"), reason = o.str("reason"), seen = o.optBoolean("seen"),
     )
 }
 

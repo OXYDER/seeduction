@@ -225,6 +225,13 @@ private class Entrance {
  * Une affiche nette, coins légers. `caption` : titre et année dessous (grilles) ; sinon l'image seule (rangées). Une pastille indique le démarrage
  * (⚡ rapide, ● lent) d'après le nombre de seeders ; une barre dorée montre ce qui est commencé ; une saga porte le nombre de ses films.
  */
+/** Le crochet « déjà vu » posé en haut à droite d'une affiche : pastille or avec un ✓, bien lisible sur n'importe quelle image. */
+fun seenBadge(c: Context): View = TextView(c).apply {
+    text = "✓"; gravity = Gravity.CENTER; setTextColor(Ui.INK); typeface = Ui.black; textSize = 12f
+    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.GOLD2); setStroke(c.dp(1), Fx.alpha(Ui.BG, 0.75f)) }
+    elevation = c.dpf(3f); visibility = View.GONE; contentDescription = "Déjà vu"
+}
+
 class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
     private val entrance = Entrance()
     private var list: List<VodItem> = emptyList()
@@ -235,7 +242,7 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
     /** La page suivante s'ajoute à la suite : rien n'est reconstruit, la sélection reste sur son affiche. */
     fun append(more: List<VodItem>) { val start = list.size; list = list + more; notifyItemRangeInserted(start, more.size) }
 
-    class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val seen: TextView, val sagaTag: TextView, val title: TextView, val info: TextView) : RecyclerView.ViewHolder(box)
+    class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val seen: TextView, val sagaTag: TextView, val title: TextView, val info: TextView, val check: View) : RecyclerView.ViewHolder(box)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
@@ -256,11 +263,13 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         val seen = c.label("", 10f, Ui.TEXT, Ui.bold).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(c.dp(4), c.dp(2), c.dp(4), c.dp(2)); setBackgroundColor(Color.parseColor("#CC06080F")); visibility = View.GONE }
         frame.addView(seen, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = c.dp(5) })
         frame.addView(bar, FrameLayout.LayoutParams(widthPx, c.dp(5), Gravity.BOTTOM))
+        val check = seenBadge(c)
+        frame.addView(check, FrameLayout.LayoutParams(c.dp(22), c.dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(5), c.dp(5), 0) })
         box.addView(frame)
         val title = c.label("", 12f, Ui.TEXT, Ui.bold).apply { maxLines = 2; setPadding(0, c.dp(6), 0, 0); visibility = if (caption) View.VISIBLE else View.GONE }
         val info = c.label("", 11f, Ui.MUTED).apply { maxLines = 1; visibility = if (caption) View.VISIBLE else View.GONE }
         box.addView(title); box.addView(info)
-        val holder = Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info)
+        val holder = Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info, check)
         // Posé une seule fois : le refaire à chaque affichage laisserait une affiche réutilisée grossie comme si elle était choisie.
         box.tvFocus(6f, 1.09f, frame) { has -> items.getOrNull(holder.bindingAdapterPosition)?.let { if (has) onFocus?.invoke(it, box); TrailerPreview.focusChanged(it, box, frame, has) } }
         return holder
@@ -286,9 +295,10 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         h.bar.progress = it.percent ?: 0
         h.seen.visibility = if (it.percent != null && it.percent > 0) View.VISIBLE else View.GONE
         h.seen.text = listOfNotNull(it.percent?.let { p -> "$p %" }, it.remainingMin?.let { m -> if (m >= 60) "${m / 60} h ${String.format(java.util.Locale.US, "%02d", m % 60)}" else "$m min" }).joinToString(" · ")
+        h.check.visibility = if (it.seen && !saga) View.VISIBLE else View.GONE
+        h.box.contentDescription = if (it.seen && !saga) it.title + ", déjà vu" else it.title
         h.title.text = it.title
         h.info.text = if (saga) (it.subtitle ?: "") else listOfNotNull(it.year?.toString(), it.quality).joinToString(" · ")
-        h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
         entrance.play(h.box, position)
     }
@@ -477,7 +487,7 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
     var items: List<VodItem> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
 
-    class Holder(val root: LinearLayout, val num: TextView, val img: ImageView) : RecyclerView.ViewHolder(root)
+    class Holder(val root: LinearLayout, val num: TextView, val img: ImageView, val check: View) : RecyclerView.ViewHolder(root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val c = parent.context
@@ -493,8 +503,13 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
             outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, c.dpf(6f)) } }
             clipToOutline = true; elevation = c.dpf(4f)
         }
-        root.addView(img, LinearLayout.LayoutParams(posterW, (posterW * 1.5f).toInt()))
-        val holder = Holder(root, num, img)
+        val check = seenBadge(c)
+        val posterBox = FrameLayout(c).apply {
+            addView(img, FrameLayout.LayoutParams(posterW, (posterW * 1.5f).toInt()))
+            addView(check, FrameLayout.LayoutParams(c.dp(22), c.dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(5), c.dp(5), 0) })
+        }
+        root.addView(posterBox, LinearLayout.LayoutParams(posterW, (posterW * 1.5f).toInt()))
+        val holder = Holder(root, num, img, check)
         root.tvFocus(8f, 1.08f) { has -> items.getOrNull(holder.bindingAdapterPosition)?.let { if (has) onFocus?.invoke(it, root); TrailerPreview.focusChanged(it, root, img, has) } }
         return holder
     }
@@ -504,6 +519,7 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
     override fun onBindViewHolder(h: Holder, position: Int) {
         val it = items[position]
         h.num.text = (position + 1).toString()
+        h.check.visibility = if (it.seen) View.VISIBLE else View.GONE
         Images.load(h.img, it.cover, posterW * 2)
         h.root.contentDescription = it.title
         h.root.setOnClickListener { _ -> onClick(it) }
