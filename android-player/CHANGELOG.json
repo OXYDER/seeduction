@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.10",
+    "date": "2026-12-08",
+    "notes": [
+      "Séries et packs de plusieurs épisodes : passer à l'épisode suivant ne coupe plus la connexion au partageur (le torrent était jugé « terminé » entre les deux et le partageur ne revenait pas). Quand aucun partageur ne répond, les connexions réseau de l'application sont aussi rouvertes. L'écran d'attente montre la raison du dernier échec de connexion, et « connexion coupée » n'apparaît plus à tort quand Seeduction répond."
+    ]
+  },
+  {
     "version": "1.18.9",
     "date": "2026-12-08",
     "notes": [

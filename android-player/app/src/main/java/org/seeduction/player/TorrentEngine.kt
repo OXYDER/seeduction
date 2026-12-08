@@ -7,6 +7,7 @@ import org.libtorrent4j.SessionManager
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
 import org.libtorrent4j.alerts.CacheFlushedAlert
+import org.libtorrent4j.alerts.PeerDisconnectedAlert
 import org.libtorrent4j.SessionParams
 import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.TorrentFlags
@@ -89,6 +90,18 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         Journal.log(line)
     }
 
+    /** Pourquoi la dernière connexion à un partageur est tombée ou n'a pas abouti (sans adresse), par torrent. */
+    private val lastLoss = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun peerLost(a: PeerDisconnectedAlert) {
+        try {
+            val hash = a.handle().infoHash().toHex()
+            val why = a.operation().toString() + " : " + a.error().message
+            lastLoss[hash] = why
+            Journal.log("partageur déconnecté (" + why + ")")
+        } catch (_: Throwable) { /* pas bloquant */ }
+    }
+
     fun start() {
         val sp = SettingsPack()
         sp.setString(settings_pack.string_types.user_agent.swigValue(), "Seeduction-Android/" + Config.APP_VERSION)
@@ -111,6 +124,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
                 when (alert.type()) {
                     AlertType.TRACKER_REPLY, AlertType.TRACKER_ERROR, AlertType.TRACKER_WARNING, AlertType.TORRENT_ERROR,
                     AlertType.LISTEN_SUCCEEDED, AlertType.LISTEN_FAILED, AlertType.PEER_ERROR, AlertType.FASTRESUME_REJECTED -> note(alert.message())
+                    AlertType.PEER_DISCONNECTED -> peerLost(alert as PeerDisconnectedAlert)
                     AlertType.SAVE_RESUME_DATA -> writeResume(alert as SaveResumeDataAlert)
                     AlertType.CACHE_FLUSHED -> flushCount((alert as CacheFlushedAlert).handle().infoHash().toHex()).incrementAndGet()
                     else -> {}
@@ -204,7 +218,12 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             val hash = handle.infoHash().toHex()
             if (hash in muted) return
             if (handle.filePriority(map.fileIndex) == Priority.IGNORE) startFile(handle, map)
-            if (step == Rescue.RESTART) { handle.pause(); try { handle.swig().clear_peers() } catch (_: Throwable) { /* pas bloquant */ } }
+            if (step == Rescue.RESTART) {
+                val alone = handle.status().numPeers() == 0
+                handle.pause(); try { handle.swig().clear_peers() } catch (_: Throwable) { /* pas bloquant */ }
+                // Aucun partageur ne répond alors que le tracker en donne : les connexions du moteur sont peut-être liées à une ancienne adresse (réseau de la télé changé ou réveillé) : on les rouvre.
+                if (alone) try { sm.reopenNetworkSockets() } catch (_: Throwable) { /* pas bloquant */ }
+            }
             handle.resume()
             tracker.reconnect(handle)
             if (step == Rescue.ANNOUNCE) tracker.refresh(hash)
@@ -224,7 +243,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     fun waitingDetail(h: TorrentHandle): String = try {
         val t = tracker.statusOf(h.infoHash().toHex())?.replace("selon le tracker", "")?.trim() ?: "pas encore d'annonce"
         val st = h.status()
-        "$t · connectés : ${st.numPeers()} · connus : ${st.listPeers()}"
+        val loss = lastLoss[h.infoHash().toHex()]?.let { " · dernier échec : $it" } ?: ""
+        "$t · connectés : ${st.numPeers()} · connus : ${st.listPeers()}$loss"
     } catch (_: Throwable) { "" }
 
     fun trackerLines(h: TorrentHandle): List<String> {
@@ -272,13 +292,8 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val hash = ti.infoHash()
         val existing = sm.find(hash)
         if (existing != null && existing.isValid) {
-            // Un seul fichier à la fois : les autres fichiers du pack (l'épisode précédent...) ne sont plus téléchargés, sauf ce qui est déjà complet.
-            try {
-                val progress = existing.fileProgress()
-                val fs = ti.files()
-                for (i in 0 until ti.numFiles()) if (i != fileIndex && progress[i] < fs.fileSize(i)) existing.filePriority(i, Priority.IGNORE)
-            } catch (_: Throwable) { /* pas bloquant */ }
             existing.filePriority(fileIndex, Priority.TOP_PRIORITY)
+            ignoreOthers(existing, fileIndex)
             existing.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
             wantedFiles[existing.infoHash().toHex()] = setOf(fileIndex)
             muted.remove(existing.infoHash().toHex())
@@ -312,9 +327,12 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     }
 
     /** Arrête de télécharger ce fichier (ce qui est déjà arrivé reste sur l'appareil et reprendra si on le relit). */
-    fun stopFile(handle: TorrentHandle, map: FileMap) {
+    fun stopFile(handle: TorrentHandle, map: FileMap, keepConnected: Boolean = false) {
         try { wantedFiles.computeIfPresent(handle.infoHash().toHex()) { _, files -> if (files.size > 1) files - map.fileIndex else files } } catch (_: Throwable) { /* pas bloquant */ }
         try { handle.clearPieceDeadlines() } catch (_: Throwable) { /* pas bloquant */ }
+        // Épisode suivant du même torrent : si plus aucun fichier n'est voulu, libtorrent croit le torrent terminé et coupe la connexion à l'unique partageur (qui ne revient pas) :
+        // on ne retire donc la priorité qu'au moment où l'épisode suivant prend la sienne (voir startFile et add).
+        if (keepConnected) return
         try { handle.filePriority(map.fileIndex, Priority.IGNORE) } catch (_: Throwable) { /* pas bloquant */ }
     }
 
@@ -322,6 +340,17 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     fun startFile(handle: TorrentHandle, map: FileMap) {
         try { val hash = handle.infoHash().toHex(); wantedFiles[hash] = wantedFiles[hash].orEmpty() + map.fileIndex } catch (_: Throwable) { /* pas bloquant */ }
         try { handle.filePriority(map.fileIndex, Priority.TOP_PRIORITY); handle.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD) } catch (_: Throwable) { /* pas bloquant */ }
+        ignoreOthers(handle, map.fileIndex)
+    }
+
+    /** Un seul fichier à la fois : les autres fichiers du pack (l'épisode précédent...) ne sont plus téléchargés, sauf ce qui est déjà complet. Toujours après avoir donné la priorité au fichier voulu. */
+    private fun ignoreOthers(handle: TorrentHandle, keep: Int) {
+        try {
+            val ti = handle.torrentFile() ?: return
+            val progress = handle.fileProgress()
+            val fs = ti.files()
+            for (i in 0 until ti.numFiles()) if (i != keep && progress[i] < fs.fileSize(i) && handle.filePriority(i) != Priority.IGNORE) handle.filePriority(i, Priority.IGNORE)
+        } catch (_: Throwable) { /* pas bloquant */ }
     }
 
     fun find(infoHashHex: String): TorrentHandle? = try {

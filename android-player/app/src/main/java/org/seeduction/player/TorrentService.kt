@@ -291,7 +291,7 @@ class TorrentService : Service(), StreamSource {
         val st = engine.stats(e.handle, e.map, e.paused)
         remember(e.info, st)
         if (st.finished || e.info.completedAt > 0 || watchedToEnd) { saveAll(); engine.saveResume(e.handle); return }
-        engine.stopFile(e.handle, e.map)
+        engine.stopFile(e.handle, e.map, keepConnected = keepRunning)
         linger[e.info.infoHash] = System.currentTimeMillis() + LINGER_MS
         e.paused = true
         e.info.stopped = true

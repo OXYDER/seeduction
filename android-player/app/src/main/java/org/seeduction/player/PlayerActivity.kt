@@ -410,17 +410,22 @@ class PlayerActivity : AppCompatActivity() {
         if (info.completedAt > 0 || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val prefs = Prefs(this)
         troubleJob = lifecycleScope.launch {
-            val internet = measurePing() != null
             val token = prefs.vodToken
-            val site: Alternatives? = if (!internet) null else if (token == null || info.torrentId == null) Alternatives.UNKNOWN else try {
-                VodApi.alternatives(token, info.torrentId, info.fileIndex)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: java.io.IOException) {
-                null
-            } catch (e: Exception) {
-                Journal.log("autres versions : " + e.message); Alternatives.UNKNOWN
+            // Le site qui répond prouve que la connexion marche : le test vers un serveur extérieur ne doit pas annoncer « connexion coupée » à tort.
+            var site: Alternatives? = null
+            if (token != null && info.torrentId != null) {
+                site = try {
+                    VodApi.alternatives(token, info.torrentId, info.fileIndex)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: java.io.IOException) {
+                    null
+                } catch (e: Exception) {
+                    Journal.log("autres versions : " + e.message); Alternatives.UNKNOWN
+                }
             }
+            val internet = site != null || measurePing() != null
+            if (site == null && internet) site = if (token == null || info.torrentId == null) Alternatives.UNKNOWN else null
             val receivingMbps = if (seconds > 0) receivedBytes * 8f / seconds / 1_000_000f else 0f
             val trouble = diagnose(internet, site, receivingMbps, prefs.speedMbps) ?: return@launch
             Journal.log("lecture bloquée : " + trouble.kind.name)
