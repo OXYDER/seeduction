@@ -439,6 +439,11 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         }
     }
 
+    /** Lectures ouvertes par VLC pour un même fichier (clé → numéro de la plus récente) : quand VLC saute, il ouvre une nouvelle lecture et abandonne l'ancienne sans la prévenir. */
+    private val streams = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
+    fun newStream(key: String): Long = streams.computeIfAbsent(key) { java.util.concurrent.atomic.AtomicLong() }.incrementAndGet()
+    fun isLatestStream(key: String, id: Long): Boolean = streams[key]?.get() == id
+
     /** Premier morceau de la dernière zone demandée par la lecture (hash → numéro) : sert à repérer un saut dans la vidéo. */
     private val focus = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
@@ -453,7 +458,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val last = minOf(map.lastPiece, first + ahead)
         val hash = try { handle.infoHash().toHex() } catch (_: Throwable) { null }
         val prev = if (hash != null) focus.put(hash, first) else null
-        if (prev != null && (first < prev || first > prev + ahead)) refocus(handle, map, first, last, prev, ahead)
+        if (prev != null && first != prev) refocus(handle, map, first, last, prev, ahead)
         for (p in first..last) {
             if (handle.havePiece(p)) continue
             handle.piecePriority(p, Priority.TOP_PRIORITY)
@@ -461,11 +466,13 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         }
     }
 
-    /** Saut de la lecture de `prev` à `first` : l'ancienne zone n'est plus urgente, ce qui précède le nouvel endroit passe en dernier, la suite reprend sa priorité normale. */
+    /** La lecture est passée de `prev` à `first` (saut proche ou lointain) : l'ancienne zone n'est plus urgente, ce qui précède le nouvel endroit passe en dernier, la suite reprend sa priorité normale. */
     private fun refocus(handle: TorrentHandle, map: FileMap, first: Int, last: Int, prev: Int, ahead: Int) {
         try {
             val headEnd = map.pieceAt((Config.PREBUFFER_BYTES - 1).coerceAtMost(map.size - 1))
-            for (p in prev..minOf(map.lastPiece, prev + ahead)) if (p < first || p > last) handle.resetPieceDeadline(p) // l'ancienne zone ne presse plus
+            // L'ancienne zone ne presse plus : ses échéances (déjà dépassées) passeraient avant celles de la nouvelle ; on les repousse loin plutôt que de les retirer
+            // (clearPieceDeadlines / resetPieceDeadline font planter libtorrent de temps en temps quand des demandes sont en cours).
+            for (p in prev..minOf(map.lastPiece, prev + ahead)) if ((p < first || p > last) && !handle.havePiece(p)) handle.setPieceDeadline(p, 120_000 + (p - prev) * 200)
             for (p in map.firstPiece..map.lastPiece) {
                 if (p in first..last || handle.havePiece(p)) continue
                 if (p < first) { if (p > headEnd && p != map.lastPiece) handle.piecePriority(p, Priority.LOW) }
@@ -478,13 +485,13 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
     fun ensure(handle: TorrentHandle, map: FileMap, pos: Long, len: Int, timeoutMs: Long, cancelled: () -> Boolean) = ensure({ handle }, map, pos, len, timeoutMs, cancelled)
 
     /** Comme ci-dessus, mais le torrent est redemandé à chaque tour : s'il est remis à neuf pendant l'attente, on continue avec le nouveau. */
-    fun ensure(handleOf: () -> TorrentHandle, map: FileMap, pos: Long, len: Int, timeoutMs: Long, cancelled: () -> Boolean) {
+    fun ensure(handleOf: () -> TorrentHandle, map: FileMap, pos: Long, len: Int, timeoutMs: Long, cancelled: () -> Boolean, mayPrioritize: () -> Boolean = { true }) {
         val firstP = map.pieceAt(pos)
         val lastP = map.pieceAt(pos + len - 1)
         var p = firstP
         fun have(i: Int) = try { handleOf().havePiece(i) } catch (_: Throwable) { false } // torrent en cours de remplacement : pas encore là
         if ((firstP..lastP).all { have(it) }) return
-        try { prioritize(handleOf(), map, pos) } catch (_: Throwable) { /* remis à neuf : au prochain tour */ }
+        if (mayPrioritize()) try { prioritize(handleOf(), map, pos) } catch (_: Throwable) { /* remis à neuf : au prochain tour */ }
         val until = System.currentTimeMillis() + timeoutMs
         var lastPrio = System.currentTimeMillis()
         while (true) {
@@ -492,7 +499,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
             if (p > lastP) return
             if (cancelled()) throw IOException("annulé")
             if (System.currentTimeMillis() > until) throw IOException("Aucun seeder ne répond : le morceau $p n'arrive pas")
-            if (System.currentTimeMillis() - lastPrio > 2500) { try { prioritize(handleOf(), map, pos) } catch (_: Throwable) { /* idem */ }; lastPrio = System.currentTimeMillis() }
+            if (System.currentTimeMillis() - lastPrio > 2500 && mayPrioritize()) { try { prioritize(handleOf(), map, pos) } catch (_: Throwable) { /* idem */ }; lastPrio = System.currentTimeMillis() }
             Thread.sleep(120)
         }
     }
@@ -597,6 +604,16 @@ class PieceInputStream(
     private val handle: TorrentHandle get() = handleOf() // le torrent peut être remis à neuf pendant une lecture (voir TorrentEngine.rebuild)
     private var pos = start
     private var raf: RandomAccessFile? = null
+    private val streamKey = try { handleOf().infoHash().toHex() + ":" + map.fileIndex } catch (_: Throwable) { null }
+    private val streamId = streamKey?.let { engine.newStream(it) } ?: 0L
+    private var supersededAt = 0L
+    /** Une lecture plus récente existe (VLC a sauté ailleurs) : celle-ci ne redemande plus son ancien endroit et, si elle attend encore 3 s plus tard, abandonne. */
+    private fun superseded(): Boolean {
+        if (streamKey == null || engine.isLatestStream(streamKey, streamId)) return false
+        if (supersededAt == 0L) supersededAt = System.currentTimeMillis()
+        return true
+    }
+    private fun abandoned(): Boolean = cancelled() || (superseded() && System.currentTimeMillis() - supersededAt > 3_000)
     private var onDisk = -1 // dernier morceau dont les octets sont confirmés sur le disque
 
     private fun open(): RandomAccessFile {
@@ -621,7 +638,7 @@ class PieceInputStream(
         val piece = map.pieceAt(pos)
         // Jamais plus d'un morceau à la fois : chacun est confirmé sur le disque avant d'être servi.
         val chunk = minOf(len.toLong(), endInclusive - pos + 1, 256L * 1024, map.pieceEnd(piece) - pos).toInt()
-        engine.ensure(handleOf, map, pos, chunk, 150_000, cancelled)
+        engine.ensure(handleOf, map, pos, chunk, 150_000, { abandoned() }, { !superseded() })
         val f = open()
         if (piece != onDisk) { awaitOnDisk(f, piece); onDisk = piece }
         f.seek(pos)

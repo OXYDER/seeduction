@@ -48,10 +48,16 @@ class SeekJumpTest {
         engine.start()
     }
 
-    @After fun tearDown() { engine.stop(); seeder.stop() }
+    private var running: org.libtorrent4j.TorrentHandle? = null
+
+    /** Le téléchargement limité est encore en cours à la fin d'un essai : on l'arrête proprement avant de fermer les sessions. */
+    @After fun tearDown() {
+        try { running?.pause(); Thread.sleep(500) } catch (_: Throwable) { /* déjà fermé */ }
+        engine.stop(); seeder.stop()
+    }
 
     @Test fun downloadFollowsAJumpInsteadOfFillingFromTheStart() {
-        val handle = engine.add(torrent, 0, listOf(TcpEndpoint("127.0.0.1", seederPort)))
+        val handle = engine.add(torrent, 0, listOf(TcpEndpoint("127.0.0.1", seederPort))).also { running = it }
         val map = FileMap(handle.torrentFile(), 0)
         handle.setDownloadLimit(3 * mb)
         engine.prioritize(handle, map, 0)
@@ -68,7 +74,7 @@ class SeekJumpTest {
     }
 
     @Test fun backwardJumpResumesFromTheNewPlace() {
-        val handle = engine.add(torrent, 0, listOf(TcpEndpoint("127.0.0.1", seederPort)))
+        val handle = engine.add(torrent, 0, listOf(TcpEndpoint("127.0.0.1", seederPort))).also { running = it }
         val map = FileMap(handle.torrentFile(), 0)
         handle.setDownloadLimit(3 * mb)
         engine.prioritize(handle, map, 30L * mb)
@@ -78,5 +84,37 @@ class SeekJumpTest {
         val until = System.currentTimeMillis() + 60_000
         while (!handle.havePiece(end) && System.currentTimeMillis() < until) Thread.sleep(100)
         assertTrue("la suite de la lecture n'arrive pas", handle.havePiece(end))
+    }
+
+    /** Saut proche vers l'avant, dans la zone déjà demandée : le nouvel endroit passe avant ce qui a été sauté (dont les anciennes échéances, déjà dépassées, ne doivent plus doubler). */
+    @Test fun closeJumpForwardServesTheNewPlaceFirst() {
+        val handle = engine.add(torrent, 0, listOf(TcpEndpoint("127.0.0.1", seederPort))).also { running = it }
+        val map = FileMap(handle.torrentFile(), 0)
+        handle.setDownloadLimit(3 * mb)
+        engine.prioritize(handle, map, 20L * mb)
+        Thread.sleep(300)
+        engine.prioritize(handle, map, 24L * mb) // 4 Mo plus loin, avant que le premier endroit soit chargé
+        val target = map.pieceAt(25L * mb)
+        val until = System.currentTimeMillis() + 60_000
+        while (!handle.havePiece(target) && System.currentTimeMillis() < until) Thread.sleep(50)
+        assertTrue("le nouvel endroit n'arrive pas", handle.havePiece(target))
+        val gap = (map.pieceAt(21L * mb)..map.pieceAt(23L * mb))
+        val got = gap.count { handle.havePiece(it) }
+        assertFalse("la partie sautée est arrivée avant le nouvel endroit ($got morceaux)", got > 3)
+    }
+
+    /** Une ancienne lecture de VLC, abandonnée par un saut mais toujours bloquée, ne redemande plus son endroit et finit par s'arrêter. */
+    @Test fun anAbandonedReadStopsAndDoesNotCompete() {
+        val handle = engine.add(torrent, 0, listOf(TcpEndpoint("127.0.0.1", seederPort))).also { running = it }
+        val map = FileMap(handle.torrentFile(), 0)
+        handle.setDownloadLimit(2048) // presque rien n'arrive : la lecture reste bloquée
+        val old = PieceInputStream(engine, handle, map, engine.fileOf(map), 40L * mb, map.size - 1) { false }
+        var failed = false
+        val t = Thread { try { old.read(ByteArray(1000)) } catch (_: java.io.IOException) { failed = true } }
+        t.start()
+        Thread.sleep(800)
+        PieceInputStream(engine, handle, map, engine.fileOf(map), 5L * mb, map.size - 1) { false } // VLC a sauté ailleurs
+        t.join(8_000)
+        assertTrue("l'ancienne lecture ne s'est pas arrêtée", failed && !t.isAlive)
     }
 }

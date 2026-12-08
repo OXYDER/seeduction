@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.20",
+    "date": "2026-12-08",
+    "notes": [
+      "Sauts rapprochés dans la vidéo (avancer ou reculer de quelques minutes vers une partie pas encore chargée, plusieurs fois de suite) : l'ancienne lecture abandonnée par le lecteur ne redemande plus son ancien endroit et s'arrête, et la partie sautée ne passe plus avant la suite, même pour un petit saut."
+    ]
+  },
+  {
     "version": "1.18.19",
     "date": "2026-12-08",
     "notes": [
