@@ -106,4 +106,74 @@ class PackSwitchTest {
         org.junit.Assert.assertEquals(0, played.downloadLimit)
         org.junit.Assert.assertTrue(played.isValid)
     }
+
+    private fun readStart(h: org.libtorrent4j.TorrentHandle, name: String): Long {
+        val idx = indexOf(name)
+        val m = FileMap(h.torrentFile(), idx)
+        val began = System.currentTimeMillis()
+        val got = PieceInputStream(engine, h, m, engine.fileOf(m), 0, 999_999) { false }.use { it.readExactly(1_000_000) }
+        val want = contents.getValue(name).copyOfRange(0, 1_000_000)
+        val bad = (0 until 1_000_000).firstOrNull { got[it] != want[it] }
+        println("PACK octets différents dès " + bad + " ; fichiers : " + File(tmp.root, "dl").walkTopDown().filter { it.isFile }.joinToString { it.name + "=" + it.length() })
+        assertArrayEquals(want, got)
+        return System.currentTimeMillis() - began
+    }
+
+    /** Le torrent a été mis en pause entre-temps (partage arrêté, fin du maintien) : l'épisode suivant le relance. */
+    @Test fun nextEpisodeAfterAPauseStartsFast() {
+        val e1 = indexOf("e1.mkv"); val e2 = indexOf("e2.mkv")
+        val h = engine.add(bytes, e1, listOf(TcpEndpoint("127.0.0.1", seederPort)))
+        println("PACK pause : épisode 1 en " + readStart(h, "e1.mkv") + " ms")
+        engine.stopFile(h, FileMap(h.torrentFile(), e1), keepConnected = false)
+        engine.setRunning(h, false, 0)
+        Thread.sleep(1500)
+        val h2 = engine.add(bytes, e2)
+        engine.wake(h2)
+        val ms = readStart(h2, "e2.mkv")
+        println("PACK épisode suivant après une pause : $ms ms")
+        assertTrue("trop lent : $ms ms", ms < 4_000)
+    }
+
+    /** L'application a été fermée puis rouverte (données de reprise) : on reprend l'épisode 2 d'un pack dont l'épisode 1 était complet. */
+    @Test fun nextEpisodeAfterARestartStartsFast() {
+        val e1 = indexOf("e1.mkv"); val e2 = indexOf("e2.mkv")
+        val peer = listOf(TcpEndpoint("127.0.0.1", seederPort))
+        val h = engine.add(bytes, e1, peer)
+        val m1 = FileMap(h.torrentFile(), e1)
+        val until = System.currentTimeMillis() + 20_000
+        while (!engine.stats(h, m1, false).finished && System.currentTimeMillis() < until) Thread.sleep(100)
+        engine.stopFile(h, m1)
+        engine.saveResume(h)
+        val saved = File(tmp.root, "resume")
+        Thread.sleep(1500)
+        val dl = File(tmp.root, "dl"); val rs = File(tmp.root, "resume")
+        engine.stop()
+        engine = TorrentEngine(dl, rs)
+        engine.start()
+        val began = System.currentTimeMillis()
+        val h2 = engine.add(bytes, e2, peer)
+        val ms = readStart(h2, "e2.mkv")
+        println("PACK épisode 2 après redémarrage : $ms ms (total " + (System.currentTimeMillis() - began) + " ms)")
+        assertTrue("trop lent : $ms ms", ms < 4_000)
+    }
+
+    /** Même chose à l'envers : l'épisode 2 a été regardé en entier, redémarrage, puis on revient à la fin de l'épisode 1 (son dernier morceau est partagé avec le début du 2). */
+    @Test fun previousEpisodeTailAfterARestartIsNotEmpty() {
+        val e1 = indexOf("e1.mkv"); val e2 = indexOf("e2.mkv")
+        val peer = listOf(TcpEndpoint("127.0.0.1", seederPort))
+        val h = engine.add(bytes, e2, peer)
+        val m2 = FileMap(h.torrentFile(), e2)
+        val until = System.currentTimeMillis() + 20_000
+        while (!engine.stats(h, m2, false).finished && System.currentTimeMillis() < until) Thread.sleep(100)
+        engine.saveResume(h)
+        Thread.sleep(1500)
+        val dl = File(tmp.root, "dl"); val rs = File(tmp.root, "resume")
+        engine.stop()
+        engine = TorrentEngine(dl, rs)
+        engine.start()
+        val h1 = engine.add(bytes, e1, peer)
+        val m1 = FileMap(h1.torrentFile(), e1)
+        val got = PieceInputStream(engine, h1, m1, engine.fileOf(m1), m1.size - 200_000, m1.size - 1) { false }.use { it.readExactly(200_000) }
+        assertArrayEquals(contents.getValue("e1.mkv").copyOfRange(2_800_000, 3_000_000), got)
+    }
 }

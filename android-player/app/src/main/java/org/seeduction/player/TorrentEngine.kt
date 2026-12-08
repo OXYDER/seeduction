@@ -331,7 +331,10 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         val resume = resumeFile(hash.toHex())?.takeIf { it.exists() }
         // Les partageurs de la dernière fois, tout de suite (avant même la réponse du tracker).
         val seed = peers ?: knownPeers(hash.toHex()).mapNotNull { try { org.libtorrent4j.TcpEndpoint(it.first, it.second) } catch (_: Throwable) { null } }.ifEmpty { null }
-        sm.download(ti, saveDir, resume, priorities, seed, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+        // Avec des données de reprise, le torrent est d'abord chargé avec les priorités qu'il avait : libtorrent garde en effet les morceaux des fichiers ignorés dans un fichier à part (« .parts »)
+        // et ne les remet dans le bon fichier que lorsqu'une priorité CHANGE pendant qu'il tourne. Les imposer dès le chargement laissait le début d'un épisode (le morceau partagé avec le voisin) vide :
+        // l'en-tête de la vidéo manquait et la lecture d'un épisode d'un pack échouait après un redémarrage. Les priorités voulues sont appliquées juste après (voir plus bas).
+        sm.download(ti, saveDir, resume, if (resume != null) null else priorities, seed, TorrentFlags.SEQUENTIAL_DOWNLOAD)
         // L'ajout est asynchrone : on attend que libtorrent connaisse le torrent.
         for (i in 0 until 100) {
             val h = sm.find(hash)

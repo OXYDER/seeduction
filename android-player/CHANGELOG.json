@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.14",
+    "date": "2026-12-08",
+    "notes": [
+      "Reprise d'un épisode d'un pack après avoir quitté l'application : le début du fichier (le morceau partagé avec l'épisode voisin) pouvait rester vide, donc l'en-tête de la vidéo manquait et la lecture ne démarrait pas. Les données sont maintenant remises au bon endroit à la réouverture."
+    ]
+  },
+  {
     "version": "1.18.13",
     "date": "2026-12-08",
     "notes": [
