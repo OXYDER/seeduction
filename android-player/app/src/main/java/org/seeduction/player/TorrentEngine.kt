@@ -439,16 +439,39 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         }
     }
 
-    /** Demande en priorité les morceaux qui suivent la position de lecture (les plus urgents en premier). */
+    /** Premier morceau de la dernière zone demandée par la lecture (hash → numéro) : sert à repérer un saut dans la vidéo. */
+    private val focus = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /**
+     * Demande en priorité les morceaux qui suivent la position de lecture (les plus urgents en premier).
+     * Si la lecture a sauté (avance ou retour dans la vidéo), le téléchargement saute aussi : ce qui se trouve avant le nouvel endroit passe en dernier
+     * (le début et la fin du fichier restent demandés) et tout ce qui suit repart dans l'ordre à partir de là, au lieu de continuer à remplir depuis le début du fichier.
+     */
     fun prioritize(handle: TorrentHandle, map: FileMap, pos: Long) {
         val ahead = (Config.READ_AHEAD_BYTES / map.pieceLength).toInt().coerceIn(4, 64)
         val first = map.pieceAt(pos)
         val last = minOf(map.lastPiece, first + ahead)
+        val hash = try { handle.infoHash().toHex() } catch (_: Throwable) { null }
+        val prev = if (hash != null) focus.put(hash, first) else null
+        if (prev != null && (first < prev || first > prev + ahead)) refocus(handle, map, first, last, prev, ahead)
         for (p in first..last) {
             if (handle.havePiece(p)) continue
             handle.piecePriority(p, Priority.TOP_PRIORITY)
             handle.setPieceDeadline(p, 80 + (p - first) * 180)
         }
+    }
+
+    /** Saut de la lecture de `prev` à `first` : l'ancienne zone n'est plus urgente, ce qui précède le nouvel endroit passe en dernier, la suite reprend sa priorité normale. */
+    private fun refocus(handle: TorrentHandle, map: FileMap, first: Int, last: Int, prev: Int, ahead: Int) {
+        try {
+            val headEnd = map.pieceAt((Config.PREBUFFER_BYTES - 1).coerceAtMost(map.size - 1))
+            for (p in prev..minOf(map.lastPiece, prev + ahead)) if (p < first || p > last) handle.resetPieceDeadline(p) // l'ancienne zone ne presse plus
+            for (p in map.firstPiece..map.lastPiece) {
+                if (p in first..last || handle.havePiece(p)) continue
+                if (p < first) { if (p > headEnd && p != map.lastPiece) handle.piecePriority(p, Priority.LOW) }
+                else handle.piecePriority(p, Priority.TOP_PRIORITY) // (re)devenu la suite de la lecture
+            }
+        } catch (e: Throwable) { Journal.log("saut de la lecture : " + e.message) }
     }
 
     /** Bloque jusqu'à ce que tous les morceaux qui couvrent [pos, pos+len) soient arrivés (ou lève une erreur après `timeoutMs`). */
