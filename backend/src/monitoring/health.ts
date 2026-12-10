@@ -17,7 +17,10 @@ export interface HealthInput {
   jobMonitor: JobMonitor;
   nhl: { lastOkAt: number | null; lastErrorAt: number | null; lastError: string | null };
   rssMB: number;
+  /** Pannes (réponses 500) des 10 dernières minutes. */
   errors5xxLast10min: number;
+  /** Les routes les plus touchées, pour savoir quoi regarder. */
+  errorRoutes?: { route: string; count: number }[];
   smtpConfigured: boolean;
   now?: number;
 }
@@ -64,7 +67,8 @@ export function evaluate(i: HealthInput): Check[] {
     ? { id: 'nhl', label: 'API de la LNH (pronostics)', level: 'warn', detail: `Ne répond pas depuis ${i.nhl.lastOkAt ? ago(now - i.nhl.lastOkAt) : 'le démarrage'} : ${i.nhl.lastError ?? 'erreur inconnue'}. Les matchs peuvent être réglés à la main dans Admin > Jeux.` }
     : { id: 'nhl', label: 'API de la LNH (pronostics)', level: 'ok', detail: i.nhl.lastOkAt ? `Dernière réponse il y a ${ago(now - i.nhl.lastOkAt)}` : 'Pas encore sollicitée' });
   out.push({ id: 'memory', label: 'Mémoire du serveur', level: i.rssMB > 1500 ? 'warn' : 'ok', detail: `${i.rssMB} Mo utilisés${i.rssMB > 1500 ? ' (élevé)' : ''}` });
-  out.push({ id: 'errors', label: 'Erreurs serveur (10 dernières minutes)', level: i.errors5xxLast10min >= 20 ? 'error' : i.errors5xxLast10min >= 5 ? 'warn' : 'ok', detail: `${i.errors5xxLast10min} erreur(s) 5xx` });
+  const where = (i.errorRoutes ?? []).map((r) => `${r.route} (${r.count})`).join(', ');
+  out.push({ id: 'errors', label: 'Erreurs serveur (10 dernières minutes)', level: i.errors5xxLast10min >= 25 ? 'error' : i.errors5xxLast10min >= 10 ? 'warn' : 'ok', detail: `${i.errors5xxLast10min} erreur(s) 500${where ? ` : ${where}. Détail dans Admin > Erreurs` : ''}` });
   out.push({ id: 'smtp', label: 'Envoi de courriels', level: i.smtpConfigured ? 'ok' : 'warn', detail: i.smtpConfigured ? 'Serveur SMTP configuré' : 'SMTP_HOST n\'est pas défini : les courriels de confirmation d\'inscription ne partent pas' });
   return out;
 }

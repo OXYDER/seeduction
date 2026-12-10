@@ -81,11 +81,11 @@ export class HealthService implements OnModuleInit {
       this.logger.warn(`Base de données lente : SELECT 1 en ${db.latencyMs} ms (mémoire ${Math.round(process.memoryUsage().rss / 1048576)} Mo, tâches lancées depuis 5 min : ${jobMonitor.snapshot().filter((j) => j.lastRunAt && Date.now() - j.lastRunAt < 5 * 60_000).map((j) => j.name).join(', ') || 'aucune'})`);
     } else this.dbSlowSince = null;
     (db as any).slowForMs = this.dbSlowSince ? Date.now() - this.dbSlowSince : undefined;
-    const series = this.metrics.series().slice(-10);
+    const failures = this.metrics.recentFailures(10);
     const staff = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] }, status: 'ACTIVE', parentId: null, twoFactorEnabled: false }, select: { username: true }, take: 50 }).catch(() => []);
     const checks = evaluate({
       db, secretWeakness: secretWeakness(), configWeaknesses: configWeaknesses(), staffWithout2fa: staff.map((u) => u.username), jobs: jobMonitor.snapshot(), jobMonitor, nhl: this.sports.nhl,
-      rssMB: Math.round(process.memoryUsage().rss / 1048576), errors5xxLast10min: series.reduce((s, p) => s + p.errors, 0), smtpConfigured: !!process.env.SMTP_HOST,
+      rssMB: Math.round(process.memoryUsage().rss / 1048576), errors5xxLast10min: failures.count, errorRoutes: failures.routes, smtpConfigured: !!process.env.SMTP_HOST,
     });
     for (const fn of this.extra.values()) { try { const c = await fn(); if (c) checks.push(c); } catch (e) { this.logger.warn(`Contrôle de santé : ${(e as Error).message}`); } }
     this.last = { at: Date.now(), checks };

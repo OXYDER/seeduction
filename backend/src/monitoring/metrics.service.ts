@@ -24,6 +24,8 @@ export class MetricsService {
   private routes = new Map<string, RouteStat>();
   private lagMax = new Map<number, number>();
   private lagTimer: NodeJS.Timeout | null = null;
+  /** Les vraies pannes récentes (réponse 500), avec leur route : elles décident de l'alerte « Erreurs serveur ». */
+  private failures: { minute: number; route: string }[] = [];
 
   constructor() {
     // Retard de la boucle d'événements : si le serveur fait un long calcul sans rendre la main, tout le site attend ; on mesure le plus grand retard de chaque minute.
@@ -72,12 +74,26 @@ export class MetricsService {
     const bucket = this.buckets.get(minute) ?? { requests: 0, errors: 0, announces: 0 };
     bucket.requests++;
     if (status >= 500) bucket.errors++;
+    // Un 502 / 503 / 504 est une réponse voulue du site (service extérieur qui ne répond pas, fonction non configurée, verrouillage) : visible dans les graphiques, pas une panne.
+    if (status === 500) {
+      this.failures.push({ minute, route: routeKey(path) });
+      if (this.failures.length > 500) this.failures.shift();
+    }
     if (path.startsWith('/tracker/') && path.includes('/announce')) bucket.announces++;
     this.buckets.set(minute, bucket);
 
     for (const key of this.buckets.keys()) {
       if (key <= minute - WINDOW_MINUTES) this.buckets.delete(key);
     }
+  }
+
+  /** Les pannes (500) des `minutes` dernières minutes : leur nombre et les routes les plus touchées. */
+  recentFailures(minutes = 10): { count: number; routes: { route: string; count: number }[] } {
+    const from = Math.floor(Date.now() / 60_000) - minutes + 1;
+    const recent = this.failures.filter((f) => f.minute >= from);
+    const by = new Map<string, number>();
+    for (const f of recent) by.set(f.route, (by.get(f.route) ?? 0) + 1);
+    return { count: recent.length, routes: [...by.entries()].map(([route, count]) => ({ route, count })).sort((a, b) => b.count - a.count).slice(0, 3) };
   }
 
   /** Totaux d'une heure (début en ms), d'après les minutes encore en mémoire ; les minutes d'avant un redémarrage n'y sont plus. */

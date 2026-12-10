@@ -1,4 +1,5 @@
 import { AlertState, Check, HealthInput, evaluate, orphanIncidents, overall, planAlerts } from './health';
+import { MetricsService } from './metrics.service';
 import { JobMonitor } from '../common/utils/job-monitor';
 
 const base = (over: Partial<HealthInput> = {}): HealthInput => {
@@ -44,11 +45,22 @@ describe('Santé du site : contrôles', () => {
     expect(by(evaluate(base({ nhl: { lastOkAt: now - 90 * 60_000, lastErrorAt: now - 80 * 60_000, lastError: 'vieux' }, now })), 'nhl').level).toBe('ok'); // trop ancien pour alerter
   });
 
-  it('les erreurs 5xx et la mémoire ont des seuils', () => {
-    expect(by(evaluate(base({ errors5xxLast10min: 4 })), 'errors').level).toBe('ok');
-    expect(by(evaluate(base({ errors5xxLast10min: 5 })), 'errors').level).toBe('warn');
+  it('les erreurs 500 et la mémoire ont des seuils', () => {
+    expect(by(evaluate(base({ errors5xxLast10min: 9 })), 'errors').level).toBe('ok');
+    expect(by(evaluate(base({ errors5xxLast10min: 10 })), 'errors').level).toBe('warn');
     expect(by(evaluate(base({ errors5xxLast10min: 25 })), 'errors').level).toBe('error');
+    expect(by(evaluate(base({ errors5xxLast10min: 12, errorRoutes: [{ route: '/api/x', count: 12 }] })), 'errors').detail).toBe('12 erreur(s) 500 : /api/x (12). Détail dans Admin > Erreurs');
     expect(by(evaluate(base({ rssMB: 1800 })), 'memory').level).toBe('warn');
+  });
+
+  it('seules les réponses 500 comptent comme pannes (502 et 503 sont des réponses voulues)', () => {
+    const m = new MetricsService();
+    for (const status of [502, 503, 504, 200, 404]) m.record('/api/gifs', status);
+    expect(m.recentFailures().count).toBe(0);
+    m.record('/api/torrents/12/x?a=1', 500);
+    m.record('/api/torrents/34/x', 500);
+    expect(m.recentFailures()).toEqual({ count: 2, routes: [{ route: '/api/torrents/:n/x', count: 2 }] });
+    expect(m.series().reduce((n, p) => n + p.errors, 0)).toBe(5); // les graphiques gardent tous les 5xx
   });
 
   it('SMTP absent est signalé', () => {
