@@ -1,6 +1,6 @@
 import {
   bundleName, formatBytes, generatePassphrase, isDue, isoWeekKey, isSafeBundleName, localParts, maskGitUrl, normalizeBackupConfig, parseBundleName, parseDatabaseUrl,
-  selectKeep, signDownload, verifyDownload, DEFAULT_BACKUP,
+  selectKeep, signDownload, verifyDownload, DEFAULT_BACKUP, isHarmlessTarWarning,
 } from './backup-utils';
 
 const d = (s: string) => new Date(s);
@@ -133,5 +133,19 @@ describe('réglages et utilitaires', () => {
     expect(formatBytes(0)).toBe('0 o');
     expect(formatBytes(1536)).toBe('1.5 Ko');
     expect(formatBytes(5 * 1024 ** 3)).toBe('5.0 Go');
+  });
+});
+
+describe('Sauvegarde : avertissements de tar', () => {
+  it('un fichier changé ou disparu pendant la lecture n\'est pas un échec', () => {
+    expect(isHarmlessTarWarning(1, 'tar: .: file changed as we read it\n')).toBe(true);
+    expect(isHarmlessTarWarning(1, 'tar: ./a.jpg: file changed as we read it\ntar: ./b.jpg: File removed before we read it\n')).toBe(true);
+  });
+
+  it('toute autre sortie reste un échec', () => {
+    expect(isHarmlessTarWarning(2, 'tar: .: file changed as we read it')).toBe(false);
+    expect(isHarmlessTarWarning(1, 'tar: .: file changed as we read it\ntar: ./x: Cannot open: Permission denied')).toBe(false);
+    expect(isHarmlessTarWarning(1, 'gzip: write error: No space left on device')).toBe(false);
+    expect(isHarmlessTarWarning(1, '')).toBe(false);
   });
 });

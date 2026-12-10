@@ -15,7 +15,7 @@ import { ZipPlan, crc32File, planZip } from './zip-writer';
 import { jwtSecret } from '../common/utils/secret';
 import {
   BackupConfig, BundleRef, bundleName, formatBytes, generatePassphrase, isDue, isSafeBundleName, maskGitUrl, normalizeBackupConfig, parseBundleName, parseDatabaseUrl, selectKeep,
-  signDownload, verifyDownload,
+  signDownload, verifyDownload, isHarmlessTarWarning,
 } from './backup-utils';
 
 const SETTING_KEY = 'backup';
@@ -424,6 +424,14 @@ export class BackupService implements OnModuleInit {
     return r;
   }
 
+  /** Crée une archive tar. Un fichier modifié pendant la lecture (une pochette ajoutée au même moment) n'est pas un échec : voir isHarmlessTarWarning. */
+  private async tarCreate(args: string[], what: string) {
+    const r = await this.run_(bin('TAR_BIN', 'tar'), tarArgs(args));
+    if (r.code === 0) return;
+    if (!isHarmlessTarWarning(r.code, r.stderr)) throw new Error(`${what} a échoué (code ${r.code}) : ${(r.stderr || r.stdout).trim().split('\n').slice(-3).join(' ').slice(0, 300)}`);
+    this.logger.warn(`${what} : ${r.stderr.trim().split('\n').slice(0, 3).join(' ')} (archive créée quand même)`);
+  }
+
   private pgEnv() {
     const p = parseDatabaseUrl(process.env.DATABASE_URL ?? '');
     if (!p) throw new Error('DATABASE_URL absente ou illisible');
@@ -470,7 +478,7 @@ export class BackupService implements OnModuleInit {
     for (const r of this.storageRoots) {
       if (!exists(r.dir)) continue;
       const file = path.join(work, 'files', `${r.key}.tar.gz`);
-      await this.must(bin('TAR_BIN', 'tar'), tarArgs(['-czf', file, '-C', r.dir, '.']), {}, `Archive ${r.key}`);
+      await this.tarCreate(['-czf', file, '-C', r.dir, '.'], `Archive ${r.key}`);
       out[r.key] = { bytes: size(file), sha256: await sha256File(file) };
     }
     return out;
@@ -525,7 +533,7 @@ export class BackupService implements OnModuleInit {
     if (!exists(this.projectDir)) return null;
     const file = path.join(work, 'source.tar.gz');
     const ex = ['node_modules', 'dist', '.git', 'backups', 'storage', '_captures', 'desktop-player/node_modules', 'desktop-player/vendor', 'desktop-player/dist', 'desktop-player/build', '.env', 'backend/.env', '*.log'];
-    await this.must(bin('TAR_BIN', 'tar'), tarArgs(['-czf', file, ...ex.flatMap((e) => ['--exclude', e]), '-C', this.projectDir, '.']), {}, 'Archive du code');
+    await this.tarCreate(['-czf', file, ...ex.flatMap((e) => ['--exclude', e]), '-C', this.projectDir, '.'], 'Archive du code');
     return { bytes: size(file), sha256: await sha256File(file) };
   }
 

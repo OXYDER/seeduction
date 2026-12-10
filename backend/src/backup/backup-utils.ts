@@ -192,3 +192,13 @@ export function parseDatabaseUrl(url: string): { host: string; port: string; use
     return { host: u.hostname, port: u.port || '5432', user: decodeURIComponent(u.username), password: decodeURIComponent(u.password), database: decodeURIComponent(u.pathname.replace(/^\//, '')) };
   } catch { return null; }
 }
+
+/**
+ * GNU tar répond 1 quand un fichier a changé (ou disparu) pendant qu'il le lisait : sur un dossier vivant (pochettes, avatars) c'est normal et l'archive est complète.
+ * Vrai seulement si tout ce que tar a écrit est de cet ordre ; toute autre ligne (disque plein, accès refusé…) reste une erreur.
+ */
+export function isHarmlessTarWarning(code: number, stderr: string): boolean {
+  if (code !== 1) return false;
+  const lines = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((l) => /: (file changed as we read it|file removed before we read it)$/i.test(l));
+}
