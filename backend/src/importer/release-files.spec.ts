@@ -1,4 +1,4 @@
-import { applyMapping, dirScore, fallbackNfo, flatName, hasNfo, learnMapping } from './release-files';
+import { applyMapping, dirScore, fallbackNfo, flatName, FtpConnectError, hasNfo, isTransientFtpError, learnMapping, withFtpRetry } from './release-files';
 
 describe('recherche d\'une release sur le FTP : correspondance des chemins', () => {
   it('apprend le préfixe qui change entre qBittorrent et le FTP', () => {
@@ -45,5 +45,29 @@ describe('description de secours quand MediaInfo ne lit pas la vidéo', () => {
     expect(t).toMatch(/MediaInfo indisponible/);
     expect(t).toMatch(/1080p/);
     expect(t).toMatch(/2\.13 GiB/);
+  });
+});
+
+describe('FTP : pannes passagères du transfert', () => {
+  it('reconnaît les délais de la connexion de données, pas les erreurs de réglage', () => {
+    expect(isTransientFtpError(new Error('Timeout (data socket)'))).toBe(true);
+    expect(isTransientFtpError(new Error("None of the available transfer strategies work. Last error response was 'Error: Timeout when trying to open data connection to 89.0.0.1:21044'."))).toBe(true);
+    expect(isTransientFtpError(new Error('release introuvable sur le serveur FTP'))).toBe(false);
+    expect(isTransientFtpError(new FtpConnectError('le FTP ne répond pas (délai dépassé)'))).toBe(false);
+  });
+
+  it('réessaie puis réussit', async () => {
+    let calls = 0;
+    await expect(withFtpRetry(async () => { if (++calls < 3) throw new Error('Timeout (data socket)'); return 'ok'; }, [1, 1])).resolves.toBe('ok');
+    expect(calls).toBe(3);
+  });
+
+  it('abandonne après trois essais avec une explication, et ne réessaie pas une autre erreur', async () => {
+    let calls = 0;
+    await expect(withFtpRetry(async () => { calls++; throw new Error('Timeout (data socket)'); }, [1, 1])).rejects.toThrow(/après 3 essais \(Timeout/);
+    expect(calls).toBe(3);
+    calls = 0;
+    await expect(withFtpRetry(async () => { calls++; throw new Error('release introuvable'); }, [1, 1])).rejects.toThrow('release introuvable');
+    expect(calls).toBe(1);
   });
 });

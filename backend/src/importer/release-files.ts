@@ -57,9 +57,29 @@ function ftpFriendly(e: any, f: NonNullable<ImportConfig['ftp']>): string {
 
 export class FtpConnectError extends Error {}
 
+/** Une panne passagère du transfert (la seedbox n'ouvre pas à temps le port de données, coupe la connexion...) : un nouvel essai avec une connexion neuve suffit souvent. */
+export function isTransientFtpError(e: unknown): boolean {
+  if (e instanceof FtpConnectError) return false; // identifiants, adresse, serveur éteint : réessayer tout de suite ne sert à rien
+  const msg = String((e as any)?.message ?? e);
+  return /timeout|data socket|data connection|transfer strategies|ECONNRESET|ETIMEDOUT|EPIPE|server sent FIN|client is closed|\b(425|426)\b/i.test(msg);
+}
+
+/** Rejoue une lecture FTP après une panne passagère (deux nouveaux essais, espacés), puis explique l'échec en clair. */
+export async function withFtpRetry<T>(read: () => Promise<T>, delaysMs: number[] = [3_000, 10_000]): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read();
+    } catch (e: any) {
+      if (!isTransientFtpError(e)) throw e;
+      if (attempt >= delaysMs.length) throw new Error(`la seedbox n'a pas transféré les données FTP après ${attempt + 1} essais (${String(e?.message ?? e).slice(0, 140)})`);
+      await new Promise((r) => setTimeout(r, delaysMs[attempt]));
+    }
+  }
+}
+
 export async function ftpConnect(cfg: ImportConfig, secrets: ImportSecrets): Promise<Client> {
   const f = cfg.ftp!;
-  const c = new Client(20_000); // 20 s par commande : un FTP qui ne répond pas ne doit pas bloquer des minutes
+  const c = new Client(30_000); // 30 s sans rien recevoir : un FTP qui ne répond pas ne doit pas bloquer des minutes (une seedbox occupée peut dépasser 20 s)
   try {
     await c.access({ host: f.host, port: f.port ?? 21, user: f.username, password: secrets.ftpPassword ?? '', secure: f.secure ?? true, secureOptions: { rejectUnauthorized: f.rejectUnauthorized !== false } });
   } catch (e) {
@@ -122,7 +142,8 @@ async function listCached(c: Client, memKey: string, dir: string, fresh: boolean
   if (hit && !fresh && Date.now() - hit.at < LIST_TTL_MS) return hit.list;
   stats.listed++;
   let list: Entry[] | null;
-  try { list = await c.list(dir || '/'); } catch { list = null; }
+  // Un délai du transfert n'est pas un dossier illisible : on ne le garde pas en mémoire, la lecture sera rejouée avec une connexion neuve.
+  try { list = await c.list(dir || '/'); } catch (e) { if (isTransientFtpError(e)) throw e; list = null; }
   if (listCache.size >= LIST_CACHE_MAX) listCache.delete(listCache.keys().next().value as string);
   listCache.set(key, { at: Date.now(), list });
   return list;
@@ -195,7 +216,7 @@ async function locate(c: Client, cfg: ImportConfig, memKey: string, t: QbitTorre
 async function listFiles(c: Client, dir: string, depth = 2): Promise<{ path: string; name: string; size: number }[]> {
   const out: { path: string; name: string; size: number }[] = [];
   let list: Awaited<ReturnType<Client['list']>> = [];
-  try { list = await c.list(dir); } catch { return out; }
+  try { list = await c.list(dir); } catch (e) { if (isTransientFtpError(e)) throw e; return out; } // sinon la release passerait pour « sans NFO »
   for (const e of list) {
     const full = path.posix.join(dir, e.name);
     if (e.isDirectory && depth > 0) out.push(...(await listFiles(c, full, depth - 1)));
@@ -257,6 +278,10 @@ async function scan(cfg: ImportConfig, secrets: ImportSecrets, memKey: string, t
 /** Lit un petit fichier du FTP (le .torrent d'un client qui ne sait pas l'exporter) : il est retrouvé par son nom, où qu'il soit sur le FTP. */
 export async function readFileViaFtp(cfg: ImportConfig, secrets: ImportSecrets, memKey: string, file: { name: string; content_path: string }, max = 5_000_000): Promise<Buffer> {
   if (!cfg.ftp) throw new Error('aucun FTP configuré');
+  return withFtpRetry(() => readFileOnce(cfg, secrets, memKey, file, max));
+}
+
+async function readFileOnce(cfg: ImportConfig, secrets: ImportSecrets, memKey: string, file: { name: string; content_path: string }, max: number): Promise<Buffer> {
   const c = await ftpConnect(cfg, secrets);
   try {
     const { hit, listed } = await locate(c, cfg, memKey, { hash: '', name: file.name, size: 0, category: '', save_path: '', content_path: file.content_path, completion_on: 0, added_on: 0 });
@@ -279,6 +304,10 @@ export async function probeFor(cfg: ImportConfig, secrets: ImportSecrets, memKey
 /** NFO d'une release qui est sur la seedbox : son .nfo, sinon le MediaInfo du début de la vidéo. Aucune vidéo n'est téléchargée en entier. */
 export async function nfoFor(cfg: ImportConfig, secrets: ImportSecrets, memKey: string, t: QbitTorrent): Promise<string> {
   if (!cfg.ftp) return '';
+  return withFtpRetry(() => nfoOnce(cfg, secrets, memKey, t));
+}
+
+async function nfoOnce(cfg: ImportConfig, secrets: ImportSecrets, memKey: string, t: QbitTorrent): Promise<string> {
   const { nfo, video } = await scan(cfg, secrets, memKey, t);
   if (nfo) {
     // Un .nfo de scène ne décrit souvent pas les pistes audio : si ni le nom ni ce .nfo ne donnent la langue, on lit aussi le MediaInfo de la vidéo
