@@ -34,6 +34,7 @@ const META_KINDS = ['FILM', 'SERIE', 'MUSIQUE', 'LIVRE', 'JEU', 'XXX'];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Nombre de passes de suite où une release peut échouer avant d'être mise dans « À vérifier ». */
 const MAX_REPEATED_FAILURES = 3;
+const PASS_BUDGET_MS = 8 * 60_000;
 const str = (v: any, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const num = (v: any, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
 const regexList = (v: any, what: string): string[] => {
@@ -638,8 +639,11 @@ export class ImporterService {
       let reviewReads = 0, reviewFtpDown = false;
       const labels = await this.feedLabels(q, cfg, list);
       let sent = 0;
+      const loopStart = Date.now();
       for (const t of list) {
         if (known.has(t.hash)) continue;
+        // Une passe ne dure pas des heures : les recherches de fiches (ThePornDB est espacé pour ne pas être refusé) continuent à la passe suivante, et les validations du staff passent entre-temps.
+        if (Date.now() - loopStart > PASS_BUDGET_MS) { await ev('INFO', `Passe limitée à ${Math.round(PASS_BUDGET_MS / 60_000)} minutes : le reste des releases est examiné à la passe suivante.`); break; }
         const skip = async (why: string) => { if (!dryRun) await this.prisma.importItem.create({ data: { sourceId: id, key: t.hash, name: t.name, status: 'SKIPPED', why } }); await ev('WARN', `${t.name} — mis de côté : ${why}`); };
         if ((cfg.include ?? []).length && !(cfg.include ?? []).some((p) => new RegExp(p, 'i').test(t.name))) { await skip('ne correspond à aucun filtre « inclure »'); continue; }
         if ((cfg.exclude ?? []).some((p) => new RegExp(p, 'i').test(t.name))) { await skip('exclu par un filtre « exclure »'); continue; }
@@ -847,11 +851,11 @@ export class ImporterService {
     let suggestions: { id: string; title: string; subtitle: string; thumbnail: string | null }[] = [];
     const title = info.title || cleanTitle(t.name).title;
     if (title && this.metadata.supportedKinds.includes(kind) && (!info.type || this.ficheKindOf(info.type))) {
-      suggestions = await this.metadata.search(kind, title, info.year ? String(info.year) : undefined).catch(() => []);
-      if (suggestions.length === 0 && info.year) suggestions = await this.metadata.search(kind, title).catch(() => []);
+      suggestions = await this.metadata.search(kind, title, info.year ? String(info.year) : undefined, true).catch(() => []);
+      if (suggestions.length === 0 && info.year) suggestions = await this.metadata.search(kind, title, undefined, true).catch(() => []);
       // Rien non plus : le titre sans son sous-titre (« Titre : Le retour » → « Titre »), que beaucoup de fiches n'ont pas.
       const short = title.split(/\s*[:\-–—]\s+/)[0]?.trim();
-      if (suggestions.length === 0 && short && short !== title && short.length >= 4) suggestions = await this.metadata.search(kind, short, info.year ? String(info.year) : undefined).catch(() => []);
+      if (suggestions.length === 0 && short && short !== title && short.length >= 4) suggestions = await this.metadata.search(kind, short, info.year ? String(info.year) : undefined, true).catch(() => []);
     }
     const meta = detectReleaseMeta(t.name, nfo, { assumeLanguage: true }); // la langue vient du nom ET du NFO / MediaInfo (pistes audio) ; « supposée » seulement en dernier recours
     const detail = {

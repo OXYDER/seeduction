@@ -164,12 +164,12 @@ export class MetadataService {
    * extra-providers.ts) fusionnés dans la même liste, sans doublon : le membre ne voit jamais d'où vient une fiche, il a seulement plus de chances d'en trouver une.
    * Un fournisseur en panne ou sans clé est ignoré ; l'erreur n'est signalée que si aucun fournisseur ne répond.
    */
-  async search(kind: string, query: string, year?: string): Promise<SearchResult[]> {
+  async search(kind: string, query: string, year?: string, background = false): Promise<SearchResult[]> {
     if (!query?.trim()) throw new BadRequestException('Requête de recherche vide');
     this.assertSearchable(kind);
     let primaryError: unknown = null;
     const [primary, extra] = await Promise.all([
-      this.searchPrimary(kind, query, year).catch((e) => { primaryError = e; return [] as SearchResult[]; }),
+      this.searchPrimary(kind, query, year, background).catch((e) => { primaryError = e; return [] as SearchResult[]; }),
       searchExtra(kind, query, (u, n, h, b) => this.fetchJson(u, n, h, b)).catch(() => [] as SearchResult[]),
     ]);
     const merged = mergeResults(primary, extra);
@@ -177,7 +177,7 @@ export class MetadataService {
     return merged;
   }
 
-  private async searchPrimary(kind: string, query: string, year?: string): Promise<SearchResult[]> {
+  private async searchPrimary(kind: string, query: string, year?: string, background = false): Promise<SearchResult[]> {
     switch (kind) {
       case 'FILM':
         return this.searchTmdb('movie', query, year);
@@ -190,7 +190,7 @@ export class MetadataService {
       case 'JEU':
         return this.rawgKey ? this.searchRawg(query) : [];
       case 'XXX':
-        return this.searchPorndb(query);
+        return this.searchPorndb(query, !background);
       default:
         return [];
     }
@@ -767,23 +767,56 @@ export class MetadataService {
     return { Authorization: `Bearer ${this.porndbKey}`, Accept: 'application/json' };
   }
 
+  private porndbNextAt = 0;
+  private porndbCooldownUntil = 0;
+  private porndbCache = new Map<string, { at: number; value: any }>();
+
+  /**
+   * Toutes les requêtes ThePornDB passent ici. Leur serveur refuse (429) quand on va trop vite : elles sont donc espacées (l'import en tâche de fond environ une toutes les 1,5 s,
+   * la recherche d'un membre ou du staff beaucoup moins, et elle passe avant), reprises après une pause si ThePornDB répond quand même 429, et gardées 15 minutes en mémoire
+   * (le même titre, le même studio ne sont jamais demandés deux fois).
+   */
+  private async porndbJson(url: string, interactive = false): Promise<any> {
+    const hit = this.porndbCache.get(url);
+    if (hit && Date.now() - hit.at < 15 * 60_000) return hit.value;
+    const spacing = interactive ? 300 : 1500;
+    for (let attempt = 0; ; attempt++) {
+      const now = Date.now();
+      const start = Math.max(now, this.porndbNextAt, this.porndbCooldownUntil);
+      if (interactive && start - now > 25_000) throw new ServiceUnavailableException(`ThePornDB limite le nombre de recherches : réessaie dans ${Math.ceil((start - now) / 1000)} secondes.`);
+      this.porndbNextAt = start + spacing;
+      if (start > now) await new Promise((r) => setTimeout(r, start - now));
+      try {
+        const value = await this.fetchJson(url, 'ThePornDB', this.porndbHeaders());
+        if (this.porndbCache.size > 600) this.porndbCache.clear();
+        this.porndbCache.set(url, { at: Date.now(), value });
+        return value;
+      } catch (e: any) {
+        if (!/\(429\)/.test(String(e?.message ?? e)) || attempt >= 2) throw e;
+        const pause = 30_000 * (attempt + 1);
+        this.porndbCooldownUntil = Date.now() + pause;
+        this.logger.warn(`ThePornDB : trop de requêtes (429), pause de ${pause / 1000} s`);
+      }
+    }
+  }
+
   /** Recherche manuelle : si rien ne sort avec le texte tel quel, on réessaie sans son premier mot, puis sans les deux premiers (le nom du studio collé devant le titre empêche de trouver le film). */
-  private async searchPorndb(query: string): Promise<SearchResult[]> {
+  private async searchPorndb(query: string, interactive = true): Promise<SearchResult[]> {
     const words = query.trim().split(/\s+/).filter(Boolean);
     const hasWork = (r: SearchResult[]) => r.some((x) => !x.id.startsWith('studio:'));
-    let res = await this.searchPorndbOnce(query);
+    let res = await this.searchPorndbOnce(query, interactive);
     for (let cut = 1; cut <= 2 && !hasWork(res) && words.length - cut >= 2; cut++) {
-      const alt = await this.searchPorndbOnce(words.slice(cut).join(' ')).catch(() => [] as SearchResult[]);
+      const alt = await this.searchPorndbOnce(words.slice(cut).join(' '), interactive).catch(() => [] as SearchResult[]);
       if (hasWork(alt)) res = alt;
     }
     return res;
   }
 
   /** Studios d'abord (pour un pack : on rattache la release au studio plutôt qu'à l'un de ses films), puis films et scènes. Les ids sont préfixés "studio:" / "scene:" / "movie:". */
-  private async searchPorndbOnce(query: string): Promise<SearchResult[]> {
+  private async searchPorndbOnce(query: string, interactive = true): Promise<SearchResult[]> {
     const q = encodeURIComponent(query);
     const call = (type: 'scenes' | 'movies' | 'sites') =>
-      this.fetchJson(`${PORNDB_API}/${type}?q=${q}&per_page=10`, 'ThePornDB', this.porndbHeaders()).then((r) => (r.data ?? []) as any[]);
+      this.porndbJson(`${PORNDB_API}/${type}?q=${q}&per_page=10`, interactive).then((r) => (r.data ?? []) as any[]);
     const [scenes, movies, sites] = await Promise.allSettled([call('scenes'), call('movies'), call('sites')]);
     if (scenes.status === 'rejected' && movies.status === 'rejected') throw scenes.reason;
     const studios = collectStudios(sites.status === 'fulfilled' ? sites.value : [], [...(movies.status === 'fulfilled' ? movies.value : []), ...(scenes.status === 'fulfilled' ? scenes.value : [])])
@@ -815,7 +848,7 @@ export class MetadataService {
     try {
       for (const type of types) {
         for (const q of queries) {
-          const res = await this.fetchJson(`${PORNDB_API}/${type}?q=${encodeURIComponent(q)}&per_page=25`, 'ThePornDB', this.porndbHeaders());
+          const res = await this.porndbJson(`${PORNDB_API}/${type}?q=${encodeURIComponent(q)}&per_page=25`);
           const kind = type === 'scenes' ? 'scene' : 'movie';
           const hits: PorndbHit[] = ((res.data ?? []) as any[]).map((r) => ({
             id: `${kind}:${r.id}`, kind, title: String(r.title ?? ''), date: r.date ? String(r.date).slice(0, 10) : undefined, site: r.site?.name ?? r.studio?.name ?? undefined,
@@ -842,7 +875,7 @@ export class MetadataService {
     const words = (p.studio ? `${p.studio} ${p.title}` : p.title).split(' ').filter(Boolean);
     if (words.length < 3) return null;
     try {
-      const res = await this.fetchJson(`${PORNDB_API}/sites?q=${encodeURIComponent(words.slice(0, 2).join(' '))}&per_page=10`, 'ThePornDB', this.porndbHeaders());
+      const res = await this.porndbJson(`${PORNDB_API}/sites?q=${encodeURIComponent(words.slice(0, 2).join(' '))}&per_page=10`);
       const head = words.map((w) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '')).filter(Boolean);
       for (const s of (res.data ?? []) as any[]) {
         const flat = String(s?.name ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
@@ -861,7 +894,7 @@ export class MetadataService {
     const p = parseStudioId(id);
     if (!p) throw new BadRequestException('Identifiant de studio invalide');
     let g: any = null;
-    try { const res = await this.fetchJson(`${PORNDB_API}/sites/${encodeURIComponent(p.uuid)}`, 'ThePornDB', this.porndbHeaders()); g = res.data ?? res; } catch { g = null; } // le nom contenu dans l'identifiant suffit si le détail est indisponible
+    try { const res = await this.porndbJson(`${PORNDB_API}/sites/${encodeURIComponent(p.uuid)}`, true); g = res.data ?? res; } catch { g = null; } // le nom contenu dans l'identifiant suffit si le détail est indisponible
     const name: string = String(g?.name ?? p.name ?? '').trim();
     if (!name) throw new ServiceUnavailableException('Studio introuvable sur ThePornDB.');
     const logo: string | null = g?.logo || g?.poster || null;
@@ -879,7 +912,7 @@ export class MetadataService {
     if (id.startsWith('studio:')) return this.richPorndbStudio(id);
     const [type, rawId] = id.includes(':') ? (id.split(':') as [string, string]) : ['scene', id];
     const path = type === 'movie' ? 'movies' : 'scenes';
-    const res = await this.fetchJson(`${PORNDB_API}/${path}/${encodeURIComponent(rawId)}`, 'ThePornDB', this.porndbHeaders());
+    const res = await this.porndbJson(`${PORNDB_API}/${path}/${encodeURIComponent(rawId)}`, true);
     const g = res.data ?? res;
 
     const performers: any[] = (g.performers ?? []).map((p: any) => p.parent ?? p).filter((p: any) => p?.name).slice(0, 12);
