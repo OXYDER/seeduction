@@ -222,9 +222,13 @@ export class ImporterService {
     return { retried: true };
   }
 
-  /** Remet en file toutes les releases « à vérifier » d'une source dont la fiche n'avait pas été trouvée : la prochaine passe les cherche de nouveau (nouvelles sources, fiche ajoutée entre-temps). Celles dont la catégorie n'était pas détectée restent à vérifier. */
+  /**
+   * Remet en file les releases « à vérifier » d'une source dont le motif peut avoir changé depuis : fiche introuvable, catégorie non détectée, lecture du NFO / MediaInfo en échec ou absente
+   * (un délai du FTP passait avant pour « pas de NFO »). La prochaine passe les examine de nouveau ; celles qui restent douteuses reviennent avec leur motif.
+   */
   async retryUnmatched(sourceId: string) {
-    const res = await this.prisma.importItem.deleteMany({ where: { sourceId, status: 'REVIEW', why: { startsWith: 'aucune fiche' } } });
+    const prefixes = ['aucune fiche', 'catégorie non détectée', 'échec répété', 'NFO / MediaInfo introuvable'];
+    const res = await this.prisma.importItem.deleteMany({ where: { sourceId, status: 'REVIEW', OR: prefixes.map((p) => ({ why: { startsWith: p } })) } });
     return { retried: res.count };
   }
 
