@@ -9,6 +9,8 @@ import { parseTorrentFile, rewriteTorrentForUser, sanitizeTorrentForUpload } fro
 import { MetadataService } from '../metadata/metadata.service';
 import { parseCoverage } from '../common/utils/coverage';
 import { languageAtoms, normalizeLanguage, storedValuesFor } from '../common/utils/language';
+import { quebecWhere, type QuebecMode } from '../common/utils/quebec';
+import { torznabTopOf } from '../torznab/torznab-core';
 import { extractInstallNotes } from '../common/utils/install-notes';
 import { audioOf } from '../importer/audio-codec';
 import { subtitlesOf } from '../common/utils/subtitles';
@@ -43,6 +45,8 @@ export interface TorrentFilters {
     state?: 'noseeders' | 'dead';
     /** Ajoutés dans les dernières 24h / 7 jours / 30 jours (Accueil : Derniers torrents / Les plus populaires). */
     period?: 'day' | 'week' | 'month';
+    /** Section « Québec Only » : films, séries et émissions du Québec (production) et/ou en version québécoise (VFQ), repérés d'après l'origine, la langue et la fiche. */
+    quebec?: QuebecMode;
   }
 
 /** Inclusions communes à toutes les listes de torrents (Parcourir, favoris, collections, recommandations...). */
@@ -376,6 +380,18 @@ export class TorrentsService implements OnModuleInit {
     return out;
   }
 
+  private mediaCats?: { at: number; ids: string[] };
+
+  /** Catégories de films, de séries et d'émissions (adulte exclu), mises en cache une minute : la section Québec Only ne montre que ça. */
+  private async mediaCategoryIds(): Promise<string[]> {
+    if (this.mediaCats && Date.now() - this.mediaCats.at < 60_000) return this.mediaCats.ids;
+    const cats = await this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } });
+    const name = new Map(cats.map((c) => [c.id, c.name]));
+    const ids = cats.filter((c) => [2000, 5000].includes(torznabTopOf([...(c.parentId ? [name.get(c.parentId) ?? ''] : []), c.name]))).map((c) => c.id);
+    this.mediaCats = { at: Date.now(), ids };
+    return ids;
+  }
+
   async buildWhere(params: TorrentFilters) {
     const where: any = { status: params.state === 'dead' ? 'DEAD' : 'APPROVED' };
     if (params.state === 'noseeders') where.seeders = 0;
@@ -389,6 +405,10 @@ export class TorrentsService implements OnModuleInit {
         select: { id: true },
       });
       where.categoryId = { in: ids.map((c) => c.id) };
+    }
+    if (params.quebec) {
+      const media = await this.mediaCategoryIds();
+      where.AND = [...(where.AND ?? []), { categoryId: { in: media } }, quebecWhere(params.quebec)];
     }
     if (params.search) {
       // Cherche dans le nom du torrent ET dans les titres du film / de la série en plusieurs langues (avec ou sans accents).

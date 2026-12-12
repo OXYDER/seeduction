@@ -10,6 +10,7 @@ import { TrustedUploadersService } from '../admin/trusted-uploaders.service';
 import { accountOf, assertPerm } from '../common/utils/account';
 import { uploadParamsFromBody } from './upload-params';
 import { normalizeOrigin } from '../common/utils/facets';
+import { normalizeQuebec } from '../common/utils/quebec';
 import { FACETS } from '../common/utils/facet-schema';
 import { GAME_PLATFORMS, detectGamePlatforms, platformIdsFromRawg } from '../common/utils/game-platforms';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -58,6 +59,7 @@ export class TorrentsController {
       year: query.year ? Number(query.year) : undefined,
       language: query.language,
       origin: normalizeOrigin(query.origin),
+      quebec: normalizeQuebec(query.quebec),
       resolution: query.resolution,
       codec: query.codec,
       hdr: query.hdr === 'true' ? true : undefined,
@@ -97,6 +99,7 @@ export class TorrentsController {
       year: query.year ? Number(query.year) : undefined,
       language: query.language,
       origin: normalizeOrigin(query.origin),
+      quebec: normalizeQuebec(query.quebec),
       freeleechOnly: query.freeleech === 'true' || query.freeleech === '1' ? true : undefined, // rubrique Freeleech de Découvrir : seulement les torrents marqués freeleech
       resolution: query.resolution,
       codec: query.codec,

@@ -56,6 +56,8 @@ export default function Browse() {
   const audio = params.get('audio') ?? parsed.audio ?? '';
   const containerFormat = params.get('containerFormat') ?? parsed.containerFormat ?? '';
   const origin = params.get('origin') ?? '';
+  // Section « Québec Only » (films, séries, émissions) : all = tout, prod = productions québécoises, vfq = version québécoise.
+  const quebec = ['all', 'prod', 'vfq'].includes(params.get('quebec') ?? '') ? params.get('quebec')! : '';
   const genre = params.get('genre') ?? '';
   const hdr = params.get('hdr') === 'true' || (!!parsed.hdr && params.get('hdr') !== 'false');
   const minSizeGo = params.get('minSize') ?? '';
@@ -108,7 +110,7 @@ export default function Browse() {
   }
 
   // Clé des filtres : en défilement continu, un changement de filtre ou de tri repart du premier lot.
-  const filterKey = JSON.stringify([view, parsed.name, categoryId, uploaderId, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey, effSize]);
+  const filterKey = JSON.stringify([view, parsed.name, categoryId, uploaderId, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey, effSize]);
   const effPage = infinite ? (scroll.key === filterKey ? scroll.page : 1) : page;
   useEffect(() => { setScroll((cur) => (cur.key === filterKey ? cur : { key: filterKey, page: 1 })); }, [filterKey]);
 
@@ -132,7 +134,7 @@ export default function Browse() {
         grouped: view === 'grouped' ? 1 : undefined, // vue « Groupé » : des contenus (séries, films) avec TOUTES leurs releases
         year: year || undefined, resolution: resolution || undefined, language: language || undefined,
         source: source || undefined, codec: codec || undefined, audio: audio || undefined,
-        containerFormat: containerFormat || undefined, origin: origin || undefined, genre: genre || undefined, hdr: hdr || undefined,
+        containerFormat: containerFormat || undefined, origin: origin || undefined, quebec: quebec || undefined, genre: genre || undefined, hdr: hdr || undefined,
         minSize: minSizeGo ? Number(minSizeGo) * 1e9 : undefined,
         maxSize: maxSizeGo ? Number(maxSizeGo) * 1e9 : undefined,
         minSeeders: minSeeders || undefined,
@@ -146,7 +148,7 @@ export default function Browse() {
       show(r.data);
       if (!(infinite && effPage > 1)) rememberList('browse', memoKey, userId, r.data);
     }).catch(() => undefined).finally(() => { if (id === listSeq.current) setLoadingList(false); });
-  }, [view, parsed.name, categoryId, uploaderId, effPage, effSize, infinite, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
+  }, [view, parsed.name, categoryId, uploaderId, effPage, effSize, infinite, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
 
   // Valeurs de filtres réellement disponibles pour la liste affichée (avec nombre de torrents).
   const [facets, setFacets] = useState<Record<string, any>>({});
@@ -156,7 +158,7 @@ export default function Browse() {
         search: parsed.name, categoryId, uploaderId,
         year: year || undefined, resolution: resolution || undefined, language: language || undefined,
         source: source || undefined, codec: codec || undefined, audio: audio || undefined,
-        containerFormat: containerFormat || undefined, origin: origin || undefined, genre: genre || undefined, hdr: hdr || undefined,
+        containerFormat: containerFormat || undefined, origin: origin || undefined, quebec: quebec || undefined, genre: genre || undefined, hdr: hdr || undefined,
         minSize: minSizeGo ? Number(minSizeGo) * 1e9 : undefined,
         maxSize: maxSizeGo ? Number(maxSizeGo) * 1e9 : undefined,
         minSeeders: minSeeders || undefined,
@@ -166,7 +168,7 @@ export default function Browse() {
         ...attrParams,
       },
     }).then((r) => setFacets(r.data)).catch(() => {});
-  }, [parsed.name, categoryId, uploaderId, year, resolution, language, source, codec, audio, containerFormat, origin, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
+  }, [parsed.name, categoryId, uploaderId, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
 
 
   useEffect(() => {
@@ -258,6 +260,7 @@ export default function Browse() {
     audio && { key: 'audio', label: audio },
     containerFormat && { key: 'containerFormat', label: containerFormat },
     origin && { key: 'origin', label: `Origine : ${origin}` },
+    quebec && { key: 'quebec', label: quebec === 'prod' ? '🍁 Productions québécoises' : quebec === 'vfq' ? '🍁 Version québécoise (VFQ)' : '🍁 Québec Only' },
     hdr && { key: 'hdr', label: 'HDR' },
     minSizeGo && { key: 'minSize', label: `≥ ${minSizeGo} Go` },
     maxSizeGo && { key: 'maxSize', label: `≤ ${maxSizeGo} Go` },
@@ -378,9 +381,21 @@ export default function Browse() {
 
   return (
     <div className="grid">
-      {!uploaderId && <CatalogTabs active="catalogue" />}
+      {!uploaderId && !quebec && <CatalogTabs active="catalogue" />}
+      {quebec && (
+        <div className="panel" style={{ display: 'grid', gap: 8 }}>
+          <div className="muted" style={{ fontSize: 13 }}>
+            Films, séries et émissions du Québec, repérés automatiquement : le champ Origine, la langue (VFQ) et la fiche (production canadienne parlée en français). Rien à cocher à l'envoi.
+          </div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {([['all', 'Tout le Québec'], ['prod', 'Productions québécoises'], ['vfq', 'Version québécoise (VFQ)']] as const).map(([v, label]) => (
+              <button key={v} type="button" className={quebec === v ? '' : 'secondary'} onClick={() => updateParam('quebec', v)}>{label}</button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <h1>{uploaderId ? (uploaderId === currentUserId ? 'Mes uploads' : 'Torrents de ce membre') : 'Catalogue complet'}</h1>
+        <h1>{quebec ? '🍁 Québec Only' : uploaderId ? (uploaderId === currentUserId ? 'Mes uploads' : 'Torrents de ce membre') : 'Catalogue complet'}</h1>
         <div className="list-toolbar">
           <div style={{ width: 320, maxWidth: '100%' }}>
             <SearchBox

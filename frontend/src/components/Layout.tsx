@@ -136,7 +136,8 @@ const starts = (prefix: string) => (p: string) => p === prefix || p.startsWith(`
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', icon: '🏠', cls: 'c-home', label: 'Tableau de bord', match: (p) => p === '/', group: 'accueil' },
   { to: '/news', icon: '📰', cls: 'c-rules', label: 'Nouvelles', match: starts('/news'), group: 'accueil' },
-  { to: '/browse', icon: '🔍', cls: 'c-search', label: 'Parcourir', match: (p) => (starts('/browse')(p) && !window.location.search.includes('categoryId=')) || starts('/torrents')(p) || starts('/entities')(p), group: 'catalogue' },
+  { to: '/browse', icon: '🔍', cls: 'c-search', label: 'Parcourir', match: (p) => (starts('/browse')(p) && !window.location.search.includes('categoryId=') && !window.location.search.includes('quebec=')) || starts('/torrents')(p) || starts('/entities')(p), group: 'catalogue' },
+  { to: '/browse?quebec=all', icon: '🍁', cls: 'c-search', label: 'Québec Only', match: (p) => starts('/browse')(p) && window.location.search.includes('quebec='), group: 'catalogue' },
   { to: '/decouvrir', icon: '🆕', cls: 'c-search', label: 'Nouveautés', match: (p) => starts('/decouvrir')(p) && (!window.location.search.includes('s=') || window.location.search.includes('s=nouveautes')), group: 'catalogue' },
   { to: '/decouvrir?s=populaires', icon: '🔥', cls: 'c-search', label: 'Plus populaires', match: (p) => starts('/decouvrir')(p) && window.location.search.includes('s=populaires'), group: 'catalogue' },
   { to: '/decouvrir?s=pour-toi', icon: '✨', cls: 'c-search', label: 'Recommandé pour toi', match: (p) => starts('/decouvrir')(p) && window.location.search.includes('s=pour-toi'), group: 'catalogue' },
