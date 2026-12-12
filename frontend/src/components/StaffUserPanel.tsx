@@ -19,34 +19,53 @@ function DonorSummary({ d }: { d: any }) {
   const day = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString('fr-CA') : '');
   const live = (v: string | null | undefined) => !!v && new Date(v).getTime() > now;
   const donations: any[] = d.donations ?? [];
+  const thanks: any[] = d.donationThanks ?? [];
+  const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px', margin: '0 0 12px', background: 'rgba(255,255,255,0.02)' };
   if (!d.donorSince && donations.length === 0) {
-    return <p className="muted" style={{ margin: '0 0 10px' }}>🤍 Aucun don enregistré pour ce membre{d.founderAt ? ' (fondateur : les dons ne sont pas liés au statut de fondateur)' : ''}. Pour lui donner le statut et les avantages, inscris le don dans l'administration des dons.</p>;
+    return <div className="muted" style={{ ...box, fontSize: 13 }}>🤍 Aucun don enregistré pour ce membre{d.founderAt ? ' (le statut de fondateur n\'est pas lié aux dons)' : ''}. Pour lui donner le statut et les avantages, inscris le don dans l'administration des dons.</div>;
   }
-  const lines = [
-    live(d.donorUntil) ? `❤️ Donateur actif jusqu'au ${day(d.donorUntil)}` : `🤍 Ancien donateur (statut échu${d.donorUntil ? ` le ${day(d.donorUntil)}` : ''})`,
-    `total donné : ${Number(d.donorTotal ?? 0).toLocaleString('fr-CA')} $`,
-    live(d.freeleechUntil) ? `freeleech jusqu'au ${day(d.freeleechUntil)}` : 'freeleech : aucun',
-    live(d.hnrExemptUntil) ? `hit & run désactivé jusqu'au ${day(d.hnrExemptUntil)}` : 'hit & run : normal',
-    live(d.donorUntil) && d.donorInvites ? `${d.donorInvites} invitation(s) de plus` : '',
-  ].filter(Boolean);
+  const active = live(d.donorUntil);
+  const cell = (label: string, value: string, on = true) => (
+    <div style={{ minWidth: 0 }}>
+      <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
+      <div style={{ fontWeight: 600, opacity: on ? 1 : 0.55 }}>{value}</div>
+    </div>
+  );
   return (
-    <div className="muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
-      <div>{lines.join(' · ')}</div>
+    <div style={box}>
+      <div style={{ fontWeight: 700, marginBottom: 8 }}>{active ? '❤️ Donateur actif' : '🤍 Ancien donateur'}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px 16px' }}>
+        {cell(active ? 'Statut jusqu\'au' : 'Statut échu le', day(d.donorUntil) || '—', active)}
+        {cell('Total donné', `${Number(d.donorTotal ?? 0).toLocaleString('fr-CA')} $`)}
+        {cell('Freeleech', live(d.freeleechUntil) ? `jusqu'au ${day(d.freeleechUntil)}` : 'aucun', live(d.freeleechUntil))}
+        {cell('Hit & run', live(d.hnrExemptUntil) ? `désactivé jusqu'au ${day(d.hnrExemptUntil)}` : 'normal', live(d.hnrExemptUntil))}
+        {cell('Invitations en plus', active && d.donorInvites ? String(d.donorInvites) : '0', active && !!d.donorInvites)}
+      </div>
       {donations.length > 0 && (
-        <div style={{ marginTop: 2 }}>
-          <div>
-            🔔 Remerciement (notification sur le site, pas un message privé ni un courriel) :{' '}
-            {(d.donationThanks ?? []).length === 0
-              ? 'introuvable : le membre l\'a supprimée, ou ses notifications « Système » sont désactivées (rien n\'est alors envoyé)'
-              : `${(d.donationThanks as any[]).length} reçue${(d.donationThanks as any[]).length > 1 ? 's' : ''}, la dernière le ${day(d.donationThanks[0].createdAt)} (${d.donationThanks[0].read ? 'lue ✓' : 'pas encore lue'})`}
-          </div>
-          {donations.map((x) => (
-            <div key={x.id}>
-              {day(x.receivedAt)} · {Number(x.amount).toLocaleString('fr-CA')} {x.currency} · {x.tierLabel ? `palier « ${x.tierLabel} » : ${x.daysGranted} j de statut${x.freeleechDays ? `, ${x.freeleechDays} j freeleech` : ''}${x.hnrDays ? `, ${x.hnrDays} j sans hit & run` : ''}${x.pointsGranted ? `, +${x.pointsGranted} points` : ''}` : 'sous le premier palier : statut seulement, aucun avantage'}
-            </div>
-          ))}
+        <div style={{ overflowX: 'auto', marginTop: 10 }}>
+          <table style={{ width: '100%', fontSize: 12 }}>
+            <thead>
+              <tr className="muted" style={{ textAlign: 'left' }}><th>Date</th><th>Montant</th><th>Palier</th><th>Statut</th><th>Freeleech</th><th>Sans hit & run</th><th>Points</th></tr>
+            </thead>
+            <tbody>
+              {donations.map((x) => (
+                <tr key={x.id}>
+                  <td>{day(x.receivedAt)}</td>
+                  <td>{Number(x.amount).toLocaleString('fr-CA')} {x.currency}</td>
+                  {x.tierLabel
+                    ? <><td>{x.tierLabel}</td><td>{x.daysGranted} j</td><td>{x.freeleechDays ? `${x.freeleechDays} j` : '—'}</td><td>{x.hnrDays ? `${x.hnrDays} j` : '—'}</td><td>{x.pointsGranted ? `+${Number(x.pointsGranted).toLocaleString('fr-CA')}` : '—'}</td></>
+                    : <td colSpan={5} className="muted">sous le premier palier : statut seulement, aucun avantage</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
+      <div className="muted" style={{ fontSize: 12, marginTop: 8 }} title="Le remerciement est une notification du site (la cloche), pas un message privé ni un courriel.">
+        🔔 Remerciement : {thanks.length === 0
+          ? 'introuvable (supprimé par le membre, ou notifications « Système » désactivées : rien n\'est alors envoyé)'
+          : `reçu le ${day(thanks[0].createdAt)}, ${thanks[0].read ? 'lu ✓' : 'pas encore lu'}`}
+      </div>
     </div>
   );
 }
