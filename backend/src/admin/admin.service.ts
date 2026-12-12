@@ -358,7 +358,9 @@ export class AdminService {
     const names = flagged.length ? await this.prisma.torrent.findMany({ where: { id: { in: flagged.map((f) => f.torrentId) } }, select: { id: true, name: true } }) : [];
     const byId = new Map(names.map((t) => [t.id, t.name]));
     const hnr = flagged.map((f) => ({ id: f.id, torrentId: f.torrentId, name: byId.get(f.torrentId) ?? '(torrent supprimé)', seedHours: Math.floor(f.seedSeconds / 3600), completedAt: f.completedAt }));
-    return { ...user, hnr };
+    // Le remerciement d'un don est une notification (la cloche), pas un message privé ni un courriel : on montre si elle existe et si elle a été lue.
+    const thanks = await this.prisma.notification.findMany({ where: { userId, title: { startsWith: 'Merci pour ton don' } }, orderBy: { createdAt: 'desc' }, take: 3, select: { id: true, title: true, read: true, createdAt: true } });
+    return { ...user, hnr, donationThanks: thanks };
   }
 
   /** Rôle, pseudo, upload/download/bonus : réservé aux administrateurs, avec la hiérarchie des rôles. */

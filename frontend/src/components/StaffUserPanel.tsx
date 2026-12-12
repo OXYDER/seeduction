@@ -34,6 +34,12 @@ function DonorSummary({ d }: { d: any }) {
       <div>{lines.join(' · ')}</div>
       {donations.length > 0 && (
         <div style={{ marginTop: 2 }}>
+          <div>
+            🔔 Remerciement (notification sur le site, pas un message privé ni un courriel) :{' '}
+            {(d.donationThanks ?? []).length === 0
+              ? 'introuvable : le membre l\'a supprimée, ou ses notifications « Système » sont désactivées (rien n\'est alors envoyé)'
+              : `${(d.donationThanks as any[]).length} reçue${(d.donationThanks as any[]).length > 1 ? 's' : ''}, la dernière le ${day(d.donationThanks[0].createdAt)} (${d.donationThanks[0].read ? 'lue ✓' : 'pas encore lue'})`}
+          </div>
           {donations.map((x) => (
             <div key={x.id}>
               {day(x.receivedAt)} · {Number(x.amount).toLocaleString('fr-CA')} {x.currency} · {x.tierLabel ? `palier « ${x.tierLabel} » : ${x.daysGranted} j de statut${x.freeleechDays ? `, ${x.freeleechDays} j freeleech` : ''}${x.hnrDays ? `, ${x.hnrDays} j sans hit & run` : ''}${x.pointsGranted ? `, +${x.pointsGranted} points` : ''}` : 'sous le premier palier : statut seulement, aucun avantage'}
