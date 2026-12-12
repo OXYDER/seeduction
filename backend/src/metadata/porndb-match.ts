@@ -14,13 +14,17 @@ export interface PorndbHit {
   performers: string[];
 }
 
-export interface ParsedAdultName { kind: 'scene' | 'movie'; site: string; date?: string; rest: string; title: string; year?: number }
+export interface ParsedAdultName { kind: 'scene' | 'movie'; site: string; date?: string; rest: string; title: string; year?: number; studio?: string }
 
 const flat = (s: string) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const QUALITY = /\s(?:xxx|\d{3,4}[pi]|[248]k|uhd|web|webrip|web-dl|webdl|hdtv|dvdrip|bluray|bdrip|mp4|mkv|avi|wmv|h26[45]|x26[45]|hevc|avc|aac|ac3|vr|sd|hd)(?=\s|$)/i;
 
 export function parseAdultName(name: string): ParsedAdultName {
-  const spaced = String(name).replace(/\.(?:torrent|mp4|mkv|avi|wmv)$/i, '').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // « [Vivid].Meggan.Does.Malibu.2009… » : le studio entre crochets n'est pas dans le titre de la fiche. Pour une scène il fait partie du nom (« Site 24 01 15 … »), on le garde alors devant.
+  const br = String(name).match(/^\s*\[([^\]]{2,60})\][ ._-]*/);
+  const studio = br ? br[1].replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  const bare = br ? String(name).slice(br[0].length) : String(name);
+  const spaced = (studio ? `${studio} ` : '') + bare.replace(/\.(?:torrent|mp4|mkv|avi|wmv)$/i, '').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
   const cut = spaced.search(QUALITY);
   const head = (cut > 0 ? spaced.slice(0, cut) : spaced).trim();
   const m = head.match(/^(.*?)\s(\d{2}|\d{4})\s(\d{2})\s(\d{2})(?:\s(.*))?$/);
@@ -32,7 +36,11 @@ export function parseAdultName(name: string): ParsedAdultName {
     }
   }
   const y = head.match(/^(.*?)\s((?:19|20)\d{2})$/);
-  return { kind: 'movie', site: '', rest: '', title: (y ? y[1] : head).trim(), year: y ? Number(y[2]) : undefined };
+  // Année absente du titre : elle est parfois placée après la qualité (« Titre.1080p.2026.mp4 »).
+  const late = !y && cut > 0 ? spaced.slice(cut).match(/(?:^|\s)((?:19|20)\d{2})(?=\s|$)/) : null;
+  let title = (y ? y[1] : head).trim();
+  if (studio && flat(title).startsWith(flat(studio)) && title.length > studio.length) title = title.slice(studio.length).trim();
+  return { kind: 'movie', site: '', rest: '', title, year: y ? Number(y[2]) : late ? Number(late[1]) : undefined, ...(studio ? { studio } : {}) };
 }
 
 const siteMatches = (a: string, b: string) => {
@@ -60,8 +68,31 @@ export function pickPorndbMatch(name: string, hits: PorndbHit[]): PorndbHit | nu
   }
   const wanted = flat(p.title);
   if (wanted.length < 3) return null;
-  const same = hits.filter((h) => h.kind === 'movie' && flat(h.title) === wanted && (!p.year || !h.date || Math.abs(Number(h.date.slice(0, 4)) - p.year) <= 1));
-  return same.length === 1 ? same[0] : null;
+  const studioKnown = !!p.studio && flat(p.studio).length >= 3;
+  const yearGap = (h: PorndbHit) => (p.year && h.date ? Math.abs(Number(h.date.slice(0, 4)) - p.year) : 0);
+  // Le titre de la fiche est celui du nom, avec ou sans le nom du studio devant (« Raven.Productions.Titre » = studio « Raven Productions » + titre « Titre »).
+  const sameTitle = (h: PorndbHit) => {
+    const t = flat(h.title), s = h.site ? flat(h.site) : '';
+    return t === wanted || (s.length >= 3 && s + t === wanted);
+  };
+  // Le studio écrit entre crochets doit être celui de la fiche : il confirme le choix et autorise un écart d'année plus grand (année de production ou de sortie).
+  const studioOk = (h: PorndbHit) => studioKnown && !!h.site && siteMatches(h.site, p.studio as string);
+  const near = hits.filter((h) => sameTitle(h) && (yearGap(h) <= 1 || (studioOk(h) && yearGap(h) <= 3)));
+  // Un film passe avant une scène du même titre.
+  const movies = near.filter((h) => h.kind === 'movie');
+  const pool = movies.length ? movies : near;
+  const confirmed = pool.filter(studioOk);
+  if (confirmed.length === 1) return confirmed[0];
+  return pool.length === 1 && yearGap(pool[0]) <= 1 ? pool[0] : null;
+}
+
+/** Recherches à essayer pour une release « film » : le titre, puis le titre sans son premier mot (le studio est parfois écrit devant : « Raven.Productions.Titre »). */
+export function adultQueries(p: ParsedAdultName): string[] {
+  if (p.kind === 'scene') return [`${p.site} ${p.rest}`.trim(), p.rest, p.site].filter((q, i, a) => q.length >= 3 && a.indexOf(q) === i);
+  const words = p.title.split(' ').filter(Boolean);
+  const out = [p.title];
+  if (!p.studio && words.length >= 4) out.push(words.slice(1).join(' '));
+  return out.filter((q, i, a) => q.length >= 3 && a.indexOf(q) === i);
 }
 
 // ------------------------------------------------------------------ studios proposés dans les résultats de recherche

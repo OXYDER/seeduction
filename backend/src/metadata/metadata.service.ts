@@ -13,7 +13,7 @@ import { KID_GENRE_WRITINGS, minAgeFromTmdb } from '../common/utils/kids';
 import { releaseDateOf } from './release-date';
 import { looseKey, searchVariants, similarity, withoutSubtitle } from './title-search';
 import { AutoMatch, ImdbHit, pickImdbHit, pickJikan, pickTvmaze, tvmazeGenreIds } from './auto-match';
-import { collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
+import { adultQueries, collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
 
 export interface SearchResult {
   id: string;
@@ -767,8 +767,20 @@ export class MetadataService {
     return { Authorization: `Bearer ${this.porndbKey}`, Accept: 'application/json' };
   }
 
-  /** Studios d'abord (pour un pack : on rattache la release au studio plutôt qu'à l'un de ses films), puis films et scènes. Les ids sont préfixés "studio:" / "scene:" / "movie:". */
+  /** Recherche manuelle : si rien ne sort avec le texte tel quel, on réessaie sans son premier mot, puis sans les deux premiers (le nom du studio collé devant le titre empêche de trouver le film). */
   private async searchPorndb(query: string): Promise<SearchResult[]> {
+    const words = query.trim().split(/\s+/).filter(Boolean);
+    const hasWork = (r: SearchResult[]) => r.some((x) => !x.id.startsWith('studio:'));
+    let res = await this.searchPorndbOnce(query);
+    for (let cut = 1; cut <= 2 && !hasWork(res) && words.length - cut >= 2; cut++) {
+      const alt = await this.searchPorndbOnce(words.slice(cut).join(' ')).catch(() => [] as SearchResult[]);
+      if (hasWork(alt)) res = alt;
+    }
+    return res;
+  }
+
+  /** Studios d'abord (pour un pack : on rattache la release au studio plutôt qu'à l'un de ses films), puis films et scènes. Les ids sont préfixés "studio:" / "scene:" / "movie:". */
+  private async searchPorndbOnce(query: string): Promise<SearchResult[]> {
     const q = encodeURIComponent(query);
     const call = (type: 'scenes' | 'movies' | 'sites') =>
       this.fetchJson(`${PORNDB_API}/${type}?q=${q}&per_page=10`, 'ThePornDB', this.porndbHeaders()).then((r) => (r.data ?? []) as any[]);
@@ -797,17 +809,46 @@ export class MetadataService {
   async porndbMatch(name: string): Promise<{ id: string; title: string; year?: string } | null> {
     if (!this.porndbKey) return null;
     const p = parseAdultName(name);
-    const queries = p.kind === 'scene' ? [`${p.site} ${p.rest}`.trim(), p.rest, p.site].filter((q, i, a) => q.length >= 3 && a.indexOf(q) === i) : [p.title];
-    const type = p.kind === 'scene' ? 'scenes' : 'movies';
+    const queries = adultQueries(p);
+    // Un film se cherche parmi les films, puis parmi les scènes (un film court est parfois classé comme scène) ; une scène parmi les scènes.
+    const types: ('movies' | 'scenes')[] = p.kind === 'scene' ? ['scenes'] : ['movies', 'scenes'];
     try {
-      for (const q of queries) {
-        const res = await this.fetchJson(`${PORNDB_API}/${type}?q=${encodeURIComponent(q)}&per_page=25`, 'ThePornDB', this.porndbHeaders());
-        const hits: PorndbHit[] = ((res.data ?? []) as any[]).map((r) => ({
-          id: `${p.kind}:${r.id}`, kind: p.kind, title: String(r.title ?? ''), date: r.date ? String(r.date).slice(0, 10) : undefined, site: r.site?.name ?? r.studio?.name ?? undefined,
-          performers: (r.performers ?? []).map((x: any) => (x.parent ?? x)?.name).filter(Boolean),
-        }));
-        const hit = pickPorndbMatch(name, hits);
-        if (hit) return { id: hit.id, title: hit.title, year: hit.date?.slice(0, 4) };
+      for (const type of types) {
+        for (const q of queries) {
+          const res = await this.fetchJson(`${PORNDB_API}/${type}?q=${encodeURIComponent(q)}&per_page=25`, 'ThePornDB', this.porndbHeaders());
+          const kind = type === 'scenes' ? 'scene' : 'movie';
+          const hits: PorndbHit[] = ((res.data ?? []) as any[]).map((r) => ({
+            id: `${kind}:${r.id}`, kind, title: String(r.title ?? ''), date: r.date ? String(r.date).slice(0, 10) : undefined, site: r.site?.name ?? r.studio?.name ?? undefined,
+            performers: (r.performers ?? []).map((x: any) => (x.parent ?? x)?.name).filter(Boolean),
+          }));
+          const hit = pickPorndbMatch(name, hits);
+          if (hit) return { id: hit.id, title: hit.title, year: hit.date?.slice(0, 4) };
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Une release sans l'étiquette « XXX » dont les premiers mots sont un studio connu de ThePornDB (« Raven.Productions.Titre.1080p.mp4 ») est une release adulte : on peut alors la
+   * ranger en XXX et chercher sa fiche sur ThePornDB, au lieu de chercher un film sur TMDB. Faux = pas de rattachement, jamais d'erreur.
+   */
+  async porndbStudioPrefix(name: string): Promise<string | null> {
+    if (!this.porndbKey) return null;
+    const p = parseAdultName(name);
+    if (p.kind !== 'movie') return null;
+    const words = (p.studio ? `${p.studio} ${p.title}` : p.title).split(' ').filter(Boolean);
+    if (words.length < 3) return null;
+    try {
+      const res = await this.fetchJson(`${PORNDB_API}/sites?q=${encodeURIComponent(words.slice(0, 2).join(' '))}&per_page=10`, 'ThePornDB', this.porndbHeaders());
+      const head = words.map((w) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '')).filter(Boolean);
+      for (const s of (res.data ?? []) as any[]) {
+        const flat = String(s?.name ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+        if (flat.length < 5) continue;
+        let acc = '';
+        for (let i = 0; i < Math.min(head.length - 1, 3); i++) { acc += head[i]; if (acc === flat) return String(s.name); }
       }
       return null;
     } catch {

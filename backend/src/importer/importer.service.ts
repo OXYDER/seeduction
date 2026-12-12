@@ -551,6 +551,17 @@ export class ImporterService {
       }
     }
 
+    // Release adulte SANS l'étiquette « XXX » (« [Vivid].Titre.2009.720p… », « Studio.Titre.1080p.mp4 ») : TMDB ne la connaît pas. Une fiche ThePornDB claire la range en XXX avec sa fiche ;
+    // sinon, si ses premiers mots sont un studio connu de ThePornDB, elle est rangée en XXX et attend dans « À vérifier » avec les résultats de ThePornDB.
+    if (!meta && !mem && (type === 'FILM' || !type) && cfg.attachMetadata !== false && this.ficheKindOf('XXX')) {
+      const m = await this.metadata.porndbMatch(t.name);
+      if (m) { meta = { kind: 'XXX', id: m.id, title: m.title, year: m.year }; type = 'XXX'; info.type = type; how = 'ThePornDB (sans étiquette XXX)'; }
+      else {
+        const studio = await this.metadata.porndbStudioPrefix(t.name);
+        if (studio) { type = 'XXX'; info.type = type; how = `studio ${studio} (ThePornDB)`; }
+      }
+    }
+
     for (const r of cfg.categoryRules ?? []) {
       if (!new RegExp(r.match, 'i').test(`${t.name} ${t.category} ${feedLabel}`)) continue;
       const id = leaves.ids.get(leafKey(r.category));

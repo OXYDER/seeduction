@@ -1,4 +1,4 @@
-import { parseAdultName, pickPorndbMatch, PorndbHit } from './porndb-match';
+import { adultQueries, parseAdultName, pickPorndbMatch, PorndbHit } from './porndb-match';
 
 const scene = (id: string, site: string, date: string, performers: string[], title = 'T'): PorndbHit => ({ id: `scene:${id}`, kind: 'scene', title, date, site, performers });
 const movie = (id: string, title: string, date: string): PorndbHit => ({ id: `movie:${id}`, kind: 'movie', title, date, performers: [] });
@@ -98,5 +98,49 @@ describe('ThePornDB : pochette d\'une fiche', () => {
   it('rien du tout : pas de pochette, jamais d\'erreur', () => {
     expect(porndbCovers({})).toEqual({ coverUrl: null, coverFallbacks: [] });
     expect(porndbCovers(null)).toEqual({ coverUrl: null, coverFallbacks: [] });
+  });
+});
+
+describe('ThePornDB : films dont le nom commence par le studio', () => {
+  const film = (id: string, title: string, site: string, date: string, kind: 'movie' | 'scene' = 'movie'): PorndbHit => ({ id: `${kind}:${id}`, kind, title, date, site, performers: [] });
+
+  it('le studio entre crochets n\'est pas dans le titre', () => {
+    expect(parseAdultName('[Vivid].Meggan.Does.Malibu.2009.XXX.720p.WEB.H264-NOTAG')).toMatchObject({ kind: 'movie', title: 'Meggan Does Malibu', year: 2009, studio: 'Vivid' });
+    expect(parseAdultName('[Sarava.Productions].Love.Addiction.2006.XXX.720p.WEB.H264-NOTAG')).toMatchObject({ title: 'Love Addiction', year: 2006, studio: 'Sarava Productions' });
+  });
+
+  it('l\'année placée après la qualité est lue', () => {
+    expect(parseAdultName('Raven.Productions.Give.Granny.Some.BBC.2.1080p.2026.mp4')).toMatchObject({ kind: 'movie', title: 'Raven Productions Give Granny Some BBC 2', year: 2026 });
+  });
+
+  it('[Vivid] + titre : la fiche du film du même studio est choisie, pas les scènes « Part 1 / Part 2 »', () => {
+    const n = '[Vivid].Meggan.Does.Malibu.2009.XXX.720p.WEB.H264-NOTAG';
+    const f = film('1', 'Meggan Does Malibu', 'Vivid', '2009-05-01');
+    expect(pickPorndbMatch(n, [film('2', 'Meggan Does Malibu - Part 1', 'Nineteen', '2009-01-01', 'scene'), f, film('3', 'Meggan Does Malibu - Part 2', 'Nineteen', '2009-01-01', 'scene')])).toBe(f);
+  });
+
+  it('le studio du nom confirme la fiche et tolère trois ans d\'écart ; sans confirmation, un an', () => {
+    const n = '[Sarava.Productions].Love.Addiction.2006.XXX.720p.WEB.H264-NOTAG';
+    expect(pickPorndbMatch(n, [film('1', 'Love Addiction', 'Sarava Productions', '2009-01-01')])?.id).toBe('movie:1');
+    expect(pickPorndbMatch(n, [film('2', 'Love Addiction', 'Autre Studio', '2009-01-01')])).toBeNull();
+    expect(pickPorndbMatch(n, [film('3', 'Love Addiction', 'Autre Studio', '2007-01-01')])?.id).toBe('movie:3');
+  });
+
+  it('studio écrit devant le titre, sans crochets : studio + titre de la fiche', () => {
+    const n = 'Raven.Productions.Give.Granny.Some.BBC.2.1080p.2026.mp4';
+    const f = film('1', 'Give Granny Some BBC 2', 'Raven Productions', '2026-02-01');
+    expect(pickPorndbMatch(n, [f])).toBe(f);
+    expect(adultQueries(parseAdultName(n))).toEqual(['Raven Productions Give Granny Some BBC 2', 'Productions Give Granny Some BBC 2']);
+  });
+
+  it('deux films de même titre et de même studio : pas de rattachement au hasard', () => {
+    const n = '[Vivid].Meggan.Does.Malibu.2009.XXX.720p.WEB.H264-NOTAG';
+    expect(pickPorndbMatch(n, [film('1', 'Meggan Does Malibu', 'Vivid', '2009-05-01'), film('2', 'Meggan Does Malibu', 'Vivid', '2008-05-01')])).toBeNull();
+  });
+
+  it('une scène du même titre n\'est choisie que s\'il n\'y a aucun film', () => {
+    const n = 'Viv.Thomas.Blind.Date.1080p.2017.mp4';
+    const sc = film('9', 'Blind Date', 'Viv Thomas', '2017-03-03', 'scene');
+    expect(pickPorndbMatch(n, [sc])).toBe(sc);
   });
 });
