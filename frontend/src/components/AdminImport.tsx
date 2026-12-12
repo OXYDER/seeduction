@@ -454,6 +454,7 @@ function ReviewPanel({ source, onChanged, ok, fail }: { source: Source; onChange
       <strong>🔍 À vérifier</strong>
       <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Releases dont la fiche ou la catégorie n'est pas sûre : rien n'est envoyé tant que tu n'as pas validé.</span>
       {unmatched > 0 && <div style={{ marginTop: 8 }}><button type="button" className="secondary" onClick={retryUnmatched}>🔄 Relancer la recherche de fiches ({unmatched})</button> <span className="muted" style={{ fontSize: 12 }}>Fiche introuvable, catégorie non détectée, NFO illisible : tout est réexaminé (TMDB, ThePornDB, IMDb, TVmaze, MyAnimeList).</span></div>}
+      {review.length > 0 && <ProposalsPanel sourceId={source.id} refresh={review.length} onDone={() => { load(); onChanged(); }} ok={ok} fail={fail} />}
       {items === null && <Loading />}
       {items && review.length === 0 && ready.length === 0 && <div className="muted" style={{ marginTop: 6 }}>Rien à vérifier.</div>}
       {ready.length > 0 && (
@@ -462,6 +463,81 @@ function ReviewPanel({ source, onChanged, ok, fail }: { source: Source; onChange
       <div className="grid" style={{ gap: 10, marginTop: 8 }}>
         {review.map((it) => <ReviewCard key={it.id} item={it} siblings={review.filter((o) => o.id !== it.id && sameWorkLoose(o, it)).length} options={options} onDone={() => { load(); onChanged(); }} ok={ok} fail={fail} />)}
       </div>
+    </div>
+  );
+}
+
+type Proposal = { id: string; name: string; kind: string; categoryId: string; categoryName: string; level: 'exact' | 'probable'; score: number; fiche: { id: string; title: string; subtitle: string; thumbnail: string | null } };
+
+/**
+ * Validation en lot : pour chaque release en attente, la fiche déjà trouvée qui correspond vraiment à son titre (mêmes mots, mêmes numéros, année cohérente, une seule candidate).
+ * Les « sûres » sont cochées d'office, les « probables » (titre traduit, année décalée) sont à cocher toi-même. Rien ne part sans ton clic.
+ */
+function ProposalsPanel({ sourceId, refresh, onDone, ok, fail }: { sourceId: string; refresh: number; onDone: () => void; ok: (m: string) => void; fail: (e: any) => void }) {
+  const [rows, setRows] = useState<Proposal[] | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    let live = true;
+    api.get(`/importer/sources/${sourceId}/proposals`).then((r) => {
+      if (!live) return;
+      const list: Proposal[] = r.data;
+      setRows(list);
+      setChecked(new Set(list.filter((p) => p.level === 'exact').map((p) => p.id)));
+    }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [sourceId, refresh]);
+  if (!rows || rows.length === 0) return null;
+  const sure = rows.filter((p) => p.level === 'exact').length;
+  const toggle = (id: string) => setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  async function importChecked() {
+    const todo = (rows ?? []).filter((p) => checked.has(p.id));
+    if (todo.length === 0) return;
+    setBusy(true);
+    let done = 0, failed = 0;
+    for (const p of todo) {
+      setProgress(`${done + failed + 1} / ${todo.length}…`);
+      try {
+        await api.post(`/importer/items/${p.id}/approve`, { categoryId: p.categoryId, metaKind: p.kind, metaId: p.fiche.id, metaTitle: p.fiche.title, remember: p.level === 'exact', applyToSame: false });
+        done++;
+      } catch { failed++; }
+    }
+    setBusy(false); setProgress('');
+    ok(`${done} release(s) validée(s), envoi en cours${failed ? ` · ${failed} refusée(s) (déjà traitées ou catégorie invalide)` : ''}`);
+    onDone();
+  }
+  return (
+    <div className="panel" style={{ marginTop: 10, borderColor: 'var(--success)' }}>
+      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong>✅ Fiches proposées ({rows.length})</strong>
+        <span className="muted" style={{ fontSize: 12 }}>{sure} sûre{sure > 1 ? 's' : ''} (cochées) · {rows.length - sure} probable{rows.length - sure > 1 ? 's' : ''} : vérifie le titre, coche, puis importe d'un coup.</span>
+        <span style={{ flex: 1 }} />
+        <button type="button" className="secondary" onClick={() => setOpen(!open)}>{open ? 'Réduire' : 'Voir la liste'}</button>
+      </div>
+      {open && (
+        <>
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setChecked(new Set(rows.map((p) => p.id)))}>Tout cocher</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setChecked(new Set(rows.filter((p) => p.level === 'exact').map((p) => p.id)))}>Seulement les sûres</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setChecked(new Set())}>Tout décocher</button>
+            <span style={{ flex: 1 }} />
+            <button type="button" disabled={busy || checked.size === 0} onClick={importChecked}>{busy ? `Envoi ${progress}` : `✓ Importer les ${checked.size} cochée${checked.size > 1 ? 's' : ''}`}</button>
+          </div>
+          <div style={{ marginTop: 8, maxHeight: 460, overflowY: 'auto', display: 'grid', gap: 4 }}>
+            {rows.map((p) => (
+              <label key={p.id} className="row" style={{ gap: 8, alignItems: 'center', padding: 4, borderRadius: 4, background: checked.has(p.id) ? 'rgba(80,200,120,0.08)' : undefined, cursor: 'pointer' }}>
+                <input type="checkbox" style={{ width: 'auto' }} checked={checked.has(p.id)} disabled={busy} onChange={() => toggle(p.id)} />
+                {p.fiche.thumbnail ? <img src={p.fiche.thumbnail} alt="" loading="lazy" style={{ width: 28, height: 40, objectFit: 'cover', borderRadius: 3 }} /> : <div style={{ width: 28, height: 40 }} />}
+                <span style={{ flex: 1, minWidth: 0, fontSize: 12, wordBreak: 'break-all' }}>{p.name}<span className="muted" style={{ display: 'block' }}>{p.categoryName}</span></span>
+                <span style={{ fontSize: 12, flex: 1, minWidth: 0 }}>→ <strong>{p.fiche.title}</strong><span className="muted" style={{ display: 'block' }}>{p.fiche.subtitle}</span></span>
+                <span className="badge" style={{ background: p.level === 'exact' ? 'rgba(80,200,120,0.25)' : 'rgba(245,197,66,0.25)' }} title={p.level === 'exact' ? 'Même titre, année cohérente, une seule fiche possible' : 'Titre presque identique ou année décalée : vérifie avant de cocher'}>{p.level === 'exact' ? 'sûre' : 'probable'}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

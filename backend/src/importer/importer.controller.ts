@@ -91,6 +91,12 @@ export class ImporterController {
     return this.importer.retryUnmatched(id);
   }
 
+  /** « À vérifier » : fiches proposées pour les releases en attente (à cocher puis valider en lot). */
+  @Get('sources/:id/proposals')
+  proposals(@Param('id') id: string) {
+    return this.importer.reviewProposals(id);
+  }
+
   @Post('items/:id/retry')
   retry(@Param('id') id: string) {
     return this.importer.retryItem(id);

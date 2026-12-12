@@ -12,6 +12,7 @@ import { LANGUAGE_TAGS, normalizeLanguage } from '../common/utils/language';
 import { detectReleaseMeta, hasMediainfoAudio } from './release-meta';
 import { MetadataService, titleKey } from '../metadata/metadata.service';
 import { sameWork } from './same-work';
+import { bestProposal } from './review-proposals';
 import { SupportBotService } from '../support/support-bot.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { choiceHashOf, memoryKeyOf, pickLearned } from './import-memory';
@@ -230,6 +231,23 @@ export class ImporterService {
     const prefixes = ['aucune fiche', 'catégorie non détectée', 'échec répété', 'NFO / MediaInfo introuvable'];
     const res = await this.prisma.importItem.deleteMany({ where: { sourceId, status: 'REVIEW', OR: prefixes.map((p) => ({ why: { startsWith: p } })) } });
     return { retried: res.count };
+  }
+
+  /**
+   * « À vérifier » : pour chaque release en attente, la fiche proposée (parmi celles déjà trouvées) qui correspond vraiment à son titre : voir review-proposals.ts.
+   * Le staff coche ce qui est juste et valide d'un coup ; rien ne part sans lui. Toutes les sortes de contenu (films, séries, adulte...).
+   */
+  async reviewProposals(sourceId: string) {
+    const items = await this.prisma.importItem.findMany({ where: { sourceId, status: 'REVIEW' }, orderBy: { updatedAt: 'desc' }, take: 600 });
+    const out: { id: string; name: string; kind: string; categoryId: string; categoryName: string; level: 'exact' | 'probable'; score: number; fiche: { id: string; title: string; subtitle: string; thumbnail: string | null } }[] = [];
+    for (const it of items) {
+      const d: any = it.detail ?? {};
+      if (!d.category?.id || !d.kind) continue; // sans catégorie sûre, la release reste à examiner à la main
+      const p = bestProposal({ title: d.title, year: d.year, suggestions: d.suggestions }, it.name);
+      if (!p) continue;
+      out.push({ id: it.id, name: it.name, kind: String(d.kind), categoryId: String(d.category.id), categoryName: String(d.category.name ?? ''), level: p.level, score: p.score, fiche: { id: p.suggestion.id, title: p.suggestion.title, subtitle: p.suggestion.subtitle ?? '', thumbnail: p.suggestion.thumbnail ?? null } });
+    }
+    return out.sort((a, b) => Number(b.level === 'exact') - Number(a.level === 'exact') || b.score - a.score);
   }
 
   events(sourceId?: string, limit = 100) {
@@ -831,6 +849,9 @@ export class ImporterService {
     if (title && this.metadata.supportedKinds.includes(kind) && (!info.type || this.ficheKindOf(info.type))) {
       suggestions = await this.metadata.search(kind, title, info.year ? String(info.year) : undefined).catch(() => []);
       if (suggestions.length === 0 && info.year) suggestions = await this.metadata.search(kind, title).catch(() => []);
+      // Rien non plus : le titre sans son sous-titre (« Titre : Le retour » → « Titre »), que beaucoup de fiches n'ont pas.
+      const short = title.split(/\s*[:\-–—]\s+/)[0]?.trim();
+      if (suggestions.length === 0 && short && short !== title && short.length >= 4) suggestions = await this.metadata.search(kind, short, info.year ? String(info.year) : undefined).catch(() => []);
     }
     const meta = detectReleaseMeta(t.name, nfo, { assumeLanguage: true }); // la langue vient du nom ET du NFO / MediaInfo (pistes audio) ; « supposée » seulement en dernier recours
     const detail = {
