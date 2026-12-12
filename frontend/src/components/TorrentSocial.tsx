@@ -34,7 +34,7 @@ export default function TorrentSocial({ torrentId, seeders, isUploader }: { torr
     setReseedMsg('');
     try {
       const { data } = await api.post(`/social/reseed/${torrentId}`);
-      setReseedMsg(`✓ Demande envoyée à ${data.notified} membre(s) qui ont complété ce torrent`);
+      setReseedMsg(`✓ Demande envoyée à ${data.notified} membre(s) : l'envoyeur d'origine et ceux qui ont complété ce torrent`);
     } catch (err: any) {
       setReseedMsg(err.response?.data?.message ?? 'Demande impossible');
     }

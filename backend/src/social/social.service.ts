@@ -149,7 +149,7 @@ export class SocialService {
 
   /** Prévient ceux qui ont complété ce torrent qu'il n'a plus de seeder (une fois par semaine au plus). */
   async requestReseed(torrentId: string, userId: string) {
-    const torrent = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true, name: true, seeders: true, reseedRequestedAt: true } });
+    const torrent = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true, name: true, seeders: true, reseedRequestedAt: true, uploaderId: true } });
     if (!torrent) throw new NotFoundException('Torrent introuvable');
     if (torrent.seeders > 0) throw new BadRequestException('Ce torrent a encore des seeders');
     if (torrent.reseedRequestedAt && Date.now() - torrent.reseedRequestedAt.getTime() < RESEED_COOLDOWN_MS) {
@@ -163,10 +163,12 @@ export class SocialService {
       take: 100,
     });
     await this.prisma.torrent.update({ where: { id: torrentId }, data: { reseedRequestedAt: new Date() } });
-    if (snatchers.length > 0) {
+    // L'envoyeur d'origine est toujours prévenu (même si personne d'autre n'a complété le torrent), sauf s'il est celui qui demande.
+    const recipients = [...new Set([...(torrent.uploaderId && torrent.uploaderId !== userId ? [torrent.uploaderId] : []), ...snatchers.map((s) => s.userId)])];
+    if (recipients.length > 0) {
       await this.prisma.notification.createMany({
-        data: snatchers.map((s) => ({
-          userId: s.userId,
+        data: recipients.map((id) => ({
+          userId: id,
           type: 'RESEED_REQUEST' as const,
           category: 'torrents',
           title: 'Demande de reseed',
@@ -175,6 +177,6 @@ export class SocialService {
         })),
       });
     }
-    return { notified: snatchers.length };
+    return { notified: recipients.length };
   }
 }

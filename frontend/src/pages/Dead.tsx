@@ -55,7 +55,7 @@ export default function Dead() {
   async function request(t: Item) {
     try {
       const { data: r } = await api.post(`/social/reseed/${t.id}`);
-      setNotes((n) => ({ ...n, [t.id]: `✓ Demande envoyée à ${r.notified} membre${r.notified > 1 ? 's' : ''} qui l'ont téléchargé` }));
+      setNotes((n) => ({ ...n, [t.id]: `✓ Demande envoyée à ${r.notified} membre${r.notified > 1 ? 's' : ''} (l'envoyeur d'origine et ceux qui l'ont téléchargé)` }));
       load();
     } catch (err: any) { setNotes((n) => ({ ...n, [t.id]: err.response?.data?.message ?? 'Demande impossible' })); }
   }
