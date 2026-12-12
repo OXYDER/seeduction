@@ -13,6 +13,38 @@ export { ROLE_LABEL };
 const toGo = (bytes: string | number) => (Number(bytes) / 1e9).toFixed(2);
 
 /** Gestion d'un membre depuis son profil : rôle, pseudo, stats (admins) ; avertissements et bannissements (modérateurs et plus). */
+/** Statut de donateur et avantages en cours, tels que le site les applique (ce que le membre voit sur sa page « Soutenir »). */
+function DonorSummary({ d }: { d: any }) {
+  const now = Date.now();
+  const day = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString('fr-CA') : '');
+  const live = (v: string | null | undefined) => !!v && new Date(v).getTime() > now;
+  const donations: any[] = d.donations ?? [];
+  if (!d.donorSince && donations.length === 0) {
+    return <p className="muted" style={{ margin: '0 0 10px' }}>🤍 Aucun don enregistré pour ce membre{d.founderAt ? ' (fondateur : les dons ne sont pas liés au statut de fondateur)' : ''}. Pour lui donner le statut et les avantages, inscris le don dans l'administration des dons.</p>;
+  }
+  const lines = [
+    live(d.donorUntil) ? `❤️ Donateur actif jusqu'au ${day(d.donorUntil)}` : `🤍 Ancien donateur (statut échu${d.donorUntil ? ` le ${day(d.donorUntil)}` : ''})`,
+    `total donné : ${Number(d.donorTotal ?? 0).toLocaleString('fr-CA')} $`,
+    live(d.freeleechUntil) ? `freeleech jusqu'au ${day(d.freeleechUntil)}` : 'freeleech : aucun',
+    live(d.hnrExemptUntil) ? `hit & run désactivé jusqu'au ${day(d.hnrExemptUntil)}` : 'hit & run : normal',
+    live(d.donorUntil) && d.donorInvites ? `${d.donorInvites} invitation(s) de plus` : '',
+  ].filter(Boolean);
+  return (
+    <div className="muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
+      <div>{lines.join(' · ')}</div>
+      {donations.length > 0 && (
+        <div style={{ marginTop: 2 }}>
+          {donations.map((x) => (
+            <div key={x.id}>
+              {day(x.receivedAt)} · {Number(x.amount).toLocaleString('fr-CA')} {x.currency} · {x.tierLabel ? `palier « ${x.tierLabel} » : ${x.daysGranted} j de statut${x.freeleechDays ? `, ${x.freeleechDays} j freeleech` : ''}${x.hnrDays ? `, ${x.hnrDays} j sans hit & run` : ''}${x.pointsGranted ? `, +${x.pointsGranted} points` : ''}` : 'sous le premier palier : statut seulement, aucun avantage'}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function StaffUserPanel({ targetId, myRole, myId, onChanged }: { targetId: string; myRole: string; myId: string; onChanged: () => void }) {
   const [detail, setDetail] = useState<any>(null);
   const hasMail = useMailStore((st) => st.hasMail);
@@ -108,6 +140,8 @@ export default function StaffUserPanel({ targetId, myRole, myId, onChanged }: { 
       <div className="muted" style={{ marginBottom: 10 }}>
         {detail.email}{hasMail && !isSelf && detail.email && !/@(localhost|seeduction.local)$/i.test(detail.email) && <> <Link to={`/courriel?to=${encodeURIComponent(`${detail.username} <${detail.email}>`)}&subject=${encodeURIComponent('Seeduction – ')}`} title="Écrire à ce membre depuis le courriel de l'équipe">✉️ Écrire</Link></>} · <Link to={`/moderation-log?targetId=${detail.id}`} title="Tout ce que l'équipe a fait sur ce membre">🧾 Historique de modération</Link> · {ROLE_LABEL[detail.role]} · {detail.status === 'BANNED' ? '🚫 Banni' : detail.status === 'PENDING_EMAIL' ? '📧 Courriel non confirmé' : 'Actif'}
       </div>
+
+      <DonorSummary d={detail} />
 
       {!isSelf && !outranks && (
         <p className="muted">Ce membre a un rang égal ou supérieur au tien : tu ne peux pas le modérer.</p>

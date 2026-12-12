@@ -346,6 +346,8 @@ export class AdminService {
         id: true, username: true, email: true, role: true, status: true, uploaded: true, downloaded: true, bonusPoints: true,
         minRatio: true, memberClass: true, freeleechTokens: true, parentId: true, familyEnabled: true, anonymous: true,
         createdAt: true, lastSeenAt: true,
+        donorSince: true, donorUntil: true, donorTotal: true, donorInvites: true, freeleechUntil: true, hnrExemptUntil: true, founderAt: true,
+        donations: { orderBy: { receivedAt: 'desc' }, take: 10, select: { id: true, amount: true, currency: true, tierLabel: true, daysGranted: true, freeleechDays: true, hnrDays: true, pointsGranted: true, receivedAt: true, note: true } },
         warnings: { orderBy: { createdAt: 'desc' }, take: 20 },
         bans: { orderBy: { createdAt: 'desc' }, take: 20 },
       },
