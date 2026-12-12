@@ -201,7 +201,7 @@ function RanksTab({ data, canEdit }: { data: TeamData; canEdit: boolean }) {
       </div>
 
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <input style={{ flex: 1, minWidth: 180 }} placeholder="Rechercher un pseudo…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input style={{ flex: 1, minWidth: 180 }} placeholder="Rechercher un pseudo ou un courriel…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={role} onChange={(e) => setRole(e.target.value)} style={{ width: 'auto' }}>
           <option value="">Tous les rôles</option>
           {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLE_ONE[r]}{data.roles[r] != null ? ` (${data.roles[r]})` : ''}</option>)}

@@ -72,7 +72,7 @@ export default function StaffMembers() {
       </div>
 
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <input style={{ flex: 1, minWidth: 180 }} placeholder="Rechercher un pseudo…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input style={{ flex: 1, minWidth: 180 }} placeholder="Rechercher un pseudo ou un courriel…" value={q} onChange={(e) => setQ(e.target.value)} />
         {view === 'all' && (
           <>
             <select value={roleF} onChange={(e) => setRoleF(e.target.value)} style={{ width: 'auto' }}><option value="">Tous les rôles</option>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

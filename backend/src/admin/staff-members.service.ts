@@ -39,7 +39,8 @@ export class StaffMembersService {
   async list(q: { q?: string; role?: string; status?: string; memberClass?: string; sort?: string; page?: number }) {
     const where: Prisma.UserWhereInput = { parentId: null };
     const text = (q.q ?? '').trim().slice(0, 60);
-    if (text) where.username = { contains: text, mode: 'insensitive' };
+    // Le pseudo, ou le courriel (le staff voit déjà le courriel dans la fiche d'un membre) : « jean@ » ou « gmail.com » trouvent aussi les comptes concernés.
+    if (text) where.OR = [{ username: { contains: text, mode: 'insensitive' } }, { email: { contains: text, mode: 'insensitive' } }];
     if (ROLES.includes(q.role ?? '')) where.role = q.role as any;
     if (STATUSES.includes(q.status ?? '')) where.status = q.status as any;
     if (CLASSES.includes(q.memberClass ?? '')) where.memberClass = q.memberClass as any;
