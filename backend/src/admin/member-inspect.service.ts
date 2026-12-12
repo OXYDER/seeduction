@@ -104,18 +104,21 @@ export class MemberInspectService {
       const flows = tids.length ? await this.prisma.userTorrentFlow.groupBy({ by: ['torrentId'], where: { userId: { in: ids }, torrentId: { in: tids } }, _sum: { up: true, down: true }, _min: { day: true } }) : [];
       const flowOf = new Map(flows.map((f) => [f.torrentId, f]));
       const required = ECONOMY.hnrSeedHours;
+      // Donateur (ou autre geste) : exempté du hit & run jusqu'à une date. Le temps de seed continue d'être compté, mais l'obligation ne mène à aucun hit & run ni sanction.
+      const exemptUntil = (await this.prisma.user.findUnique({ where: { id: account.id }, select: { hnrExemptUntil: true } }))?.hnrExemptUntil ?? null;
+      const exempt = !!exemptUntil && exemptUntil.getTime() > Date.now();
       return done(rows.map((s) => {
         const f = flowOf.get(s.torrentId);
         const seeded = Math.floor(s.seedSeconds / 3600);
         const added = s.startedAt ? when(s.startedAt) : f?._min.day ? `${dayOnly(f._min.day)} (heure inconnue)` : null;
         const obligation = s.hnrClearedAt ? 'Effacée avec des points bonus'
           : s.satisfied ? `Atteinte ✓ (${seeded} h de seed sur ${required} h demandées)`
-          : `Pas encore atteinte : ${seeded} h de seed sur ${required} h demandées`;
+          : `Pas encore atteinte : ${seeded} h de seed sur ${required} h demandées${exempt && !s.hnr ? ` · sans conséquence : exempté de hit & run jusqu'au ${dayOnly(exemptUntil!)}` : ''}`;
         const hnrState = s.hnr && !s.satisfied ? 'Hit & run à régler' : s.hnr && s.satisfied ? 'Hit & run régularisé (historique)' : null;
         return {
           id: s.id, at: s.completedAt.toISOString(), primary: s.torrent?.name ?? '(torrent supprimé)',
           secondary: s.torrent ? `Taille : ${gb(s.torrent.size)}` : undefined,
-          tags: [s.satisfied ? 'Obligation de seed atteinte' : 'Obligation de seed à terminer', ...(hnrState ? [hnrState] : [])],
+          tags: [s.satisfied ? 'Obligation de seed atteinte' : exempt && !s.hnr ? 'Obligation de seed (exempté de hit & run)' : 'Obligation de seed à terminer', ...(hnrState ? [hnrState] : [])],
           link: s.torrent ? `/torrents/${s.torrent.id}` : undefined,
           facts: [
             { label: 'Ajouté le', value: added ?? 'Non enregistré (téléchargement d\'avant ce suivi)' },
