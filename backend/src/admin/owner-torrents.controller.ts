@@ -86,7 +86,7 @@ export class OwnerTorrentsController {
     const note = typeof message === 'string' ? message.trim().slice(0, RESUBMIT_NOTE_MAX) : '';
     const done = await this.prisma.torrent.updateMany({
       where: { id, status: 'PENDING', holdAt: { not: null } },
-      data: { holdAt: null, resubmittedAt: new Date(), resubmitNote: note || null },
+      data: { holdAt: null, resubmittedAt: new Date(), resubmitNote: note || null, approveOnSeedCategoryId: null },
     });
     if (done.count === 0) throw new BadRequestException('Ce torrent n\'est pas en attente de correction');
     await this.audit.log(req.user.userId, 'TORRENT_RESUBMIT_OWNER', { torrentId: id, note: note || undefined }, req.ip ?? null);

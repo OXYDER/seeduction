@@ -27,10 +27,12 @@ import { SeriesFollowModule } from '../series-follow/series-follow.module';
 import { TrustedUploadersService } from './trusted-uploaders.service';
 import { TrustedUploadersController } from './trusted-uploaders.controller';
 
+import { SeedApprovalService } from './seed-approval.service';
+
 @Module({
   imports: [NotificationsModule, BadgesModule, ReportsModule, SocialModule, AuthModule, MetadataModule, PresenceModule, UploadCreditModule, SeriesFollowModule],
   controllers: [AdminController, OwnerTorrentsController, StaffMembersController, MemberInspectController, StaffSecurityController, StaffBoardController, StaffLogController, TrustedUploadersController],
-  providers: [TrustedUploadersService, AdminService, AdminInvitesService, SiteConfigService, AccountDeletionService, StaffMembersService, MemberInspectService, StaffSecurityService, StaffBoardService, StaffLogService],
+  providers: [SeedApprovalService, TrustedUploadersService, AdminService, AdminInvitesService, SiteConfigService, AccountDeletionService, StaffMembersService, MemberInspectService, StaffSecurityService, StaffBoardService, StaffLogService],
   exports: [AccountDeletionService, AdminService, TrustedUploadersService],
 })
 export class AdminModule {}

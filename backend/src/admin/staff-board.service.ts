@@ -5,7 +5,7 @@ import { QUEUES, delayStats, hoursSince, levelOf } from '../common/utils/staff-b
 
 const DAY = 86_400_000;
 const ACTIONS: Record<string, string> = {
-  TORRENT_APPROVE: 'validés', TORRENT_REJECT: 'refusés', TORRENT_HOLD: 'corrections demandées', USER_WARN: 'avertissements', USER_BAN: 'bannissements', SUGGESTION_STATUS: 'suggestions traitées', CHAT_BAN: 'bannissements du chat',
+  TORRENT_APPROVE: 'validés', TORRENT_REJECT: 'refusés', TORRENT_HOLD: 'corrections demandées', TORRENT_SEED_WAIT: 'seeds demandés', USER_WARN: 'avertissements', USER_BAN: 'bannissements', SUGGESTION_STATUS: 'suggestions traitées', CHAT_BAN: 'bannissements du chat',
 };
 
 /** Tableau de bord de l'équipe : tout ce qui attend un traitement (avec l'attente la plus longue), les délais de traitement des 30 derniers jours et l'activité de l'équipe. */

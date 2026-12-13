@@ -24,7 +24,7 @@ import { normalizeLanguage } from '../common/utils/language';
 import { stripReleaseExtension } from '../common/utils/release-name';
 import { AuthService } from '../auth/auth.service';
 import { UploadCreditService } from '../upload-credit/upload-credit.service';
-import { holdMessage, normalizeHold } from '../common/utils/torrent-hold';
+import { holdMessage, normalizeHold, presentationGaps } from '../common/utils/torrent-hold';
 import { chargeUploaderFreeleech, refundUploaderFreeleech } from '../common/utils/freeleech-cost';
 import { MailService } from '../mail/mail.service';
 import { banned as bannedMail, teamWarning, type Mail } from '../common/utils/email-templates';
@@ -39,7 +39,7 @@ export class AdminService {
 
   async approveTorrent(id: string) {
     const previous = await this.prisma.torrent.findUnique({ where: { id }, select: { approvedAt: true } });
-    const torrent = await this.prisma.torrent.update({ where: { id }, data: { status: 'APPROVED', holdAt: null, holdReasons: [], holdNote: null, holdByName: null, rejectReason: null, ...(previous?.approvedAt ? {} : { approvedAt: new Date() }) } });
+    const torrent = await this.prisma.torrent.update({ where: { id }, data: { status: 'APPROVED', holdAt: null, holdReasons: [], holdNote: null, holdByName: null, approveOnSeedCategoryId: null, rejectReason: null, ...(previous?.approvedAt ? {} : { approvedAt: new Date() }) } });
     await this.notifications.notify({
       userId: torrent.uploaderId,
       type: 'TORRENT_APPROVED',
@@ -57,7 +57,7 @@ export class AdminService {
 
   async rejectTorrent(id: string, reason?: string) {
     const why = (reason ?? '').trim().slice(0, 300);
-    const torrent = await this.prisma.torrent.update({ where: { id }, data: { status: 'REJECTED', holdAt: null, holdReasons: [], holdNote: null, holdByName: null, rejectReason: why || null } });
+    const torrent = await this.prisma.torrent.update({ where: { id }, data: { status: 'REJECTED', holdAt: null, holdReasons: [], holdNote: null, holdByName: null, approveOnSeedCategoryId: null, rejectReason: why || null } });
     await this.uploadCredit.revoke(id).catch(() => undefined);
     await this.notifications.notify({
       userId: torrent.uploaderId,
@@ -76,15 +76,57 @@ export class AdminService {
   async holdTorrent(id: string, actor: Actor, raw: any) {
     let hold;
     try { hold = normalizeHold(raw); } catch (e: any) { throw new BadRequestException(e.message); }
-    const t = await this.prisma.torrent.findUnique({ where: { id }, select: { id: true, name: true, status: true, uploaderId: true } });
+    const t = await this.prisma.torrent.findUnique({ where: { id }, select: { id: true, name: true, status: true, uploaderId: true, categoryId: true, seeders: true } });
     if (!t) throw new NotFoundException('Torrent introuvable');
     if (t.status !== 'PENDING') throw new BadRequestException('Seul un torrent en attente de validation peut être mis en suspens');
-    const torrent = await this.prisma.torrent.update({ where: { id }, data: { holdAt: new Date(), holdReasons: hold.reasons, holdNote: hold.note || null, holdByName: actor.username.slice(0, 60), resubmittedAt: null, resubmitNote: null } });
+    if (hold.approveOnSeed) {
+      if (t.seeders > 0) throw new BadRequestException('Ce torrent est seedé en ce moment : tu peux l\'approuver tout de suite');
+      const gaps = await this.gapsOf(id);
+      if (gaps.length) throw new BadRequestException(`Il manque aussi : ${gaps.join(', ')}. Utilise « Demander une modification » pour le dire au membre.`);
+    }
+    const torrent = await this.prisma.torrent.update({ where: { id }, data: { holdAt: new Date(), holdReasons: hold.reasons, holdNote: hold.note || null, holdByName: actor.username.slice(0, 60), resubmittedAt: null, resubmitNote: null, approveOnSeedCategoryId: hold.approveOnSeed ? t.categoryId : null } });
     await this.notifications.notify({
-      userId: t.uploaderId, type: 'SYSTEM', category: 'torrents', title: '✏️ Modification demandée sur ton torrent',
+      userId: t.uploaderId, type: 'SYSTEM', category: 'torrents', title: hold.approveOnSeed ? '📡 Ton torrent attend ton seed' : '✏️ Modification demandée sur ton torrent',
       body: holdMessage(t.name, hold, actor.username), link: `/torrents/${t.id}?edit=1`,
     });
     return torrent;
+  }
+
+  /** Ce qui manque à la présentation d'un torrent (ou une catégorie qui ne concorde pas avec sa fiche). */
+  async gapsOf(id: string): Promise<string[]> {
+    const t = await this.prisma.torrent.findUnique({
+      where: { id },
+      select: { description: true, coverImage: true, season: true, metadata: true, nfoFile: { select: { content: true } }, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } },
+    });
+    if (!t) return ['torrent introuvable'];
+    return presentationGaps({
+      description: t.description, coverImage: t.coverImage, season: t.season, hasNfo: (t.nfoFile?.content ?? '').trim().length >= 20,
+      categoryKind: t.category?.contentKind ?? t.category?.parent?.contentKind, metaKind: (t.metadata as { kind?: string } | null)?.kind,
+    });
+  }
+
+  /**
+   * Les torrents « en attente de seed » dont le seeder est arrivé : approuvés tout seuls. Si la présentation a perdu quelque chose ou si la catégorie a changé
+   * entre-temps, ils reviennent plutôt dans la file à examiner, avec la raison.
+   */
+  async approveSeeded(): Promise<{ approved: { id: string; name: string }[]; review: string[] }> {
+    const rows = await this.prisma.torrent.findMany({
+      where: { status: 'PENDING', approveOnSeedCategoryId: { not: null }, seeders: { gt: 0 } },
+      select: { id: true, name: true, categoryId: true, approveOnSeedCategoryId: true }, take: 50,
+    });
+    const out = { approved: [] as { id: string; name: string }[], review: [] as string[] };
+    for (const t of rows) {
+      const gaps = await this.gapsOf(t.id);
+      if (t.categoryId !== t.approveOnSeedCategoryId) gaps.push('catégorie changée depuis la vérification');
+      if (gaps.length) {
+        await this.prisma.torrent.update({ where: { id: t.id }, data: { holdAt: null, holdReasons: [], holdNote: null, holdByName: null, approveOnSeedCategoryId: null, resubmittedAt: new Date(), resubmitNote: `Le seed est arrivé, mais à revoir : ${gaps.join(', ')}`.slice(0, 400) } });
+        out.review.push(t.id);
+        continue;
+      }
+      await this.approveTorrent(t.id);
+      out.approved.push({ id: t.id, name: t.name });
+    }
+    return out;
   }
 
   /** Compteurs de la file de modération (pastille du menu « Modération »). */
@@ -108,7 +150,7 @@ export class AdminService {
       take: 200,
       select: {
         id: true, infoHash: true, name: true, size: true, coverImage: true, createdAt: true, year: true, resolution: true, description: true, nfoFile: { select: { content: true } }, fileList: true,
-        seeders: true, leechers: true, anonymousUpload: true, freeleech: true, doubleUpload: true, holdAt: true, holdReasons: true, holdNote: true, holdByName: true, resubmittedAt: true, resubmitNote: true,
+        seeders: true, leechers: true, anonymousUpload: true, freeleech: true, doubleUpload: true, holdAt: true, holdReasons: true, holdNote: true, holdByName: true, resubmittedAt: true, resubmitNote: true, approveOnSeedCategoryId: true,
         language: true, source: true, codec: true, hdr: true, audio: true, subtitles: true, containerFormat: true, season: true, episode: true, releaseDate: true, origin: true,
         releaseGroup: true, genres: true, videoType: true, durationMinutes: true, metaSource: true, metaExternalId: true, metadata: true,
         category: { select: { name: true, adult: true, parent: { select: { name: true, adult: true } } } },
@@ -160,7 +202,7 @@ export class AdminService {
         language: r.language, source: r.source, codec: r.codec, hdr: r.hdr, audio: r.audio, subtitles: r.subtitles, containerFormat: r.containerFormat, season: r.season, episode: r.episode,
         releaseDate: r.releaseDate, origin: r.origin, releaseGroup: r.releaseGroup, videoType: r.videoType, durationMinutes: r.durationMinutes, genres: r.genres,
         seeders: r.seeders, leechers: r.leechers, anonymousUpload: r.anonymousUpload, freeleech: r.freeleech, doubleUpload: r.doubleUpload,
-        hold: r.holdAt ? { at: r.holdAt, reasons: r.holdReasons, note: r.holdNote, by: r.holdByName } : null,
+        hold: r.holdAt ? { at: r.holdAt, reasons: r.holdReasons, note: r.holdNote, by: r.holdByName, auto: !!r.approveOnSeedCategoryId } : null,
         resubmitted: r.resubmittedAt ? { at: r.resubmittedAt, note: r.resubmitNote } : null,
         category: r.category ? { name: r.category.name, path: [r.category.parent?.name, r.category.name].filter(Boolean).join(' › '), adult: !!(r.category.adult || r.category.parent?.adult) } : null,
         uploader: {

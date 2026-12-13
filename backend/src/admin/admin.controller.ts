@@ -105,7 +105,7 @@ export class AdminController {
   @Post('torrents/:id/hold')
   async hold(@Param('id') id: string, @Body() body: any, @Request() req: any) {
     const result = await this.adminService.holdTorrent(id, { userId: req.user.userId, username: req.user.username, role: req.user.role }, body);
-    await this.audit.log(req.user.userId, 'TORRENT_HOLD', { torrentId: id, name: result.name, reasons: result.holdReasons, note: result.holdNote }, this.ip(req));
+    await this.audit.log(req.user.userId, result.approveOnSeedCategoryId ? 'TORRENT_SEED_WAIT' : 'TORRENT_HOLD', { torrentId: id, name: result.name, reasons: result.holdReasons, note: result.holdNote }, this.ip(req));
     return result;
   }
 

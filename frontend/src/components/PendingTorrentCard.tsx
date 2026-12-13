@@ -6,7 +6,7 @@ import MetaChips from './MetaChips';
 import RejectReason from './RejectReason';
 import FileTree from './FileTree';
 import HoldForm from './HoldForm';
-import { HOLD_SHORT, type HoldInfo, type ResubmitInfo } from '../lib/holdReasons';
+import { HOLD_SHORT, SEED_WAIT, SEED_WAIT_CONFIRM, type HoldInfo, type HoldRequest, type ResubmitInfo } from '../lib/holdReasons';
 import { thumb } from '../lib/thumb';
 
 export interface PendingTorrent {
@@ -46,7 +46,7 @@ interface Props {
   onToggleReject: () => void;
   onReject: (reason: string) => void;
   /** Demande de modification au membre : le torrent est mis en suspens. */
-  onHold?: (hold: { reasons: string[]; note: string }) => void;
+  onHold?: (hold: HoldRequest) => void;
   holding?: boolean;
   onToggleHold?: () => void;
 }
@@ -126,7 +126,7 @@ export default function PendingTorrentCard({ t, compact, busy, rejecting, select
         </details>
         {t.hold && (
           <div className="mod-hold-note">
-            ⏸ <strong>En attente de correction</strong> — demandé par {t.hold.by ?? 'l\'équipe'} {timeAgo(t.hold.at)} : {t.hold.reasons.map((r) => HOLD_SHORT[r] ?? r).join(', ') || 'voir le message'}
+            ⏸ <strong>{t.hold.auto ? 'En attente du seed (approbation automatique)' : 'En attente de correction'}</strong> — demandé par {t.hold.by ?? 'l\'équipe'} {timeAgo(t.hold.at)} : {t.hold.reasons.map((r) => HOLD_SHORT[r] ?? r).join(', ') || 'voir le message'}
             {t.hold.note ? <> · « {t.hold.note} »</> : null}
           </div>
         )}
@@ -138,6 +138,7 @@ export default function PendingTorrentCard({ t, compact, busy, rejecting, select
       </div>
       <div className="mod-actions">
         <button type="button" disabled={busy} onClick={onApprove}>✓ Approuver</button>
+        {onHold && !t.hold && t.seeders === 0 && <button type="button" className="secondary" disabled={busy} title="Prévient le membre ; approuvé tout seul dès qu'il seede" onClick={() => window.confirm(SEED_WAIT_CONFIRM) && onHold(SEED_WAIT)}>📡 Pas de seed</button>}
         {onHold && !t.hold && <button type="button" className="secondary" disabled={busy} onClick={() => onToggleHold?.()}>⏸ Demander une modification</button>}
         <button type="button" className="danger" disabled={busy} onClick={onToggleReject}>✕ Rejeter</button>
         <Link to={`/torrents/${t.id}?edit=1`} className="mod-link">✏️ Modifier</Link>

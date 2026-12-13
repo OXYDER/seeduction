@@ -4,7 +4,7 @@ import { useQueue } from '../store/queue';
 import { timeAgo } from '../lib/time';
 import RejectReason from './RejectReason';
 import HoldForm from './HoldForm';
-import { HOLD_SHORT } from '../lib/holdReasons';
+import { HOLD_SHORT, SEED_WAIT, SEED_WAIT_CONFIRM, type HoldRequest } from '../lib/holdReasons';
 
 interface Report { id: string; reason: string; createdAt: string; reporter: { username: string } | null }
 
@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<string, string> = { PENDING: 'En attente', APPROVED: 
  * signalements ouverts avec de quoi les clore. La suppression et l'édition complète sont dans le panneau plus bas.
  */
 export default function StaffQueueBanner({ torrent, onPatch, onEdit }: {
-  torrent: { id: string; status: string; freeleech?: boolean; doubleUpload?: boolean; holdAt?: string | null; holdReasons?: string[]; holdNote?: string | null; resubmittedAt?: string | null };
+  torrent: { id: string; status: string; freeleech?: boolean; doubleUpload?: boolean; holdAt?: string | null; holdReasons?: string[]; holdNote?: string | null; resubmittedAt?: string | null; seeders?: number; approveOnSeedCategoryId?: string | null };
   onPatch: (patch: Record<string, any>) => void;
   onEdit: () => void;
 }) {
@@ -44,11 +44,11 @@ export default function StaffQueueBanner({ torrent, onPatch, onEdit }: {
     torrent.status === 'PENDING' ? '✓ Torrent approuvé' : '✓ Torrent de nouveau approuvé');
   const reject = (reason: string) => run(async () => { await api.post(`/admin/torrents/${torrent.id}/reject`, { reason }); onPatch({ status: 'REJECTED' }); setRejecting(false); },
     '✕ Torrent rejeté : il n\'est plus visible des membres');
-  const hold = (h: { reasons: string[]; note: string }) => run(async () => {
+  const hold = (h: HoldRequest) => run(async () => {
     await api.post(`/admin/torrents/${torrent.id}/hold`, h);
-    onPatch({ holdAt: new Date().toISOString(), holdReasons: h.reasons, holdNote: h.note || null, resubmittedAt: null });
+    onPatch({ holdAt: new Date().toISOString(), holdReasons: h.reasons, holdNote: h.note || null, resubmittedAt: null, approveOnSeedCategoryId: h.approveOnSeed ? 'oui' : null });
     setHolding(false);
-  }, '⏸ Torrent mis en suspens : le membre est prévenu et doit le corriger');
+  }, h.approveOnSeed ? '📡 Membre prévenu : le torrent sera approuvé dès que son seed apparaît' : '⏸ Torrent mis en suspens : le membre est prévenu et doit le corriger');
   const markDead = () => {
     if (!window.confirm('Marquer ce torrent comme mort ? Il reste visible mais signalé comme sans seeder.')) return;
     void run(async () => { await api.patch(`/admin/torrents/${torrent.id}`, { status: 'DEAD' }); onPatch({ status: 'DEAD' }); }, '☠️ Torrent marqué mort');
@@ -74,6 +74,7 @@ export default function StaffQueueBanner({ torrent, onPatch, onEdit }: {
         </span>
         <span className="staff-banner-actions">
           {(status === 'PENDING' || status === 'REJECTED' || status === 'DEAD') && <button type="button" disabled={busy} onClick={approve}>{status === 'PENDING' ? '✓ Approuver' : '✓ Réapprouver'}</button>}
+          {status === 'PENDING' && !torrent.holdAt && !torrent.seeders && <button type="button" className="secondary" disabled={busy} title="Prévient le membre ; approuvé tout seul dès qu'il seede" onClick={() => window.confirm(SEED_WAIT_CONFIRM) && void hold(SEED_WAIT)}>📡 Pas de seed</button>}
           {status === 'PENDING' && !torrent.holdAt && <button type="button" className="secondary" disabled={busy} onClick={() => setHolding((v) => !v)}>⏸ Demander une modification</button>}
           {(status === 'PENDING' || status === 'APPROVED' || status === 'DEAD') && <button type="button" className="danger" disabled={busy} onClick={() => setRejecting((v) => !v)}>{status === 'PENDING' ? '✕ Rejeter' : '✕ Retirer'}</button>}
           {status === 'APPROVED' && <button type="button" className="secondary" disabled={busy} onClick={markDead}>☠️ Marquer mort</button>}
@@ -82,7 +83,7 @@ export default function StaffQueueBanner({ torrent, onPatch, onEdit }: {
           <button type="button" className="secondary" onClick={onEdit}>✏️ Modifier</button>
         </span>
       </div>
-      {status === 'PENDING' && torrent.holdAt && <div className="mod-hold-note">⏸ <strong>En attente de correction par le membre</strong> : {(torrent.holdReasons ?? []).map((r) => HOLD_SHORT[r] ?? r).join(', ') || 'voir le message'}{torrent.holdNote ? <> · « {torrent.holdNote} »</> : null}</div>}
+      {status === 'PENDING' && torrent.holdAt && <div className="mod-hold-note">⏸ <strong>{torrent.approveOnSeedCategoryId ? 'En attente du seed (approbation automatique)' : 'En attente de correction par le membre'}</strong> : {(torrent.holdReasons ?? []).map((r) => HOLD_SHORT[r] ?? r).join(', ') || 'voir le message'}{torrent.holdNote ? <> · « {torrent.holdNote} »</> : null}</div>}
       {status === 'PENDING' && torrent.resubmittedAt && !torrent.holdAt && <div className="mod-resubmitted">✔ <strong>Corrigé par le membre</strong> : à réexaminer</div>}
       {holding && <HoldForm busy={busy} onCancel={() => setHolding(false)} onConfirm={hold} />}
       {rejecting && <RejectReason busy={busy} onCancel={() => setRejecting(false)} onConfirm={reject} />}

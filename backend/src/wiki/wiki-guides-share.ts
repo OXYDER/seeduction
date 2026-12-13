@@ -43,6 +43,7 @@ export const GUIDES_SHARE: WikiSeedCategory = {
         `Ton torrent est en attente de validation par le staff. Tous tes envois sont dans [url=/mes-envois]Mes envois[/url] (lien aussi en haut de la page Envoyer, et icône 📦 en haut de l'écran à côté des messages : une bulle rouge avec un nombre apparaît quand l'équipe te demande de corriger un torrent, et le menu « Envoyer » affiche la même bulle) : tu y vois leur état et tu peux ouvrir la fiche pour les corriger.\n` +
         `• [b]Modifier un torrent pas encore approuvé[/b] : ouvre sa fiche (depuis Mes envois, bouton « ✏️ Modifier ») puis « Modifier mon torrent » : nom, catégorie, langue, fiche, présentation, NFO...\n` +
         `• [b]Si l'équipe te demande une correction[/b] (pas de seed, erreur dans la description, mauvais NFO, mauvaise fiche...), tu reçois une notification avec les motifs et son message ; le torrent est mis en suspens. Corrige-le, puis clique sur [b]« J'ai corrigé : renvoyer en validation »[/b] sur sa fiche (tu peux laisser un petit message à l'équipe). Il revient alors dans la file de modération.\n` +
+        `• [b]Il ne manque que le seed[/b] : si ton client ne seede pas, l'équipe peut te le signaler avec « 📡 Il ne manque que ton seed ». Rien à renvoyer : [b]dès que ton client seede, le torrent est approuvé automatiquement[/b] (sauf s'il manque quelque chose à la présentation ou si la catégorie a changé entre-temps : il repasse alors à la main).\n` +
         `• [b]Torrent rejeté[/b] : le motif est affiché sur sa fiche et dans Mes envois. Une fois corrigé, il repart automatiquement en validation.\n` +
         `• Garde le torrent [b]en seed[/b] dans ton client : sans seeder, il ne peut pas être approuvé. Tu es prévenu de l'approbation (ou du rejet, avec le motif).\n\n` +
         `[b]Et après ?[/b]\n` +
@@ -217,6 +218,7 @@ export const GUIDES_STAFF: WikiSeedCategory = {
         `Menu [b]Modération[/b] (la pastille rouge compte ce qui attend). L'onglet « Torrents à valider » liste les torrents du plus ancien au plus récent, avec l'affiche, l'envoyeur, un extrait de description, la catégorie, la taille et le nombre de fichiers.\n\n` +
         `[b]Ce qu'il faut vérifier avant d'approuver[/b]\n` +
         `• [b]Un seeder est présent[/b] : un badge « 🌱 N seeders » s'affiche sur chaque ligne. Un torrent envoyé par un membre depuis son client est remis en seed dès l'envoi : vérifie qu'il y a bien un seeder avant d'approuver.\n` +
+        `• [b]Pas de seed, mais le reste est bon ?[/b] Clique sur [b]« 📡 Pas de seed »[/b] : le membre est prévenu et le torrent sera [b]approuvé automatiquement dès que son seed apparaît[/b]. S'il manque aussi quelque chose (présentation, catégorie, fiche...), utilise plutôt « ⏸ Demander une modification » : il reviendra alors dans ta file après correction.\n` +
         `• Le nom suit les règles ([url=/wiki/guide-nommer-releases]langues, qualité[/url]) et la catégorie est la bonne.\n` +
         `• La fiche correspond au contenu, la pochette est bonne. Tu peux corriger via « Modifier ».\n` +
         `• Le NFO / MediaInfo est présent et cohérent avec ce qui est annoncé.\n` +

@@ -1,4 +1,5 @@
 import UserLink from '../components/UserLink';
+import type { HoldRequest } from '../lib/holdReasons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -87,13 +88,13 @@ export default function Moderation() {
   }
 
   /** Met un torrent en suspens et demande une correction au membre : il sort de la file à examiner jusqu'à ce que le membre le renvoie. */
-  async function hold(t: PendingTorrent, data: { reasons: string[]; note: string }) {
+  async function hold(t: PendingTorrent, data: HoldRequest) {
     setBusy(t.id); setError('');
     try {
       await api.post(`/admin/torrents/${t.id}/hold`, data);
-      setPending((l) => l?.map((x) => (x.id === t.id ? { ...x, hold: { at: new Date().toISOString(), reasons: data.reasons, note: data.note || null, by: null }, resubmitted: null } : x)) ?? l);
+      setPending((l) => l?.map((x) => (x.id === t.id ? { ...x, hold: { at: new Date().toISOString(), reasons: data.reasons, note: data.note || null, by: null, auto: !!data.approveOnSeed }, resubmitted: null } : x)) ?? l);
       setHolding(null);
-      say(`⏸ « ${t.name} » mis en suspens : le membre est prévenu`);
+      say(data.approveOnSeed ? `📡 « ${t.name} » : membre prévenu, approbation automatique à l'arrivée du seed` : `⏸ « ${t.name} » mis en suspens : le membre est prévenu`);
     } catch (err: any) { setError(err.response?.data?.message ?? 'Action impossible'); }
     finally { setBusy(null); void refreshQueue(); }
   }

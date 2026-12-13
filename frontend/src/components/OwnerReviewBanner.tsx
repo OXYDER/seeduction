@@ -5,7 +5,7 @@ import { HOLD_REASONS } from '../lib/holdReasons';
 import { useMyUploads } from '../store/myUploads';
 
 interface Props {
-  torrent: { id: string; status: string; holdAt?: string | null; holdReasons?: string[]; holdNote?: string | null; holdByName?: string | null; resubmittedAt?: string | null; resubmitNote?: string | null; rejectReason?: string | null };
+  torrent: { id: string; status: string; holdAt?: string | null; holdReasons?: string[]; holdNote?: string | null; holdByName?: string | null; resubmittedAt?: string | null; resubmitNote?: string | null; rejectReason?: string | null; approveOnSeedCategoryId?: string | null };
   onEdit: () => void;
   onPatch: (patch: Record<string, any>) => void;
 }
@@ -33,7 +33,13 @@ export default function OwnerReviewBanner({ torrent, onEdit, onPatch }: Props) {
   const hold = torrent.status === 'PENDING' && !!torrent.holdAt;
   return (
     <div className={`panel owner-banner${hold || torrent.status === 'REJECTED' ? ' attention' : ''}`} role="region" aria-label="État de ton torrent">
-      {hold ? (
+      {hold && torrent.approveOnSeedCategoryId ? (
+        <>
+          <strong>📡 Il ne manque que ton seed</strong>
+          <div className="muted" style={{ fontSize: 13 }}>Ton client ne seede pas ce torrent en ce moment. Télécharge le fichier depuis cette fiche, ouvre-le dans ton client et choisis le dossier où se trouvent déjà les fichiers. <strong>Dès qu'il seede, le torrent est approuvé automatiquement.</strong></div>
+          {torrent.holdNote && <p className="owner-banner-note">« {torrent.holdNote} » <span className="muted">— {torrent.holdByName ?? 'l\'équipe'}</span></p>}
+        </>
+      ) : hold ? (
         <>
           <strong>✏️ L'équipe te demande de corriger ce torrent</strong>
           <ul className="owner-banner-list">

@@ -353,6 +353,8 @@ model Torrent {
   // Le membre a corrigé et renvoyé le torrent en validation (message facultatif pour l'équipe).
   resubmittedAt DateTime?
   resubmitNote  String?       @db.VarChar(400)
+  // « Pas de seed » : le torrent est approuvé tout seul dès qu'un seeder apparaît. Contient la catégorie validée par le staff (si elle change, il repasse à la main).
+  approveOnSeedCategoryId String?
   // Dernier motif de rejet, affiché au membre dans « Mes envois ».
   rejectReason  String?       @db.VarChar(300)
   freeleech     Boolean       @default(false)

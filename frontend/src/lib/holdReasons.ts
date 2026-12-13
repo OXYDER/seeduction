@@ -15,5 +15,10 @@ export const HOLD_SHORT: Record<string, string> = {
   noseed: 'Pas de seed', description: 'Description', nfo: 'NFO', fiche: 'Mauvaise fiche', category: 'Catégorie', name: 'Nom', language: 'Langue / qualité', other: 'Autre',
 };
 
-export interface HoldInfo { at: string; reasons: string[]; note: string | null; by: string | null }
+export interface HoldInfo { at: string; reasons: string[]; note: string | null; by: string | null; auto?: boolean }
+export interface HoldRequest { reasons: string[]; note: string; approveOnSeed?: boolean }
+
+/** « Pas de seed » : on prévient le membre et le torrent est approuvé tout seul dès qu'il seede. */
+export const SEED_WAIT: HoldRequest = { reasons: ['noseed'], note: '', approveOnSeed: true };
+export const SEED_WAIT_CONFIRM = 'Prévenir le membre qu\'il ne seede pas ?\n\nLe torrent sera approuvé automatiquement dès que son seed apparaît. Vérifie avant que la présentation et la catégorie sont correctes.';
 export interface ResubmitInfo { at: string; note: string | null }
