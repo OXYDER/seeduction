@@ -3011,3 +3011,14 @@ model MailLink {
   @@index([ticketId])
   @@index([expiresAt])
 }
+
+/// Compteurs par jour pour Admin > Tendances : aucun membre, aucune adresse IP (voir src/usage).
+model UsageStat {
+  day   DateTime @db.Date
+  kind  String   @db.VarChar(24)
+  key   String   @db.VarChar(160)
+  count Int      @default(0)
+  ms    Int      @default(0) // durée cumulée (actions lentes)
+
+  @@id([day, kind, key])
+}

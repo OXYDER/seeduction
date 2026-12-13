@@ -1,3 +1,4 @@
+import { UsageService } from '../usage/usage.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
@@ -44,7 +45,7 @@ export class SupportBotService implements OnModuleInit {
   /** Membres de l'équipe qui testent l'assistant (message qui le mentionne ou commence par /ia) : aucune règle d'effacement ne s'applique. */
   private forced = new Set<string>();
 
-  constructor(private prisma: PrismaService, private messenger: MessengerService, private support: SupportService, private ai: SupportAiService, private presence: PresenceService) {}
+  constructor(private prisma: PrismaService, private messenger: MessengerService, private support: SupportService, private ai: SupportAiService, private presence: PresenceService, private usage: UsageService) {}
 
   async onModuleInit() {
     try { await this.ensureBot(); } catch (err: any) { this.log.warn(`Compte de l'assistant non créé : ${err?.message}`); }
@@ -286,8 +287,12 @@ export class SupportBotService implements OnModuleInit {
       const sources = answer.sources.length ? `\n\n📖 Pour en savoir plus :\n${answer.sources.map((s) => `• ${s.title} — /wiki/${s.slug}`).join('\n')}` : '';
       await post(`${answer.reply}${sources}`, 'BOT_ANSWER');
       await log('ANSWER');
-      if (NOT_SOLVED.test(text)) { await log('NOT_SOLVED'); await offer('attempts'); }
-      else if (answer.needsHuman || answer.confidence === 'low') await offer('human');
+      if (NOT_SOLVED.test(text)) {
+        // « ça ne marche toujours pas » ne dit rien : on compte la question d'avant.
+        this.usage.question([...turns].reverse().find((t) => t.role === 'user' && !NOT_SOLVED.test(t.text))?.text ?? text);
+        await log('NOT_SOLVED'); await offer('attempts');
+      }
+      else if (answer.needsHuman || answer.confidence === 'low') { this.usage.question(text); await offer('human'); }
       else if (attempts + 1 >= cfg.maxAnswersBeforeOffer) await offer('attempts');
     } finally {
       if (typing) clearInterval(typing);
@@ -351,7 +356,11 @@ export class SupportBotService implements OnModuleInit {
     const bot = await this.ensureBot();
     const m = await this.prisma.message.findFirst({ where: { id: messageId, conversationId: channelId ?? '', type: 'BOT_ANSWER', senderId: bot.id, deletedAt: null }, select: { id: true, mentionIds: true, replyToId: true } });
     if (!m || !m.mentionIds.includes(actor.userId)) throw new NotFoundException('Réponse introuvable');
-    if (!solved) return this.requestHuman(actor); // « pas résolu » = demander l'équipe
+    if (!solved) { // « pas résolu » = demander l'équipe
+      const asked = m.replyToId ? await this.prisma.message.findFirst({ where: { id: m.replyToId }, select: { content: true } }) : null;
+      this.usage.question(asked?.content);
+      return this.requestHuman(actor);
+    }
     await this.prisma.supportChatEvent.create({ data: { userId: actor.userId, kind: 'RESOLVED' } });
     await this.messenger.postAsBot(bot.id, channelId!, 'Super, content d’avoir pu t’aider ! 🙌 Si une autre question te vient, je suis là.', { type: 'TEXT', replyToId: m.replyToId, mentionIds: [actor.userId] });
     return { ok: true };

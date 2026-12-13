@@ -50,6 +50,7 @@ import { useNewsUnseen } from '../lib/news';
 import { ProfileName } from './UserLink';
 import Breadcrumbs from './Breadcrumbs';
 import HelpButton from './HelpButton';
+import { trackPage, trackSettings } from '../lib/usage';
 import Staff2faBanner from './Staff2faBanner';
 import { useMailStore } from '../store/mail';
 import { PageLoading } from './Loading';
@@ -204,6 +205,9 @@ function LayoutInner() {
   // Grand écran (menu latéral ou barre du haut) ou petit écran (tiroir) : la limite est celle de la mise en page mobile (980 px).
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 981px)').matches);
   useEffect(() => { const m = window.matchMedia('(min-width: 981px)'); const h = () => setWide(m.matches); m.addEventListener('change', h); return () => m.removeEventListener('change', h); }, []);
+  // Statistiques anonymes (Admin > Tendances) : pages ouvertes et, une fois par jour, réglages choisis.
+  useEffect(() => { trackPage(location.pathname); }, [location.pathname]);
+  useEffect(() => { trackSettings(); }, []);
   // Style « Deux niveaux » : la section choisie ; style « Épinglés » : le menu complet ouvert ou non ; barre du haut : le menu déroulant ouvert.
   const [railGroup, setRailGroup] = useState(() => { try { return localStorage.getItem('side-rail-group') ?? ''; } catch { return ''; } });
   const pickRail = (id: string) => { setRailGroup(id); try { localStorage.setItem('side-rail-group', id); } catch { /* préférence facultative */ } };

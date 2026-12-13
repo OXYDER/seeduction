@@ -174,6 +174,8 @@ const SKIP = new Set([
   '/forum/mark-read', '/messenger/conversations/:id/read', '/messages/:id/read', '/family/select', '/torrents/analyze', '/torrents/platforms',
   // Seeduction TV : signes de vie et renouvellements envoyés en boucle par l'application
   '/vod/devices/ping', '/vod/device/poll', '/vod/token',
+  // compteurs anonymes (Admin > Tendances) : les noter au nom du membre les rendrait nominatifs
+  '/usage',
 ]);
 
 const STAFF_PREFIXES = ['/admin', '/wiki', '/categories', '/announcements', '/roadmap', '/bonus/events', '/bonus/freeleech', '/messenger/admin'];

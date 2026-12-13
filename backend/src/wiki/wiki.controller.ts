@@ -1,12 +1,13 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Request, UseGuards } from '@nestjs/common';
 import { WikiService, isWikiStaff } from './wiki.service';
+import { UsageService } from '../usage/usage.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 
 @Controller('wiki')
 export class WikiController {
-  constructor(private wikiService: WikiService) {}
+  constructor(private wikiService: WikiService, private usage: UsageService) {}
 
   @UseGuards(JwtAuthGuard)
   @Get()
@@ -34,8 +35,10 @@ export class WikiController {
 
   @UseGuards(JwtAuthGuard)
   @Get('articles/:slug')
-  findOne(@Param('slug') slug: string, @Request() req: any) {
-    return this.wikiService.findBySlug(slug, isWikiStaff(req.user?.role));
+  async findOne(@Param('slug') slug: string, @Request() req: any) {
+    const article = await this.wikiService.findBySlug(slug, isWikiStaff(req.user?.role));
+    this.usage.note('article', article.slug);
+    return article;
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

@@ -1,3 +1,4 @@
+import { track } from '../lib/usage';
 import { recallList, rememberList } from '../lib/snapshot';
 import Pager from '../components/Pager';
 import { facetsFromParams } from '../lib/facets';
@@ -92,6 +93,8 @@ export default function Browse() {
   const [loadingList, setLoadingList] = useState(false);
   const userId = useAuthStore((s) => s.user?.id);
   const listSeq = useRef(0);
+  // la recherche à laquelle la liste affichée répond (pour les statistiques : pas de « sans résultat » sur une requête en échec)
+  const answeredFor = useRef<string | null>(null);
   const [scroll, setScroll] = useState({ key: '', page: 1 });
   // Les filtres sont ouverts par défaut sur ordinateur, fermés sur téléphone (ils prendraient tout l'écran avant la liste) ; le choix du membre est ensuite retenu.
   // Fermés à la première visite : le membre trouve le bouton « Filtres » s'il en veut ; ensuite, son dernier choix est retenu.
@@ -147,6 +150,7 @@ export default function Browse() {
       },
     }).then((r) => {
       if (id !== listSeq.current) return; // réponse d'une requête déjà dépassée
+      answeredFor.current = parsed.name ?? '';
       show(r.data);
       if (!(infinite && effPage > 1)) rememberList('browse', memoKey, userId, r.data);
     }).catch(() => undefined).finally(() => { if (id === listSeq.current) setLoadingList(false); });
@@ -275,6 +279,19 @@ export default function Browse() {
     ...Object.entries(attrSel).map(([k, v]) => ({ key: `f.${k}`, label: `${(facets.attrs as any[] | undefined)?.find((f) => f.key === k)?.label ?? k} : ${v.join(', ')}` })),
   ] as (false | '' | { key: string; label: string })[]).filter(Boolean) as { key: string; label: string }[];
   const hasAdvancedFilters = activeFilters.length > 0;
+
+  // Statistiques : une recherche comptée quand on a fini de taper ; « sans résultat » seulement sans filtre qui l'expliquerait.
+  const searched = (parsed.name ?? '').trim();
+  const countedSearch = useRef('');
+  useEffect(() => {
+    if (searched.length < 2 || loadingList || answeredFor.current !== (parsed.name ?? '') || countedSearch.current === searched) return;
+    const t = window.setTimeout(() => {
+      countedSearch.current = searched;
+      track('torrent-search', searched);
+      if (total === 0 && !hasAdvancedFilters && !categoryId && !uploaderId) track('torrent-miss', searched);
+    }, 2000);
+    return () => window.clearTimeout(t);
+  }, [searched, loadingList, total, hasAdvancedFilters, categoryId, uploaderId, parsed.name]);
   const currentSortLabel = SORTS.find((s) => s.value === sort)?.label ?? 'Date';
 
 

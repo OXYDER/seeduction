@@ -623,6 +623,9 @@ const SOURCES: WikiSeedCategory[] = [
           `• [b]« En train de regarder »[/b] : désactivable complètement (et de toute façon jamais montré pour du contenu adulte).
 
 ` +
+          `[b]Statistiques d'utilisation[/b]\n` +
+          `Pour améliorer le site, il compte des [b]totaux[/b] : ce qui est cherché, les pages et les articles ouverts, le genre d'appareil, les réglages d'affichage, les actions lentes et les questions que l'assistant n'a pas réglées. Ces totaux ne portent [b]ni pseudo ni adresse IP[/b] ; les adresses courriel, les mentions, les clés et les liens sont retirés des textes avant d'être comptés. Les messages privés et le chat ne sont jamais comptés. Ils sont gardés un an.\n\n` +
+          `Ils sont distincts du journal d'activité de ton compte, que seule l'équipe consulte.\n\n` +
           `[b]Ce que l'équipe peut voir[/b]
 ` +
           `• Les [b]administrateurs[/b] peuvent consulter le compte d'un membre : ses téléchargements, ses envois, ses seeds, ses hit & run, ses amis, ses messages du forum, et — seulement en cas de besoin de modération (signalement, soupçon de fraude ou de piratage) — le contenu de ses messages privés et du chat.

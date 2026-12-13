@@ -58,6 +58,7 @@ import { FamilyModule } from './family/family.module';
 import { WatchHistoryModule } from './watch-history/watch-history.module';
 import { PrismaModule } from './common/prisma.module';
 import { MemberActivityModule } from './member-activity/member-activity.module';
+import { UsageModule } from './usage/usage.module';
 import { RoadmapModule } from './roadmap/roadmap.module';
 import { SystemModule } from './system/system.module';
 import { DonationsModule } from './donations/donations.module';
@@ -138,6 +139,7 @@ import { MemberMailModule } from './member-mail/member-mail.module';
     FamilyModule,
     WatchHistoryModule,
     MemberActivityModule,
+    UsageModule,
     RoadmapModule,
     SystemModule,
     DonationsModule,

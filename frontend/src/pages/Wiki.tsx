@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { bbcodeToHtml } from '../lib/bbcode';
 import { plainText, readingMinutes, splitWiki, type WikiSection } from '../lib/wikiSections';
 import { useCrumbTitle } from '../store/crumbs';
+import { flushUsage, track } from '../lib/usage';
 import Loading from '../components/Loading';
 
 /** Les guides écrivent {SITE} là où va l'adresse du site : remplacée ici par celle de la barre d'adresse. */
@@ -90,11 +91,18 @@ function SearchBox({ value, onChange, autoFocus }: { value: string; onChange: (v
 }
 
 function Results({ query }: { query: string }) {
-  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [found, setFound] = useState<{ q: string; rows: Hit[] } | null>(null);
+  const hits = found?.rows ?? null;
+  // Statistiques : la question comptée quand on a fini de taper.
+  useEffect(() => {
+    if (!found || found.q !== query) return;
+    const t = setTimeout(() => { track('help-search', found.q); if (found.rows.length === 0) track('help-miss', found.q); }, 2000);
+    return () => clearTimeout(t);
+  }, [found, query]);
   useEffect(() => {
     let alive = true;
     const t = setTimeout(() => {
-      api.get('/wiki/search', { params: { q: query } }).then((r) => { if (alive) setHits(r.data); }).catch(() => { if (alive) setHits([]); });
+      api.get('/wiki/search', { params: { q: query } }).then((r) => { if (alive) setFound({ q: query, rows: r.data }); }).catch(() => { if (alive) setFound({ q: '', rows: [] }); });
     }, 220);
     return () => { alive = false; clearTimeout(t); };
   }, [query]);
@@ -307,8 +315,31 @@ function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
             {next ? <Link to={`/wiki/${next.slug}`} className="panel" style={{ textAlign: 'right' }}><span className="muted">Suivant →</span><strong>{next.title}</strong></Link> : <span />}
           </div>
         )}
-        <p className="muted help-foot">Il manque quelque chose ? <Link to="/support">Écris au Support</Link>.</p>
+        <Feedback key={article.slug} slug={article.slug} />
       </div>
+    </div>
+  );
+}
+
+/** « Est-ce que ça t'a aidé ? » : compte par article (sans nom), pour savoir lesquels récrire. */
+function Feedback({ slug }: { slug: string }) {
+  const stored = `sd-aide-${slug}`;
+  const [vote, setVote] = useState<string | null>(() => { try { return sessionStorage.getItem(stored); } catch { return null; } });
+  const say = (v: 'helpful' | 'unhelpful') => {
+    track(v, slug);
+    flushUsage();
+    setVote(v);
+    try { sessionStorage.setItem(stored, v); } catch { /* le vote reste compté */ }
+  };
+  return (
+    <div className="panel help-feedback">
+      {!vote ? (
+        <>
+          <strong>Est-ce que ça t'a aidé ?</strong>
+          <button type="button" className="secondary" onClick={() => say('helpful')}>👍 Oui</button>
+          <button type="button" className="secondary" onClick={() => say('unhelpful')}>👎 Non</button>
+        </>
+      ) : vote === 'helpful' ? <span>Merci !</span> : <span>Merci. Dis-nous ce qui manque : <Link to="/support">écris au Support</Link>.</span>}
     </div>
   );
 }
