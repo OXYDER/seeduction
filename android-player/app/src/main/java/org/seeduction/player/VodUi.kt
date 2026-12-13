@@ -97,16 +97,6 @@ fun Context.sectionTitle(text: String, sizeSp: Float = 14f): TextView = label(te
     isAllCaps = true; letterSpacing = 0.08f; background = accentBar(); setPadding(dp(11), dp(3), 0, dp(3))
 }
 
-/** Pastilles défilantes (genres) : une pastille « ultra net » par genre, sur une seule ligne qu'on fait glisser. */
-fun Context.chipStrip(items: List<String>, accent: Int = Color.parseColor("#8A97B8")): View {
-    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    items.forEach { g ->
-        row.addView(label(g, 11f, Ui.TEXT, Ui.bold).apply { isAllCaps = true; letterSpacing = 0.06f; setPadding(dp(12), dp(4), dp(9), dp(4)); background = sharpGlass(accent, 3f, 0.12f) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
-    }
-    return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(row) }
-}
-
 fun roundRect(color: Int, radiusPx: Float, stroke: Int? = null, strokePx: Int = 0) = GradientDrawable().apply {
     setColor(color); cornerRadius = radiusPx; if (stroke != null) setStroke(strokePx, stroke)
 }
@@ -121,17 +111,18 @@ fun Context.icon(res: Int, sizeDp: Int, tint: Int = Ui.TEXT) = ImageView(this).a
     setImageResource(res); setColorFilter(tint); layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
 }
 
-/** Bouton arrondi avec icône : plein or (action principale) ou verre (secondaire). */
-fun Context.pillButton(text: String, iconRes: Int?, gold: Boolean, onClick: () -> Unit): View {
+/** Bouton arrondi avec icône : plein or (action principale) ou verre (secondaire). `compact` : plus bas et plus serré (la fiche d'un titre). */
+fun Context.pillButton(text: String, iconRes: Int?, gold: Boolean, compact: Boolean = false, onClick: () -> Unit): View {
     val fg = if (gold) Ui.INK else Ui.TEXT
     val box = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(22), dp(11), dp(24), dp(11))
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        if (compact) setPadding(dp(13), dp(7), dp(15), dp(7)) else setPadding(dp(22), dp(11), dp(24), dp(11))
         background = if (gold) GoldShineDrawable(dpf(3f), resources.displayMetrics.density) else sharpGlass(Color.parseColor("#B8C2DD"), 3f, 0.16f, false)
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
         tvFocus()
     }
-    if (iconRes != null) box.addView(icon(iconRes, 22, fg))
-    box.addView(label(text, 14.5f, fg, Ui.bold).apply { setPadding(dp(if (iconRes != null) 6 else 0), 0, 0, 0); letterSpacing = 0.03f })
+    if (iconRes != null) box.addView(icon(iconRes, if (compact) 18 else 22, fg))
+    box.addView(label(text, if (compact) 13f else 14.5f, fg, Ui.bold).apply { setPadding(dp(if (iconRes != null) 6 else 0), 0, 0, 0); letterSpacing = 0.03f; maxLines = 1 })
     return box
 }
 
@@ -701,26 +692,4 @@ fun Context.progressStrip(percent: Int): ProgressBar = ProgressBar(this, null, a
     max = 100; progress = percent
     progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD)
     progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#99FFFFFF"))
-}
-
-/** « Reprendre » : le bouton or, avec ce qui reste écrit et la barre de progression sous le texte. */
-fun Context.resumeButton(percent: Int, remainingMin: Int?, onClick: () -> Unit): View {
-    val box = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(22), dp(9), dp(24), dp(9))
-        background = GoldShineDrawable(dpf(3f), resources.displayMetrics.density)
-        isClickable = true; isFocusable = true; setOnClickListener { onClick() }
-        tvFocus()
-    }
-    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-    row.addView(icon(R.drawable.ic_play, 22, Ui.INK))
-    row.addView(label("Reprendre", 14.5f, Ui.INK, Ui.bold).apply { setPadding(dp(6), 0, 0, 0); letterSpacing = 0.03f })
-    box.addView(row)
-    box.addView(label(progressLine(percent, remainingMin), 11.5f, Ui.INK, Ui.bold).apply { gravity = Gravity.CENTER })
-    val bar = progressStrip(percent).apply {
-        progressTintList = android.content.res.ColorStateList.valueOf(Ui.INK)
-        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#801C1404"))
-    }
-    box.addView(bar, LinearLayout.LayoutParams(dp(190), dp(5)).apply { topMargin = dp(3) })
-    box.contentDescription = "Reprendre, " + progressLine(percent, remainingMin)
-    return box
 }

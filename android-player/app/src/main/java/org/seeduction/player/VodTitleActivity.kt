@@ -26,7 +26,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Fiche d'un titre : grande affiche, bande-annonce, titre, infos, « Lecture » (ou « Reprendre »), ma note et celle des membres, synopsis, équipe, distribution (touche une personne :
- * ses films et séries), puis les versions (film) ou les saisons et épisodes (série : « Tout lire », « Lire la saison », épisodes manquants à demander), la saga et les titres du même genre.
+ * ses films et séries). Sous les boutons viennent tout de suite les versions (film) ou les saisons et épisodes (série : « Tout lire », « Lire la saison », épisodes manquants à demander),
+ * puis « Où regarder », la fiche technique, la distribution, la saga et les titres du même genre. Le tout est serré : on doit pouvoir lancer sans défiler.
  * Jamais de nom de release : le titre et « Épisode 5 » suffisent. La disponibilité n'est que le nombre de seeders.
  */
 class VodTitleActivity : AppCompatActivity() {
@@ -37,6 +38,9 @@ class VodTitleActivity : AppCompatActivity() {
     private var autoplayDone = false
     private var expanded = false
     private val requested = mutableSetOf<String>()
+    /** Épisodes dont le résumé est ouvert (bouton ⓘ) : conservés quand la fiche se redessine. */
+    private val openEpisodes = mutableSetOf<String>()
+    private var focusSeason = false
     private var community: VodCommunity? = null
     private var inList = false
     private var loadJob: Job? = null
@@ -136,11 +140,38 @@ class VodTitleActivity : AppCompatActivity() {
         playVod(torrentId, fileIndex, series = t?.kind == "serie", scope = scope, title = t?.title ?: "", sub = sub) { busy = it }
     }
 
+    /** La durée de cette vidéo en minutes (l'épisode, sinon le titre). */
+    private fun minutesOf(e: VodEpisode?): Int? = e?.runtime ?: data?.runtime
+
+    /** Ce qu'on peut dire d'une version pour la connexion de cet appareil (rien si elle devrait bien se lire ou si elle est déjà sur l'appareil). */
+    private fun adviceFor(o: VodOption, minutes: Int?): PlayAdvice? =
+        if (completeCopy(Prefs(this).sessions(), o.torrentId, o.fileIndex) != null) null else playAdvice(o.size, minutes, Prefs(this).speedMbps)
+
+    /** Avant de lancer une version trop lourde pour la connexion : le dire, et proposer celle qui passe. Une lecture déjà commencée reprend sans question. */
+    private fun warnThenPlay(chosen: VodOption, others: List<VodOption>, minutes: Int?, go: (VodOption) -> Unit) {
+        val advice = if (chosen.percent != null && chosen.percent in 1..98) null else adviceFor(chosen, minutes)
+        if (advice == null || !advice.certain) { go(chosen); return }
+        val lighter = lighterChoice(others, chosen, minutes, Prefs(this).speedMbps, { it.size }, { it.seeders })
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Cette version ne sera pas fluide")
+            .setMessage(advice.detail)
+            .setNeutralButton("Lire quand même") { _, _ -> go(chosen) }
+            .setNegativeButton("Annuler", null)
+        if (lighter != null) builder.setPositiveButton("Lire la ${lighter.quality.ifEmpty { "plus légère" }}") { _, _ -> go(lighter) }
+        val dialog = builder.create()
+        dialog.show()
+        // à la télécommande, le choix sûr est déjà sélectionné
+        dialog.getButton(if (lighter != null) android.content.DialogInterface.BUTTON_POSITIVE else android.content.DialogInterface.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
     /** Un épisode : si plusieurs releases existent (4K, 1080p, 720p…), on propose le choix avant de lire ; un épisode déjà commencé reprend là où il en était. */
     private fun playEpisode(e: VodEpisode, scope: String = "") {
         val started = e.options.firstOrNull { it.percent != null && it.percent in 1..98 }
         if (started != null) { play(started.torrentId, started.fileIndex, scope, epSub(e)); return }
-        chooseQuality(epSub(e), e.options) { o -> play(o?.torrentId ?: e.torrentId, o?.fileIndex ?: e.fileIndex, scope, epSub(e)) }
+        chooseQuality(epSub(e), e.options, minutesOf(e)) { o ->
+            if (o == null) play(e.torrentId, e.fileIndex, scope, epSub(e))
+            else warnThenPlay(o, e.options, minutesOf(e)) { play(it.torrentId, it.fileIndex, scope, epSub(e)) }
+        }
     }
 
     private fun versionOptions(t: VodTitle) = t.versions.map {
@@ -157,7 +188,7 @@ class VodTitleActivity : AppCompatActivity() {
             val opts = versionOptions(t)
             val started = opts.firstOrNull { it.percent != null && it.percent in 1..98 }
             if (started != null) { play(started.torrentId, started.fileIndex); return }
-            chooseQuality(t.title, opts) { o -> (o ?: opts.firstOrNull())?.let { play(it.torrentId, it.fileIndex) } }
+            chooseQuality(t.title, opts, minutesOf(null)) { o -> (o ?: opts.firstOrNull())?.let { c -> warnThenPlay(c, opts, minutesOf(null)) { play(it.torrentId, it.fileIndex) } } }
         }
     }
 
@@ -167,11 +198,12 @@ class VodTitleActivity : AppCompatActivity() {
     }
 
     /** Ce qui décrit une release : langues en toutes lettres, taille et détails techniques, ce que permettent le torrent et la connexion, sous-titres. */
-    private fun releaseDetails(o: VodOption): LinearLayout {
+    private fun releaseDetails(o: VodOption, minutes: Int?): LinearLayout {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(label(languagesText(o.audioLanguages, o.language), 14f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
         col.addView(label(listOfNotNull(formatSize(o.size), o.tech).joinToString("  ·  "), 12f, Ui.MUTED, Ui.medium).apply { setPadding(0, dp(2), 0, 0); maxLines = 2 })
         col.addView(label(listOfNotNull(fitText(o.fit, o.seeders), startText(o.startSeconds)).joinToString("  ·  "), 12f, fitColor(o.fit), Ui.bold).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
+        adviceFor(o, minutes)?.let { col.addView(label(it.short, 12f, if (it.certain) WARNING else Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 }) }
         if (o.subtitleNames.isNotEmpty()) col.addView(label("Sous-titres : " + o.subtitleNames.joinToString(", "), 11.5f, Ui.MUTED).apply { setPadding(0, dp(2), 0, 0); maxLines = 2 })
         return col
     }
@@ -197,7 +229,7 @@ class VodTitleActivity : AppCompatActivity() {
      * le torrent et ta connexion (délai de démarrage estimé). La recommandée (la plus belle qui démarre vite et se lit sans coupure) et la plus rapide sont marquées.
      * Une seule release, ou le réglage « Toujours la recommandée » : on lit tout de suite.
      */
-    private fun chooseQuality(sub: String, options: List<VodOption>, onPick: (VodOption?) -> Unit) {
+    private fun chooseQuality(sub: String, options: List<VodOption>, minutes: Int?, onPick: (VodOption?) -> Unit) {
         if (options.size <= 1) { onPick(options.firstOrNull()); return }
         val rec = recommendedOf(options) ?: options.first()
         val prefs = Prefs(this)
@@ -220,7 +252,7 @@ class VodTitleActivity : AppCompatActivity() {
                 setOnClickListener { dialog.dismiss(); onPick(o) }
             }
             rowBox.addView(label(o.quality.ifEmpty { "?" }, 21f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
-            rowBox.addView(releaseDetails(o), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            rowBox.addView(releaseDetails(o, minutes), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             rowBox.addView(releaseBadges(o, isRec), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
             list.addView(rowBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
@@ -233,6 +265,9 @@ class VodTitleActivity : AppCompatActivity() {
     }
 
     private fun side() = if (isTv()) dp(48) else dp(18)
+
+    /** Assez large pour deux colonnes d'épisodes (télé, tablette, téléphone couché). */
+    private fun roomy() = screenW() >= dp(640)
 
     private fun runtimeText(min: Int) = if (min >= 60) "${min / 60} h ${String.format("%02d", min % 60)}" else "$min min"
 
@@ -250,7 +285,7 @@ class VodTitleActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val stars = (1..5).map { n ->
             TextView(this).apply {
-                text = "★"; textSize = if (isTv()) 26f else 30f; setPadding(dp(3), 0, dp(3), 0); isClickable = true; isFocusable = true; tvFocus(8f)
+                text = "★"; textSize = if (isTv()) 20f else 23f; setPadding(dp(2), 0, dp(2), 0); includeFontPadding = false; isClickable = true; isFocusable = true; tvFocus(8f)
                 setOnClickListener {
                     val cur = community?.mine ?: 0
                     val next = if (cur == n) 0 else n
@@ -265,7 +300,7 @@ class VodTitleActivity : AppCompatActivity() {
             }
         }
         stars.forEach { box.addView(it) }
-        box.addView(label("", 12.5f, Ui.MUTED, Ui.medium).apply { setPadding(dp(10), 0, 0, 0); tag = "info" })
+        box.addView(label("", 11.5f, Ui.MUTED, Ui.medium).apply { setPadding(dp(8), 0, 0, 0); maxLines = 1; tag = "info" })
         box.tag = stars
         refreshStars(box)
         return box
@@ -278,10 +313,10 @@ class VodTitleActivity : AppCompatActivity() {
         stars.forEachIndexed { i, tv -> tv.setTextColor(if (i < mine) Ui.GOLD2 else Color.parseColor("#3A435C")) }
         val c = community
         box.findViewWithTag<TextView>("info")?.text = when {
-            mine > 0 && c != null && c.count > 0 -> "Ta note · membres ${fmt1(c.average)} (${c.count})"
+            mine > 0 && c != null && c.count > 0 -> "Ta note · ${fmt1(c.average)} (${c.count})"
             mine > 0 -> "Ta note"
-            c != null && c.count > 0 -> "Membres ${fmt1(c.average)} ★ (${c.count}) · touche pour noter"
-            else -> "Touche une étoile pour noter"
+            c != null && c.count > 0 -> "${fmt1(c.average)} ★ (${c.count})"
+            else -> "Noter"
         }
     }
 
@@ -289,7 +324,7 @@ class VodTitleActivity : AppCompatActivity() {
 
     private fun trailerButton(t: VodTitle): View? {
         val key = t.trailerKey ?: return null
-        return pillButton("Bande-annonce", R.drawable.ic_play, false) { startActivity(Intent(this, TrailerActivity::class.java).putExtra(TrailerActivity.EXTRA_KEY, key).putExtra(TrailerActivity.EXTRA_TITLE, t.title)) }
+        return pillButton("Bande-annonce", if (roomy()) R.drawable.ic_play else null, false, compact = true) { startActivity(Intent(this, TrailerActivity::class.java).putExtra(TrailerActivity.EXTRA_KEY, key).putExtra(TrailerActivity.EXTRA_TITLE, t.title)) }
     }
 
     private fun infoRows(t: VodTitle): View? {
@@ -302,11 +337,18 @@ class VodTitleActivity : AppCompatActivity() {
             t.released?.takeIf { it.length >= 10 }?.let { "Sortie" to it.substring(8, 10).trimStart('0') + "/" + it.substring(5, 7) + "/" + it.substring(0, 4) },
         )
         if (rows.isEmpty()) return null
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(side(), dp(18), side(), 0) }
-        for ((k, v) in rows) {
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3)) }
-            r.addView(label(k, 12.5f, Ui.MUTED, Ui.medium), LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT))
-            r.addView(label(v, 13f, Ui.TEXT).apply { setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(section("Fiche"))
+        val cols = if (roomy()) 3 else 2
+        for (line in rows.chunked(cols)) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(1), side(), dp(1)) }
+            for ((k, v) in line) {
+                r.addView(label("", 12f, Ui.TEXT).apply {
+                    text = android.text.SpannableString("$k  $v").apply { setSpan(android.text.style.ForegroundColorSpan(Ui.MUTED), 0, k.length, 0) }
+                    maxLines = 3; setPadding(0, 0, dp(10), 0)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            repeat(cols - line.size) { r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
             box.addView(r)
         }
         return box
@@ -336,28 +378,27 @@ class VodTitleActivity : AppCompatActivity() {
         // La chaîne connue de la fiche reste affichée, même quand on ne sait rien d'autre.
         val groups = if (watch.any { it.title == WATCH_ORIGIN } || t.networks.isEmpty()) watch
             else listOf(VodWatchGroup(WATCH_ORIGIN, t.networks.map { VodWatchPlace(it, null, null, "Chaîne d'origine") })) + watch
-        for (g in groups) {
-            box.addView(section(g.title))
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(4), side(), dp(4)); clipChildren = false; clipToPadding = false }
-            for (p in g.places) row.addView(watchTile(p), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
-            box.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false; clipChildren = false })
-        }
+        if (groups.isEmpty()) return
+        box.addView(section(if (groups.any { it.title.startsWith("Au Canada") }) "Où regarder au Canada" else "Où regarder"))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(3), side(), dp(3)); clipChildren = false; clipToPadding = false }
+        for (p in mergeWatch(groups)) row.addView(watchTile(p), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { rightMargin = dp(6) })
+        box.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false; clipChildren = false })
     }
 
     private fun watchTile(p: VodWatchPlace): View {
         val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(8), dp(14), dp(8))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(7), dp(4), dp(10), dp(4))
             background = sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.10f, false); isFocusable = true; tvFocus(4f, 1.05f)
         }
         if (p.logo != null) {
             val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE) }
             Images.load(logo, p.logo, dp(72))
-            tile.addView(logo, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(10) })
+            tile.addView(logo, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(7) })
         }
         tile.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label(p.name, 13f, Ui.TEXT, Ui.bold))
-            addView(label(p.hint, 11f, Ui.MUTED))
+            addView(label(p.name, 12f, Ui.TEXT, Ui.bold))
+            addView(label(p.hint, 10f, Ui.MUTED))
         })
         p.url?.let { url -> tile.isClickable = true; tile.setOnClickListener { openLink(p.name, url) } }
         return tile
@@ -388,10 +429,10 @@ class VodTitleActivity : AppCompatActivity() {
         if (t.cast.isEmpty()) return null
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(section("Distribution"))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), 0, side(), dp(4)) }
-        val size = dp(if (isTv()) 96 else 76)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), 0, side(), dp(2)) }
+        val size = dp(if (isTv()) 62 else 52)
         for (p in t.cast) {
-            val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(4), dp(4), dp(4)); isClickable = true; isFocusable = true; setOnClickListener { openPerson(p) }; tvFocus(10f) }
+            val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(2), dp(3), dp(2), dp(3)); isClickable = true; isFocusable = true; setOnClickListener { openPerson(p) }; tvFocus(10f) }
             val img = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setOval(0, 0, view.width, view.height) } }
@@ -399,9 +440,9 @@ class VodTitleActivity : AppCompatActivity() {
             }
             Images.load(img, p.photo, size * 2)
             cell.addView(img, LinearLayout.LayoutParams(size, size))
-            cell.addView(label(p.name, 12f, Ui.TEXT, Ui.bold).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(0, dp(6), 0, 0) }, LinearLayout.LayoutParams(size + dp(16), ViewGroup.LayoutParams.WRAP_CONTENT))
-            if (!p.character.isNullOrBlank()) cell.addView(label(p.character, 11f, Ui.MUTED).apply { gravity = Gravity.CENTER; maxLines = 2 }, LinearLayout.LayoutParams(size + dp(16), ViewGroup.LayoutParams.WRAP_CONTENT))
-            row.addView(cell, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+            cell.addView(label(p.name, 11f, Ui.TEXT, Ui.bold).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(0, dp(4), 0, 0) }, LinearLayout.LayoutParams(size + dp(20), ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (!p.character.isNullOrBlank()) cell.addView(label(p.character, 10f, Ui.MUTED).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(size + dp(20), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(cell, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(4) })
         }
         box.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false })
         return box
@@ -409,18 +450,26 @@ class VodTitleActivity : AppCompatActivity() {
 
     private fun kindText(t: VodTitle) = if (t.adult) "XXX" else if (t.kind == "serie") "SÉRIE" else "FILM"
 
-    /** Le nom du titre, son accroche, ses infos et ses genres. */
+    /** Le nom du titre, son accroche (une ligne), puis ses infos et ses genres sur la même ligne. */
     private fun headTexts(box: LinearLayout, t: VodTitle, size: Float) {
-        box.addView(label(kindText(t), 11f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.4f })
-        box.addView(label(t.title, size, Ui.TEXT, Ui.black).apply { maxLines = 3; setShadowLayer(18f, 0f, 3f, Color.BLACK); includeFontPadding = false; setPadding(0, dp(4), 0, 0) })
-        t.tagline?.let { box.addView(label(it, 13.5f, Ui.GOLD2).apply { setPadding(0, dp(4), 0, 0); typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.ITALIC); setShadowLayer(8f, 0f, 1f, Color.BLACK) }) }
-        metaLine(t).takeIf { it.isNotEmpty() }?.let { box.addView(label(it, 13f, Ui.TEXT, Ui.medium).apply { setPadding(0, dp(7), 0, 0); setShadowLayer(8f, 0f, 1f, Color.BLACK) }) }
-        if (t.genres.isNotEmpty()) box.addView(chipStrip(t.genres).apply { setPadding(0, dp(8), 0, 0) })
+        box.addView(label(kindText(t), 10f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.4f })
+        box.addView(label(t.title, size, Ui.TEXT, Ui.black).apply { maxLines = 2; setShadowLayer(18f, 0f, 3f, Color.BLACK); includeFontPadding = false; setPadding(0, dp(2), 0, 0) })
+        t.tagline?.let { box.addView(label(it, 12f, Ui.GOLD2).apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.ITALIC); setShadowLayer(8f, 0f, 1f, Color.BLACK) }) }
+        val meta = listOf(metaLine(t), t.genres.joinToString(", ")).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        if (meta.isNotEmpty()) box.addView(label(meta, 12f, Ui.TEXT, Ui.medium).apply { setPadding(0, dp(3), 0, 0); maxLines = 2; setShadowLayer(8f, 0f, 1f, Color.BLACK) })
+    }
+
+    /** La pochette, à côté du titre : films comme séries. */
+    private fun posterView(t: VodTitle, width: Int): ImageView = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Ui.SURFACE2)
+        outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, dpf(8f)) } }
+        clipToOutline = true; elevation = dpf(10f); contentDescription = "Pochette de ${t.title}"
+        Images.load(this, t.cover, width * 2)
     }
 
     /** « + Ma liste » : les favoris du site, retrouvés sur l'accueil. */
     private fun listButton(t: VodTitle): View {
-        val button = pillButton(if (inList) "Dans ma liste" else "Ma liste", if (inList) R.drawable.ic_check else R.drawable.ic_add, false) {} as LinearLayout
+        val button = pillButton(if (inList) "Dans ma liste" else "Ma liste", if (inList) R.drawable.ic_check else R.drawable.ic_add, false, compact = true) {} as LinearLayout
         fun paint() {
             (button.getChildAt(0) as ImageView).apply { setImageResource(if (inList) R.drawable.ic_check else R.drawable.ic_add); setColorFilter(if (inList) Ui.GOLD2 else Ui.TEXT) }
             (button.getChildAt(1) as TextView).text = if (inList) "Dans ma liste" else "Ma liste"
@@ -457,45 +506,61 @@ class VodTitleActivity : AppCompatActivity() {
 
         val v0 = t.versions.firstOrNull()
         // Ce qui est commencé : l'épisode (série) ou la version (film) entre 1 et 98 % (le site met 99 % à un épisode terminé : générique atteint, ou 95 % / 30 s avant la fin).
-        val resume: Pair<Int, Int?>? = if (t.kind == "serie") t.episodes.firstOrNull { it.percent != null && it.percent in 1..98 }?.let { it.percent!! to it.remainingMin }
+        val startedEpisode = if (t.kind == "serie") t.episodes.firstOrNull { it.percent != null && it.percent in 1..98 } else null
+        val resume: Pair<Int, Int?>? = if (t.kind == "serie") startedEpisode?.let { it.percent!! to it.remainingMin }
             else t.versions.firstOrNull { it.percent != null && it.percent in 1..98 }?.let { it.percent!! to it.remainingMin }
-        /** Sur la bannière : la barre de progression, le pourcentage et le temps restant. */
+        /** Sur la bannière : le pourcentage, le temps restant et la barre de progression. */
         fun bannerProgress(into: LinearLayout) {
             val (pct, left) = resume ?: return
-            into.addView(label(progressLine(pct, left), 12.5f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(10), 0, dp(3)); setShadowLayer(8f, 0f, 1f, Color.BLACK) })
-            into.addView(progressStrip(pct), LinearLayout.LayoutParams(if (big) dp(360) else ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
+            into.addView(label(progressLine(pct, left), 11.5f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(5), 0, dp(2)); setShadowLayer(8f, 0f, 1f, Color.BLACK) })
+            into.addView(progressStrip(pct), LinearLayout.LayoutParams(if (big) dp(300) else ViewGroup.LayoutParams.MATCH_PARENT, dp(5)))
         }
 
-        // boutons : en ligne sur un écran large, empilés au doigt
-        val actions = LinearLayout(this).apply { orientation = if (big) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        fun add(v: View) {
-            actions.addView(v, LinearLayout.LayoutParams(if (big) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { if (big) rightMargin = dp(10) else topMargin = dp(8) })
-        }
-        val btn = if (resume != null) resumeButton(resume.first, resume.second) { playMain(t) } else pillButton("Lecture", R.drawable.ic_play, true) { playMain(t) }
-        add(btn)
+        val playText = if (resume == null) "Lecture" else "Reprendre" + (startedEpisode?.episode?.let { " É$it" } ?: "")
+        val btn = pillButton(playText, R.drawable.ic_play, true, compact = true) { playMain(t) }
         // « Tout lire » : toute la série à la suite, depuis le premier épisode (ou celui qu'on avait commencé)
-        if (t.kind == "serie" && t.episodes.size > 1) add(pillButton("Tout lire", R.drawable.ic_play, false) { playAll(t, "all") })
-        add(listButton(t))
-        trailerButton(t)?.let { add(it) }
+        val others = listOfNotNull(
+            if (t.kind == "serie" && t.episodes.size > 1) pillButton("Tout lire", if (roomy()) R.drawable.ic_play else null, false, compact = true) { playAll(t, "all") } else null,
+            listButton(t),
+            trailerButton(t),
+        )
+        // boutons : une ligne sur un écran large ; au doigt, « Lecture » en largeur et les autres côte à côte dessous
+        val actions = LinearLayout(this).apply { orientation = if (big) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        if (big) (listOf(btn) + others).forEach { actions.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) }) }
+        else {
+            actions.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
+            others.forEachIndexed { i, v -> line.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) leftMargin = dp(6) }) }
+            actions.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        }
 
         val best = if (t.kind == "serie") t.episodes.firstOrNull() else null
         val bestSeeders = best?.seeders ?: v0?.seeders ?: 0
         val bestHealth = best?.health ?: v0?.health
 
         val cta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        cta.addView(if (big) HorizontalScrollView(this).apply { addView(actions); isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; setPadding(dp(4), dp(6), dp(4), dp(6)) } else actions)
-        cta.addView(label(healthText(bestHealth, bestSeeders), 12f, healthColor(bestHealth), Ui.bold).apply { gravity = if (big) Gravity.START else Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
-        cta.addView(starRow(t).apply { setPadding(0, dp(6), 0, 0) })
+        cta.addView(if (big) HorizontalScrollView(this).apply { addView(actions); isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; setPadding(dp(4), dp(3), dp(4), dp(3)) } else actions)
+        // la disponibilité et la note : sur la même ligne quand il y a la place
+        val facts = LinearLayout(this).apply { orientation = if (big) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = if (big) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL; setPadding(0, dp(5), 0, 0) }
+        facts.addView(label(healthText(bestHealth, bestSeeders), 11.5f, healthColor(bestHealth), Ui.bold))
+        facts.addView(starRow(t), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (big) leftMargin = dp(16) else topMargin = dp(3) })
+        cta.addView(facts)
         t.synopsis?.let { syn ->
-            val tvSyn = label(syn, 14f, Color.parseColor("#D5DAE8")).apply { setLineSpacing(0f, 1.25f); setPadding(0, dp(12), 0, 0); maxLines = if (expanded) 40 else 4; ellipsize = android.text.TextUtils.TruncateAt.END; isClickable = true; tvFocus(6f, 1.01f); setShadowLayer(8f, 0f, 1f, Color.BLACK) }
-            tvSyn.setOnClickListener { expanded = !expanded; tvSyn.maxLines = if (expanded) 40 else 4 }
+            val tvSyn = label(syn, 12.5f, Color.parseColor("#D5DAE8")).apply { setLineSpacing(0f, 1.15f); setPadding(0, dp(5), 0, 0); maxLines = if (expanded) 40 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; isClickable = true; tvFocus(6f, 1.01f); setShadowLayer(8f, 0f, 1f, Color.BLACK) }
+            tvSyn.setOnClickListener { expanded = !expanded; tvSyn.maxLines = if (expanded) 40 else 2 }
             cta.addView(tvSyn)
         }
 
         if (big) {
-            // le décor sur toute la largeur, le texte et les boutons par-dessus, à gauche
-            val hero = FrameLayout(this).apply { minimumHeight = screenH() * 3 / 4; clipChildren = false }
+            // le décor sur toute la largeur, la pochette et le texte par-dessus, à gauche ; la bannière n'est pas plus haute que son contenu (ou presque la moitié de l'écran)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(if (isTv()) 48 else 68), dp(if (isTv()) 24 else 14), dp(48), dp(8)); clipChildren = false; clipToPadding = false }
+            val minH = screenH() * 46 / 100
+            val hero = object : FrameLayout(this) {
+                override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                    row.measure(widthSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(maxOf(row.measuredHeight, minH), View.MeasureSpec.EXACTLY))
+                }
+            }.apply { clipChildren = false }
             val backdrop = t.backdrop
             if (backdrop != null) {
                 val frame = FrameLayout(this).apply { outlineProvider = ViewOutlineProvider.BOUNDS; clipToOutline = true }
@@ -503,63 +568,58 @@ class VodTitleActivity : AppCompatActivity() {
                 Images.load(img, backdrop, w * 2); img.kenBurns()
                 frame.addView(img, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 frame.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Fx.alpha(Ui.BG, 0.97f), Fx.alpha(Ui.BG, 0.72f), Color.TRANSPARENT)) }, FrameLayout.LayoutParams(w * 4 / 5, ViewGroup.LayoutParams.MATCH_PARENT))
-                frame.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Ui.BG, Color.TRANSPARENT)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH() / 3, Gravity.BOTTOM))
-                hero.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH() * 4 / 5))
+                frame.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Ui.BG, Color.TRANSPARENT)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH() / 5, Gravity.BOTTOM))
+                hero.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(48), dp(if (isTv()) 30 else 64), dp(48), dp(6)); clipChildren = false; clipToPadding = false }
-            // sans décor, l'affiche tient sa place
-            if (backdrop == null) {
-                val pw = (w * 0.2f).toInt()
-                val poster = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, dpf(8f)) } }
-                    clipToOutline = true; elevation = dpf(12f)
-                }
-                Images.load(poster, t.cover, pw * 2)
-                row.addView(poster, LinearLayout.LayoutParams(pw, (pw * 1.5f).toInt()).apply { rightMargin = dp(30) })
-            }
+            val pw = minOf((w * 0.14f).toInt(), screenH() * 27 / 100)
+            row.addView(posterView(t, pw), LinearLayout.LayoutParams(pw, pw * 3 / 2).apply { rightMargin = dp(16) })
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-            headTexts(col, t, 32f)
+            headTexts(col, t, 24f)
             bannerProgress(col)
-            col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-            row.addView(col, LinearLayout.LayoutParams(if (backdrop != null) (w * 0.6f).toInt() else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (backdrop != null) 0f else 1f))
+            col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            row.addView(col, LinearLayout.LayoutParams(if (backdrop != null) (w * 0.55f).toInt() else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (backdrop != null) 0f else 1f))
             hero.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (!isTv()) hero.addView(backButton())
             content.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             col.riseIn(60, 20)
         } else {
-            val heroH = (w * 1.12f).toInt()
+            val heroH = (w * 0.7f).toInt()
             val hero = FrameLayout(this)
             val frame = FrameLayout(this).apply { outlineProvider = ViewOutlineProvider.BOUNDS; clipToOutline = true }
             val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            Images.load(img, t.cover ?: t.backdrop, w * 2); img.kenBurns()
+            Images.load(img, t.backdrop ?: t.cover, w * 2); img.kenBurns()
             frame.addView(img, FrameLayout.LayoutParams(w, heroH))
             hero.addView(frame, FrameLayout.LayoutParams(w, heroH))
-            hero.addView(View(this).apply { background = vGradient(Color.TRANSPARENT, Ui.BG) }, FrameLayout.LayoutParams(w, (heroH * 0.62f).toInt(), Gravity.BOTTOM))
-            hero.addView(View(this).apply { background = vGradient(Color.parseColor("#B006080F"), Color.TRANSPARENT) }, FrameLayout.LayoutParams(w, dp(80), Gravity.TOP))
+            hero.addView(View(this).apply { background = vGradient(Color.TRANSPARENT, Ui.BG) }, FrameLayout.LayoutParams(w, (heroH * 0.75f).toInt(), Gravity.BOTTOM))
+            hero.addView(View(this).apply { background = vGradient(Color.parseColor("#B006080F"), Color.TRANSPARENT) }, FrameLayout.LayoutParams(w, dp(64), Gravity.TOP))
             hero.addView(backButton())
-            val head = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), dp(6)) }
-            headTexts(head, t, 31f)
-            bannerProgress(head)
+            // la pochette à gauche du titre, au bas de la grande image
+            val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(dp(18), 0, dp(18), dp(4)) }
+            val pw = (w * 0.24f).toInt()
+            head.addView(posterView(t, pw), LinearLayout.LayoutParams(pw, pw * 3 / 2).apply { rightMargin = dp(12) })
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            headTexts(texts, t, 21f)
+            bannerProgress(texts)
+            head.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             hero.addView(head, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
             content.addView(hero)
-            cta.setPadding(dp(18), dp(4), dp(18), 0)
+            cta.setPadding(dp(18), dp(6), dp(18), 0)
             content.addView(cta)
             cta.riseIn(60, 20)
         }
-        if (isTv()) btn.post { btn.requestFocus() }
-
-        infoRows(t)?.let { content.addView(it) }
-        if (!t.adult) content.addView(whereToWatch(t))
-        castRail(t)?.let { content.addView(it) }
+        if (isTv() && !focusSeason) btn.post { btn.requestFocus() }
 
         if (t.kind == "serie" && t.episodes.isNotEmpty()) renderEpisodes(t)
         else if (t.clips.isNotEmpty()) { renderClips(t); if (t.versions.size > 1) renderVersions(t) }
         else renderVersions(t)
 
+        if (!t.adult) content.addView(whereToWatch(t))
+        infoRows(t)?.let { content.addView(it) }
+        castRail(t)?.let { content.addView(it) }
+
         t.saga?.let { content.addView(railView(VodRail("saga", "Dans la saga « ${it.name} »", it.items, null))) }
         if (t.similar.isNotEmpty()) content.addView(railView(VodRail("similar", "Dans le même genre", t.similar, null), captions = t.adult))
-        content.addView(label("Ce que tu regardes ici n'est pas compté dans ton ratio. Le titre se télécharge pendant la lecture, directement entre ton appareil et les seeders ; le partage reprend ensuite en arrière-plan (Wi-Fi seulement par défaut).", 11.5f, Ui.MUTED).apply { setPadding(side(), dp(22), side(), dp(30)); setLineSpacing(0f, 1.2f) })
+        content.addView(label("Ce que tu regardes ici n'est pas compté dans ton ratio. Le titre se télécharge pendant la lecture, directement entre ton appareil et les seeders ; le partage reprend ensuite en arrière-plan (Wi-Fi seulement par défaut).", 11f, Ui.MUTED).apply { setPadding(side(), dp(14), side(), dp(20)); setLineSpacing(0f, 1.1f) })
     }
 
     /** Un pack de plusieurs vidéos (section XXX) : chacune se lance séparément. */
@@ -578,26 +638,26 @@ class VodTitleActivity : AppCompatActivity() {
         playEpisode(e, scope)
     }
 
-    private fun section(t: String): View = LinearLayout(this).apply { setPadding(side(), dp(22), side(), dp(8)); addView(sectionTitle(t, 14.5f)) }
+    private fun section(t: String): View = LinearLayout(this).apply { setPadding(side(), dp(10), side(), dp(4)); addView(sectionTitle(t, 12.5f)) }
 
     private fun row(title: String, info: String, infoColor: Int, percent: Int?, num: String? = null, onClick: () -> Unit): View {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.10f, false); setPadding(dp(12), dp(11), dp(10), dp(11))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(4), side(), dp(4)) }
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.10f, false); setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(2), side(), dp(2)) }
             isClickable = true; isFocusable = true; setOnClickListener { onClick() }; tvFocus(4f, 1.02f)
         }
-        if (num != null) box.addView(label(num, 22f, Ui.GOLD, Ui.black).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (num != null) box.addView(label(num, 16f, Ui.GOLD, Ui.black).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(label(title, 14.5f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
+        col.addView(label(title, 13f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
         col.addView(label(info, 12f, infoColor, Ui.medium).apply { setPadding(0, dp(2), 0, 0) })
         if (percent != null && percent > 0) col.addView(progressStrip(percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(7) })
         box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        box.addView(icon(R.drawable.ic_play, 26, Ui.GOLD))
+        box.addView(icon(R.drawable.ic_play, 22, Ui.GOLD))
         return box
     }
 
     private fun renderVersions(t: VodTitle) {
-        if (t.versions.isEmpty()) { content.addView(label("Aucune version disponible pour l'instant.", 14f, Ui.MUTED).apply { setPadding(side(), dp(20), side(), 0) }); return }
+        if (t.versions.isEmpty()) { content.addView(label("Aucune version disponible pour l'instant.", 13f, Ui.MUTED).apply { setPadding(side(), dp(12), side(), 0) }); return }
         content.addView(section(if (t.versions.size > 1) "Versions" else "Version"))
         val options = versionOptions(t)
         val rec = if (options.size > 1) recommendedOf(options) else null
@@ -606,20 +666,25 @@ class VodTitleActivity : AppCompatActivity() {
             val isRec = o === rec
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = roundRect(if (isRec) Color.parseColor("#1F1B0C") else Ui.SURFACE, dpf(12f), if (isRec) Ui.GOLD else Ui.LINE, 1)
-                setPadding(dp(14), dp(12), dp(12), dp(12))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(4), side(), dp(4)) }
-                isClickable = true; isFocusable = true; setOnClickListener { play(v.id, v.fileIndex) }; tvFocus(12f, 1.02f)
+                background = roundRect(if (isRec) Color.parseColor("#1F1B0C") else Ui.SURFACE, dpf(8f), if (isRec) Ui.GOLD else Ui.LINE, 1)
+                setPadding(dp(10), dp(5), dp(8), dp(5))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(2), side(), dp(2)) }
+                isClickable = true; isFocusable = true; setOnClickListener { warnThenPlay(o, options, minutesOf(null)) { play(it.torrentId, it.fileIndex) } }; tvFocus(8f, 1.015f)
             }
-            box.addView(label(o.quality.ifEmpty { "?" }, 21f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
-            val mid = releaseDetails(o)
+            box.addView(label(o.quality.ifEmpty { "?" }, 15f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun line(text: String, color: Int, face: android.graphics.Typeface) = mid.addView(label(text, 11.5f, color, face).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            line(listOfNotNull(languagesText(o.audioLanguages, o.language), formatSize(o.size), o.tech, if (o.hdr && o.tech?.contains("HDR") != true) "HDR" else null,
+                if (o.subtitleNames.isNotEmpty()) "Sous-titres : " + o.subtitleNames.joinToString(", ") else null).joinToString("  ·  "), Ui.TEXT, Ui.medium)
+            val advice = adviceFor(o, minutesOf(null))
+            if (advice != null) line(advice.short, if (advice.certain) WARNING else Ui.GOLD2, Ui.bold)
+            else line(listOfNotNull(if (isRec) "★ Recommandé" else null, if (o.fastest) "⚡ Le plus rapide" else null, fitText(o.fit, o.seeders), startText(o.startSeconds)).joinToString("  ·  "), fitColor(o.fit), Ui.bold)
             if (o.percent != null && o.percent > 0) {
-                if (o.percent in 1..98) mid.addView(label(progressLine(o.percent, o.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(4), 0, 0) })
-                mid.addView(progressStrip(o.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5) })
+                if (o.percent in 1..98) line(progressLine(o.percent, o.remainingMin), Ui.GOLD2, Ui.bold)
+                mid.addView(progressStrip(o.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(3) })
             }
             box.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(releaseBadges(o, isRec), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
-            box.addView(playCircle(o.percent), LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(6) })
+            box.addView(playCircle(o.percent), LinearLayout.LayoutParams(dp(30), dp(30)).apply { leftMargin = dp(8) })
             content.addView(box)
         }
     }
@@ -636,61 +701,80 @@ class VodTitleActivity : AppCompatActivity() {
         }
     }
 
-    /** Une ligne d'épisode : numéro, titre, qualité · langues · taille, ce que permet la connexion, progression, et le rond de lecture. */
-    private fun episodeRow(e: VodEpisode): View {
+    /**
+     * Une carte d'épisode, basse : image numérotée (progression, « déjà vu »), titre, durée · qualité · langues · taille, ce que permet la connexion.
+     * Toucher la carte lance l'épisode ; ⓘ ouvre la date de diffusion et le résumé dessous.
+     */
+    private fun episodeCell(e: VodEpisode): View {
         val n = e.episode
         val started = e.percent != null && e.percent in 1..98
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = roundRect(if (started) Color.parseColor("#14151C") else Ui.SURFACE, dpf(12f), if (started) Ui.GOLD else Ui.LINE, 1)
-            setPadding(dp(14), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(4), side(), dp(4)) }
-            isClickable = true; isFocusable = true; setOnClickListener { playEpisode(e) }; tvFocus(12f, 1.02f)
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(if (started) Color.parseColor("#14151C") else Ui.SURFACE, dpf(8f), if (started) Ui.GOLD else Ui.LINE, 1)
         }
-        if (n != null) box.addView(label(n.toString(), 22f, Ui.GOLD, Ui.black).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
-        // image d'aperçu de l'épisode (16:9), quand le fournisseur en a une
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(5), dp(5), dp(5))
+            isClickable = true; isFocusable = true; setOnClickListener { playEpisode(e) }; tvFocus(8f, 1.015f)
+        }
+        val tw = dp(if (roomy()) 100 else 92)
+        val th = (tw * 0.5625f).toInt()
+        val thumb = FrameLayout(this).apply {
+            outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, dpf(6f)) } }
+            clipToOutline = true; setBackgroundColor(Ui.SURFACE2)
+        }
         if (e.still != null) {
-            val tw = dp(if (isTv() || wide()) 170 else 118)
-            val thumb = FrameLayout(this).apply {
-                outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, dpf(8f)) } }
-                clipToOutline = true; setBackgroundColor(Ui.SURFACE2)
-            }
             val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             Images.load(img, e.still, tw * 2)
-            thumb.addView(img, FrameLayout.LayoutParams(tw, (tw * 0.5625f).toInt()))
-            if (e.percent != null && e.percent > 0) thumb.addView(progressStrip(e.percent), FrameLayout.LayoutParams(tw, dp(6), Gravity.BOTTOM))
-            box.addView(thumb, LinearLayout.LayoutParams(tw, (tw * 0.5625f).toInt()).apply { rightMargin = dp(12) })
+            thumb.addView(img, FrameLayout.LayoutParams(tw, th))
         }
+        if (n != null) thumb.addView(label(n.toString(), 15f, Ui.GOLD2, Ui.black).apply { setShadowLayer(8f, 0f, 1f, Color.BLACK); setPadding(dp(5), 0, 0, 0) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        if (e.percent != null && e.percent >= 92) thumb.addView(seenBadge(this).apply { visibility = View.VISIBLE }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(3), dp(3), 0) })
+        if (e.percent != null && e.percent > 0) thumb.addView(progressStrip(e.percent), FrameLayout.LayoutParams(tw, dp(4), Gravity.BOTTOM))
+        card.addView(thumb, LinearLayout.LayoutParams(tw, th).apply { rightMargin = dp(8) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(label(if (n != null) (e.name?.let { "$n. $it" } ?: "Épisode $n") else e.label, 15f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
-        // Sortie originale et durée sur leur propre ligne, puis le résumé.
-        val released = listOfNotNull(airDateText(e.airDate)?.let { "Diffusé le $it" }, e.runtime?.let { runtimeText(it) }).joinToString("  ·  ")
-        if (released.isNotEmpty()) col.addView(label(released, 12f, Ui.GOLD2, Ui.medium).apply { setPadding(0, dp(3), 0, 0); maxLines = 1 })
-        if (e.overview != null) col.addView(label(e.overview, 12f, Color.parseColor("#C3C9DB")).apply { setPadding(0, dp(3), 0, 0); maxLines = if (isTv() || wide()) 3 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) })
+        fun line(text: String, size: Float, color: Int, face: android.graphics.Typeface) = col.addView(label(text, size, color, face).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        line(if (n != null) (e.name?.let { "$n. $it" } ?: "Épisode $n") else e.label, 12.5f, Ui.TEXT, Ui.bold)
         val quality = e.quality.ifEmpty { e.resolution ?: "" }
-        col.addView(label(listOfNotNull(quality.ifEmpty { null }, languagesText(e.audioLanguages, e.language), formatSize(e.size)).joinToString("  ·  "), 12f, Ui.MUTED, Ui.medium).apply { setPadding(0, dp(2), 0, 0); maxLines = 2 })
+        line(listOfNotNull(e.runtime?.let { runtimeText(it) }, quality.ifEmpty { null }, languagesText(e.audioLanguages, e.language), formatSize(e.size)).joinToString("  ·  "), 10.5f, Ui.MUTED, Ui.medium)
         val fit = e.fit ?: "good"
-        col.addView(label(listOfNotNull(fitText(fit, e.seeders), startText(e.startSeconds)).joinToString("  ·  ") + (if (e.options.size > 1) "  ·  ${e.options.size} versions" else ""), 12f, fitColor(fit), Ui.bold).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
-        if (started) col.addView(label(progressLine(e.percent!!, e.remainingMin), 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(3), 0, 0) })
-        if (e.still == null && e.percent != null && e.percent > 0) col.addView(progressStrip(e.percent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5) })
-        box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        box.addView(playCircle(e.percent), LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(8) })
-        return box
+        val chosen = recommendedOf(e.options) ?: e.options.firstOrNull()
+        val advice = chosen?.let { adviceFor(it, minutesOf(e)) }
+        if (started) line(progressLine(e.percent!!, e.remainingMin), 10.5f, Ui.GOLD2, Ui.bold)
+        else if (advice != null) line(advice.short, 10.5f, if (advice.certain) WARNING else Ui.GOLD2, Ui.bold)
+        else line(listOfNotNull(if (e.options.size > 1) "${e.options.size} versions" else null, fitText(fit, e.seeders), startText(e.startSeconds)).joinToString("  ·  "), 10.5f, fitColor(fit), Ui.bold)
+        card.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cell.addView(top)
+
+        val more = listOfNotNull(airDateText(e.airDate)?.let { "Diffusé le $it" }, e.overview).joinToString("\n")
+        if (more.isNotEmpty()) {
+            val key = "${e.torrentId}:${e.fileIndex}"
+            val details = label(more, 11.5f, Color.parseColor("#C3C9DB")).apply { setPadding(dp(8), 0, dp(8), dp(7)); setLineSpacing(0f, 1.1f); visibility = if (key in openEpisodes) View.VISIBLE else View.GONE }
+            val info = icon(R.drawable.ic_info, 20, Ui.MUTED).apply {
+                setPadding(dp(6), dp(6), dp(6), dp(6)); isClickable = true; isFocusable = true; contentDescription = "Résumé de l'épisode"; tvFocus(16f)
+                setOnClickListener {
+                    if (!openEpisodes.remove(key)) openEpisodes.add(key)
+                    details.visibility = if (key in openEpisodes) View.VISIBLE else View.GONE
+                }
+            }
+            top.addView(info, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(4) })
+            cell.addView(details)
+        }
+        return cell
     }
 
-    private fun missingRow(t: VodTitle, s: Int, ep: Int): View {
+    /** Un épisode absent du site : la même carte, avec « Demander ». */
+    private fun missingCell(t: VodTitle, s: Int, ep: Int): View {
         val key = "$s:$ep"
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = roundRect(Color.parseColor("#0E1322"), dpf(10f), Ui.LINE, 1); setPadding(dp(12), dp(10), dp(10), dp(10))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(4), side(), dp(4)) }
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = roundRect(Color.parseColor("#0E1322"), dpf(8f), Ui.LINE, 1); setPadding(dp(10), dp(8), dp(8), dp(8))
         }
-        box.addView(label("$ep", 22f, Ui.MUTED, Ui.black).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(label("Épisode $ep", 14.5f, Ui.MUTED, Ui.bold))
-        col.addView(label("Pas encore sur Seeduction", 12f, Color.parseColor("#FB923C"), Ui.medium).apply { setPadding(0, dp(2), 0, 0) })
+        col.addView(label("Épisode $ep", 12.5f, Ui.MUTED, Ui.bold))
+        col.addView(label("Pas encore sur Seeduction", 10.5f, Color.parseColor("#FB923C"), Ui.medium))
         box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val btn = chip(if (key in requested) "Demandé ✓" else "Demander", false) { requestMissing(t, s, ep) }
-        box.addView(btn)
+        box.addView(chip(if (key in requested) "Demandé ✓" else "Demander", false) { requestMissing(t, s, ep) })
         return box
     }
 
@@ -714,33 +798,46 @@ class VodTitleActivity : AppCompatActivity() {
 
     private fun renderEpisodes(t: VodTitle) {
         val seasons = t.episodes.mapNotNull { it.season }.distinct().sorted()
-        content.addView(section(if (seasons.size > 1) "Saisons et épisodes" else "Épisodes"))
-        if (seasons.size > 1) {
-            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), 0, side(), dp(6)) }
-            for (s in seasons) { chips.addView(chip("Saison $s", s == season) { season = s; render() }); chips.addView(View(this), LinearLayout.LayoutParams(dp(8), 1)) }
-            content.addView(HorizontalScrollView(this).apply { addView(chips); isHorizontalScrollBarEnabled = false })
-        }
         val shown = t.episodes.filter { season == null || it.season == season || it.season == null }
-        if (shown.size > 1) {
-            val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side(), dp(4), side(), dp(2)) }
-            bar.addView(label(if (season != null) "Saison $season · ${shown.size} épisodes" else "${shown.size} épisodes", 12.5f, Ui.MUTED, Ui.medium), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            bar.addView(chip(if (season != null) "Lire la saison" else "Tout lire", true) { playAll(t, if (season != null) "season" else "all") })
-            content.addView(bar)
-        }
+        // saisons et « Lire la saison » sur une seule ligne
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side(), dp(8), side(), dp(3)); clipChildren = false; clipToPadding = false }
+        if (seasons.size > 1) {
+            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+            for (s in seasons) {
+                val c = chip("Saison $s", s == season) { season = s; focusSeason = true; render() }
+                chips.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+                // à la télécommande, la sélection reste sur la saison qu'on vient de choisir
+                if (focusSeason && s == season) c.post { c.requestFocus(); focusSeason = false }
+            }
+            bar.addView(HorizontalScrollView(this).apply { addView(chips); isHorizontalScrollBarEnabled = false; clipChildren = false }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        } else bar.addView(sectionTitle(if (shown.size > 1) "Épisodes (${shown.size})" else "Épisode", 12.5f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (shown.size > 1) bar.addView(chip(if (season != null) "Lire la saison" else "Tout lire", true) { playAll(t, if (season != null) "season" else "all") },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+        content.addView(bar)
+
+        val cells = mutableListOf<View>()
         var prev = 0
         for (e in shown) {
             // les épisodes qui manquent entre deux épisodes disponibles : on le montre et on propose de les demander
             val s = e.season; val n = e.episode
             if (s != null && n != null) {
-                if (n - prev in 2..13 && (prev > 0 || n <= 13)) for (m in (prev + 1) until n) if (m >= 1) content.addView(missingRow(t, s, m))
+                if (n - prev in 2..13 && (prev > 0 || n <= 13)) for (m in (prev + 1) until n) if (m >= 1) cells.add(missingCell(t, s, m))
                 prev = n
             }
-            content.addView(episodeRow(e))
+            cells.add(episodeCell(e))
+        }
+        val cols = if (roomy()) 2 else 1
+        for (line in cells.chunked(cols)) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(2), side(), dp(2)); clipChildren = false; clipToPadding = false }
+            line.forEachIndexed { i, v -> r.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(6) }) }
+            repeat(cols - line.size) { r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(6) }) }
+            content.addView(r)
         }
     }
 
     companion object {
         const val EXTRA_ID = "id"
         const val EXTRA_AUTOPLAY = "autoplay"
+        private val WARNING = Color.parseColor("#FF7A6B")
     }
 }

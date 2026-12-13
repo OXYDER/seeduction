@@ -47,6 +47,20 @@ class VodWatchPlace(val name: String, val logo: String?, val url: String?, val h
 class VodWatchGroup(val title: String, val places: List<VodWatchPlace>)
 const val WATCH_ORIGIN = "Chaîne ou plateforme d'origine"
 
+/** « Où regarder » sur une seule rangée : un service n'y figure qu'une fois, avec toutes ses façons de regarder (« Location, achat »). */
+fun mergeWatch(groups: List<VodWatchGroup>): List<VodWatchPlace> {
+    val found = LinkedHashMap<String, Pair<VodWatchPlace, MutableList<String>>>()
+    for (g in groups) {
+        val way = g.title.substringAfter("Au Canada · ", "")
+        for (p in g.places) {
+            val ways = found.getOrPut(p.name + "\n" + (p.url ?: "")) { p to mutableListOf<String>() }.second
+            val word = way.ifEmpty { p.hint }
+            if (word.isNotEmpty() && ways.none { it.equals(word, ignoreCase = true) }) ways.add(word)
+        }
+    }
+    return found.values.map { (p, ways) -> VodWatchPlace(p.name, p.logo, p.url, ways.mapIndexed { i, w -> if (i == 0) w else w.replaceFirstChar { it.lowercase() } }.joinToString(", ")) }
+}
+
 class VodRail(val id: String, val title: String, val items: List<VodItem>, val more: VodMore?, val style: String? = null)
 
 class VodHome(val heroes: List<VodItem>, val rails: List<VodRail>, val adultEnabled: Boolean = false)

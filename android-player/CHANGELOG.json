@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.19.0",
+    "date": "2026-12-13",
+    "notes": [
+      "La fiche d'un film ou d'une série est beaucoup plus compacte, sur téléphone, tablette et télé.",
+      "Les versions et les épisodes sont juste sous les boutons ; sur un écran large, les épisodes s'affichent sur deux colonnes.",
+      "La pochette du film ou de la série est affichée à côté du titre.",
+      "Le bouton ⓘ d'un épisode ouvre sa date de diffusion et son résumé.",
+      "« Où regarder » tient sur une seule rangée.",
+      "Une version trop lourde pour ta connexion est signalée, avec une version plus légère proposée avant la lecture."
+    ]
+  },
+  {
     "version": "1.18.29",
     "date": "2026-12-13",
     "notes": [
