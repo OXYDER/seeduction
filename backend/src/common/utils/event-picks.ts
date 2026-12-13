@@ -8,6 +8,10 @@ export interface PickDef {
   key: string;
   /** Titre de la rangée. */
   title: string;
+  /** Nom court (menu, boutons), son icône et le lien « Voir plus » de la rangée. */
+  name: string;
+  icon: string;
+  more: string;
   /** Mots-clés TMDB (en anglais, tels que TMDB les nomme). */
   keywords?: string[];
   /** Mots cherchés dans le titre et le résumé. */
@@ -25,20 +29,20 @@ export interface PickDef {
 const HORROR = ['horreur', 'horror'];
 
 export const PICKS: Record<string, PickDef> = {
-  noel: { key: 'noel', title: '🎄 Films et séries de Noël', keywords: ['christmas', 'santa claus', 'christmas eve'], text: /(\bnoël\b|christmas|\bxmas\b|santa claus|père noël|réveillon de noël)/i, never: HORROR },
-  nouvelan: { key: 'nouvelan', title: '🥂 Pour le temps des fêtes', keywords: ['new year\'s eve', 'new year'], text: /(nouvel an|jour de l'an|new year|saint-sylvestre)/i, never: HORROR },
-  valentin: { key: 'valentin', title: '💝 Pour la Saint-Valentin', keywords: ['valentine\'s day', 'romantic comedy', 'falling in love'], text: /(saint-valentin|valentine's day)/i, needs: ['romance'], never: HORROR },
-  paques: { key: 'paques', title: '🐰 Pour Pâques', keywords: ['easter', 'easter bunny', 'jesus christ'], text: /(\bpâques\b|\beaster\b)/i, never: HORROR },
-  halloween: { key: 'halloween', title: '🎃 Frissons d\'Halloween', keywords: ['halloween', 'haunted house', 'witch'], text: /halloween/i, genresEnough: HORROR },
-  saintjean: { key: 'saintjean', title: '⚜️ Cinéma d\'ici', origin: 'QC' },
-  canada: { key: 'canada', title: '🍁 Cinéma canadien', origin: 'CA' },
-  meres: { key: 'meres', title: '💐 Pour la fête des Mères', keywords: ['mother daughter relationship', 'mother son relationship', 'motherhood'], needs: ['familial', 'family', 'comedie', 'comedy', 'drame', 'drama'], never: [...HORROR, 'thriller'] },
-  peres: { key: 'peres', title: '👔 Pour la fête des Pères', keywords: ['father son relationship', 'father daughter relationship', 'fatherhood'], needs: ['familial', 'family', 'comedie', 'comedy', 'drame', 'drama', 'aventure', 'adventure', 'action'], never: [...HORROR, 'thriller'] },
-  relache: { key: 'relache', title: '🧒 Semaine de relâche', genresEnough: ['familial', 'family'], never: HORROR },
-  ete: { key: 'ete', title: '☀️ Vacances d\'été', keywords: ['summer vacation', 'summer camp', 'road trip'], text: /(vacances d'été|summer vacation|colonie de vacances|camp de vacances)/i, never: HORROR },
-  actiondegrace: { key: 'actiondegrace', title: '🍂 Action de grâce en famille', keywords: ['thanksgiving', 'family reunion'], text: /(action de grâce|thanksgiving)/i, never: HORROR },
-  verite: { key: 'verite', title: 'Voix autochtones', keywords: ['indigenous peoples', 'first nations', 'native american', 'inuit'], text: /(autochtone|premières nations|\binuits?\b|pensionnat autochtone)/i, never: [...HORROR, 'western', 'comedie', 'comedy'] },
-  souvenir: { key: 'souvenir', title: 'Jour du Souvenir', keywords: ['world war i', 'world war ii', 'remembrance day'], needs: ['guerre', 'war', 'histoire', 'history', 'documentaire', 'documentary'], never: [...HORROR, 'comedie', 'comedy', 'animation'] },
+  noel: { key: 'noel', name: 'Noël', icon: '🎄', more: 'Voir plus de Noël', title: '🎄 Films et séries de Noël', keywords: ['christmas', 'santa claus', 'christmas eve'], text: /(\bnoël\b|christmas|\bxmas\b|santa claus|père noël|réveillon de noël)/i, never: HORROR },
+  nouvelan: { key: 'nouvelan', name: 'Temps des fêtes', icon: '🥂', more: 'Voir plus pour les fêtes', title: '🥂 Pour le temps des fêtes', keywords: ['new year\'s eve', 'new year'], text: /(nouvel an|jour de l'an|new year|saint-sylvestre)/i, never: HORROR },
+  valentin: { key: 'valentin', name: 'Saint-Valentin', icon: '💝', more: 'Voir plus pour la Saint-Valentin', title: '💝 Pour la Saint-Valentin', keywords: ['valentine\'s day', 'romantic comedy', 'falling in love'], text: /(saint-valentin|valentine's day)/i, needs: ['romance'], never: HORROR },
+  paques: { key: 'paques', name: 'Pâques', icon: '🐰', more: 'Voir plus de Pâques', title: '🐰 Pour Pâques', keywords: ['easter', 'easter bunny', 'jesus christ'], text: /(\bpâques\b|\beaster\b)/i, never: HORROR },
+  halloween: { key: 'halloween', name: 'Halloween', icon: '🎃', more: 'Voir plus d’Halloween', title: '🎃 Frissons d\'Halloween', keywords: ['halloween', 'haunted house', 'witch'], text: /halloween/i, genresEnough: HORROR },
+  saintjean: { key: 'saintjean', name: 'Saint-Jean', icon: '⚜️', more: 'Voir plus de cinéma d’ici', title: '⚜️ Cinéma d\'ici', origin: 'QC' },
+  canada: { key: 'canada', name: 'Fête du Canada', icon: '🍁', more: 'Voir plus de cinéma canadien', title: '🍁 Cinéma canadien', origin: 'CA' },
+  meres: { key: 'meres', name: 'Fête des Mères', icon: '💐', more: 'Voir plus pour la fête des Mères', title: '💐 Pour la fête des Mères', keywords: ['mother daughter relationship', 'mother son relationship', 'motherhood'], needs: ['familial', 'family', 'comedie', 'comedy', 'drame', 'drama'], never: [...HORROR, 'thriller'] },
+  peres: { key: 'peres', name: 'Fête des Pères', icon: '👔', more: 'Voir plus pour la fête des Pères', title: '👔 Pour la fête des Pères', keywords: ['father son relationship', 'father daughter relationship', 'fatherhood'], needs: ['familial', 'family', 'comedie', 'comedy', 'drame', 'drama', 'aventure', 'adventure', 'action'], never: [...HORROR, 'thriller'] },
+  relache: { key: 'relache', name: 'Relâche', icon: '🧒', more: 'Voir plus pour la relâche', title: '🧒 Semaine de relâche', genresEnough: ['familial', 'family'], never: HORROR },
+  ete: { key: 'ete', name: 'Vacances d’été', icon: '☀️', more: 'Voir plus pour les vacances', title: '☀️ Vacances d\'été', keywords: ['summer vacation', 'summer camp', 'road trip'], text: /(vacances d'été|summer vacation|colonie de vacances|camp de vacances)/i, never: HORROR },
+  actiondegrace: { key: 'actiondegrace', name: 'Action de grâce', icon: '🍂', more: 'Voir plus pour l’Action de grâce', title: '🍂 Action de grâce en famille', keywords: ['thanksgiving', 'family reunion'], text: /(action de grâce|thanksgiving)/i, never: HORROR },
+  verite: { key: 'verite', name: 'Voix autochtones', icon: '🪶', more: 'Voir plus de voix autochtones', title: 'Voix autochtones', keywords: ['indigenous peoples', 'first nations', 'native american', 'inuit'], text: /(autochtone|premières nations|\binuits?\b|pensionnat autochtone)/i, never: [...HORROR, 'western', 'comedie', 'comedy'] },
+  souvenir: { key: 'souvenir', name: 'Jour du Souvenir', icon: '🌺', more: 'Voir plus pour le Souvenir', title: 'Jour du Souvenir', keywords: ['world war i', 'world war ii', 'remembrance day'], needs: ['guerre', 'war', 'histoire', 'history', 'documentaire', 'documentary'], never: [...HORROR, 'comedie', 'comedy', 'animation'] },
 };
 
 /** Les fêtes à décor, dans leur ordre de priorité. */

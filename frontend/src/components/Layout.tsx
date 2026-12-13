@@ -58,6 +58,7 @@ import PotBoostBar from './PotBoostBar';
 import TvInviteBar from './TvInviteBar';
 import WelcomeTour, { ACCOUNT_MENU_EVENT } from './WelcomeTour';
 import { useTheme } from '../lib/theme';
+import { useHolidays } from '../lib/holidays';
 import { PRESENCE_OPTIONS } from '../lib/presence';
 
 export interface Profile {
@@ -260,6 +261,7 @@ function LayoutInner() {
   }, [location.pathname, location.search]);
   const [statusOpen, setStatusOpen] = useState(false);
   const theme = useTheme();
+  const holidays = useHolidays(!!accessToken);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('sideCollapsed') === '1'; } catch { return false; }
@@ -620,6 +622,8 @@ function LayoutInner() {
     const pool = visibleNav.filter((i) => (withExtras || !i.sideOnly) && !navPrefs.hidden.includes(i.to));
     // Le catalogue par type : une entrée par catégorie principale (Films, Séries...), sous « Parcourir ».
     const catItems: NavItem[] = !withCats ? [] : categories.map((c) => ({ to: `/browse?categoryId=${c.id}`, icon: CATEGORY_STYLE[c.slug]?.icon ?? '📁', cls: 'c-search', label: c.name, group: 'catalogue' as const, sideOnly: true, match: (p: string) => starts('/browse')(p) && window.location.search.includes(`categoryId=${c.id}`) })).filter((c) => !navPrefs.hidden.includes(c.to));
+    // Pendant une fête seulement : son lien dans le Catalogue, juste sous « Parcourir ».
+    const holidayItems: NavItem[] = holidays.map((h) => ({ to: `/fetes/${h.key}`, icon: h.icon, cls: 'c-search', label: h.name, group: 'catalogue' as const, match: starts(`/fetes/${h.key}`) })).filter((i) => !navPrefs.hidden.includes(i.to));
     const navLink = (item: NavItem) => {
       const active = item.match(location.pathname);
       const label = flat ? NAV_CLASSIC_LABELS[item.to] ?? item.label : item.label;
@@ -633,7 +637,7 @@ function LayoutInner() {
     };
     const groupList = NAV_GROUPS.map((g) => {
       let items = pool.filter((i) => i.group === g.id);
-      if (g.id === 'catalogue') items = [...items.slice(0, 1), ...catItems, ...items.slice(1)];
+      if (g.id === 'catalogue') items = [...items.slice(0, 1), ...holidayItems, ...catItems, ...items.slice(1)];
       return { g, items: applyOrder(items, navPrefs.order) };
     }).filter((x) => x.items.length > 0);
     const todoOf = (items: NavItem[]) => items.reduce((n, i) => n + countOf(i) + (i.to === '/chat' ? privUnread + pubUnread : 0), 0);
@@ -994,6 +998,11 @@ function LayoutInner() {
               </Link>
             );
           })}
+          {holidays.map((h) => (
+            <Link key={h.key} to={`/fetes/${h.key}`} className={starts(`/fetes/${h.key}`)(location.pathname) ? 'active' : ''}>
+              <span className="nav-icon c-search"><Emo e={h.icon} /></span>{h.name}
+            </Link>
+          ))}
         </div>
 
         <form className="search-row" onSubmit={submitSearch}>

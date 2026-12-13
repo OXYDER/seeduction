@@ -180,6 +180,13 @@ export class VodController {
     return this.vod.browse(viewerOf(req), query);
   }
 
+  /** Les fêtes en cours (Noël...) pour les onglets Films et Séries. */
+  @UseGuards(JwtAuthGuard)
+  @Get('fetes')
+  fetes(@Query('kind') kind: string | undefined, @Req() req: any) {
+    return this.vod.fetes(viewerOf(req), kind);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('genres')
   genres(@Query('kind') kind: string, @Query('quebec') quebec: string | undefined, @Req() req: any) {

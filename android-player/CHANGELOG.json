@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Pendant une fête (Noël, Halloween...), « Voir tout » au bout de la rangée ouvre tout son catalogue.",
+      "Les onglets Films et Séries ont alors un bouton de la fête pour ne montrer que ses titres."
+    ]
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-13",
     "notes": [

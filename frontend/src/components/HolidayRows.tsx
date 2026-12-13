@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { PosterCard } from './TorrentRail';
 
-interface Row { key: string; title: string; items: any[] }
+interface Row { key: string; title: string; more: string; items: any[] }
 
 function HolidayRow({ row }: { row: Row }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -11,7 +12,8 @@ function HolidayRow({ row }: { row: Row }) {
     <section className="rail-section rail-plex">
       <div className="rail-head">
         <h2>{row.title}</h2>
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+          <Link to={`/fetes/${row.key}`} style={{ marginRight: 6, whiteSpace: 'nowrap' }}>{row.more} →</Link>
           <button type="button" className="secondary rail-btn" onClick={() => scroll(-1)} aria-label="Précédent">‹</button>
           <button type="button" className="secondary rail-btn" onClick={() => scroll(1)} aria-label="Suivant">›</button>
         </div>

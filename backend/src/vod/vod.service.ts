@@ -550,14 +550,33 @@ export class VodService {
     const term = String(q.q ?? '').trim().slice(0, 80);
     if (q.q !== undefined && term.length < 2) return { items: [] as VodItem[], page, hasMore: false };
     // « Québec Only » : les productions d'ici, les mêmes que sur le site.
-    const only = normalizeQuebec(q.quebec) && q.kind !== 'xxx' ? await this.torrents.quebecProductionIds() : undefined;
+    let only = normalizeQuebec(q.quebec) && q.kind !== 'xxx' ? await this.torrents.quebecProductionIds() : undefined;
+    // « fete:noel » à la place d'un genre : tout ce que le catalogue a pour cette fête (rien quand elle est finie)
+    const fete = q.kind !== 'xxx' && String(q.genre ?? '').startsWith('fete:') ? String(q.genre).slice(5) : null;
+    if (fete !== null) {
+      const ids = (await this.eventPicks.rows()).find((r) => r.key === fete)?.ids ?? [];
+      const wanted = only && new Set(only);
+      only = wanted ? ids.filter((id) => wanted.has(id)) : ids;
+      if (!only.length) return { items: [] as VodItem[], page, hasMore: false };
+    }
     const { items } = await this.cardsOf(scope, {
-      ids: only, studio: q.kind === 'xxx' && q.studio ? String(q.studio).slice(0, 120) : undefined, kinds, sort: q.sort, genre: q.genre ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
+      ids: only, studio: q.kind === 'xxx' && q.studio ? String(q.studio).slice(0, 120) : undefined, kinds, sort: q.sort, genre: q.genre && fete === null ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
       limit: size + 1, offset: (page - 1) * size,
     });
     const shown = items.slice(0, size);
     await this.markSeen(viewer, [shown], q.kind === 'xxx');
     return { items: shown, page, hasMore: items.length > size };
+  }
+
+  /** Les fêtes en cours qui ont au moins un titre dans cette liste (films, séries...). */
+  async fetes(viewer: VodViewer, kind?: string) {
+    await this.assertAccess(viewer.accountId);
+    const { kids, type } = kidsKind(kind);
+    const scope = await this.scopeFor(viewer, kids);
+    const kinds: Kind[] = type === 'film' ? ['FILM'] : type === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
+    const rows = await this.eventPicks.rows().catch(() => []);
+    const found = await Promise.all(rows.map(async (r) => ((await this.cardsOf(scope, { ids: r.ids, kinds, limit: 1 })).items.length ? { key: r.key, name: r.name, icon: r.icon } : null)));
+    return { fetes: found.filter(Boolean) };
   }
 
   async search(viewer: VodViewer, q: string) {
@@ -622,7 +641,8 @@ export class VodService {
   private async holidayRails(scope: Scope): Promise<VodRail[]> {
     try {
       const rows = await this.eventPicks.rows();
-      return await Promise.all(rows.map(async (r) => ({ id: `fete-${r.key}`, title: r.title, items: await this.idsRail(scope, r.ids, 40) })));
+      // « Voir tout » : la liste complète passe par le filtre « fete:… » de la navigation (les applications déjà installées le suivent aussi)
+      return await Promise.all(rows.map(async (r) => ({ id: `fete-${r.key}`, title: r.title, items: await this.idsRail(scope, r.ids.slice(0, 60), 40), more: { kind: scope.kids ? 'enfants' : undefined, genre: `fete:${r.key}`, sort: 'new' } })));
     } catch { return []; }
   }
 

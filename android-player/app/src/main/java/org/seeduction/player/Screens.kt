@@ -439,6 +439,9 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
     private var sort = "new"
     /** « Québec Only » : seulement les productions d'ici. */
     private var quebec = false
+    /** Les fêtes en cours, et celle dont on regarde le catalogue (sa clé). */
+    private var fetes: List<VodFete> = emptyList()
+    private var fete: String? = null
     private val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(if (act.isTv()) 48 else 16), act.dp(4), act.dp(16), act.dp(6)); clipChildren = false; clipToPadding = false }
     private val side = act.dp(if (act.isTv()) 48 else 16)
     private val letters = LetterBar(act, side, null) { grid.reset() }
@@ -469,7 +472,7 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
 
     private fun newGrid(): PagedGrid = PagedGrid(act) { page ->
         val letter = letters.selected
-        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to genre, "sort" to if (letter != null) "name" else sort, "letter" to letter, "quebec" to if (quebec) "1" else null), page)
+        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to (fete?.let { "fete:$it" } ?: genre), "sort" to if (letter != null) "name" else sort, "letter" to letter, "quebec" to if (quebec) "1" else null), page)
     }
 
     private fun toggleSize() {
@@ -486,7 +489,7 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
     private fun drawChips() {
         chips.removeAllViews()
         // « Tous » : revenir d'un appui à la liste complète (ni catégorie, ni Québec Only).
-        chips.addView(act.chip("Tous", genre == null && !quebec) { showAll() })
+        chips.addView(act.chip("Tous", genre == null && !quebec && fete == null) { showAll() })
         chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
         chips.addView(act.chip(genre ?: "Catégories", genre != null, true) { pickGenre() })
         chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
@@ -501,11 +504,39 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
         chips.addView(act.chip(if (Prefs(act).bigPosters) "Affiches : grandes" else "Affiches : petites", false) { toggleSize() })
         chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
         chips.addView(act.chip("🎲 Surprends-moi", false) { grid.surprise()?.let { act.openItem(it) } })
+        // Les fêtes en dernier : les autres boutons gardent leur place (la télécommande y revient par leur position).
+        fetes.forEach { f ->
+            chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
+            chips.addView(act.chip("${f.icon} ${f.name}", fete == f.key) { toggleFete(f.key) })
+        }
+    }
+
+    private fun toggleFete(key: String) {
+        fete = if (fete == key) null else key
+        genre = null
+        val at = chips.indexOfChild(chips.focusedChild)
+        drawChips()
+        if (act.isTv() && at >= 0) chips.getChildAt(at)?.requestFocus()
+        grid.reset()
+    }
+
+    /** Les fêtes du moment : les boutons apparaissent seulement quand il y en a. */
+    private fun loadFetes() {
+        val token = Prefs(act).vodToken ?: return
+        act.lifecycleScope.launch {
+            val found = try { VodApi.fetes(token, kind) } catch (e: CancellationException) { throw e } catch (e: Exception) { return@launch } // un site plus ancien : pas de boutons
+            if (found.map { it.key } == fetes.map { it.key }) return@launch
+            fetes = found
+            val at = chips.indexOfChild(chips.focusedChild)
+            if (fete != null && found.none { it.key == fete }) { fete = null; grid.reset() } // la fête est finie
+            drawChips()
+            if (at >= 0) chips.getChildAt(at)?.requestFocus()
+        }
     }
 
     private fun showAll() {
-        if (genre == null && !quebec && letters.selected == null) return
-        genre = null; quebec = false
+        if (genre == null && !quebec && fete == null && letters.selected == null) return
+        genre = null; quebec = false; fete = null
         letters.clear()
         drawChips()
         if (act.isTv()) chips.getChildAt(0)?.requestFocus()
@@ -532,7 +563,7 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
             try {
                 val gs = VodApi.genres(token, kind, quebec)
                 val entries = listOf(PickEntry("Toutes les catégories")) + gs.map { PickEntry(it.name, it.count) }
-                act.pickPanel("Catégories", entries, gs.indexOfFirst { it.name == genre } + 1) { i -> genre = if (i == 0) null else gs[i - 1].name; drawChips(); grid.reset() }
+                act.pickPanel("Catégories", entries, gs.indexOfFirst { it.name == genre } + 1) { i -> genre = if (i == 0) null else gs[i - 1].name; fete = null; drawChips(); grid.reset() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: VodAuthException) {
@@ -546,7 +577,7 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
     override fun scrollOffset() = grid.offset()
     override fun scrollToTop() = grid.toTop()
 
-    override fun onShow() { if (!started) { started = true; grid.reset() } }
+    override fun onShow() { if (!started) { started = true; grid.reset() }; loadFetes() }
 }
 
 // ====================================================================== Recherche

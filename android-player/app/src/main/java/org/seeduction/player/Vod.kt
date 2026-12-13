@@ -42,6 +42,9 @@ class VodItem(
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
 class VodMore(val kind: String?, val genre: String?, val sort: String?, val sagas: Boolean, val studio: String? = null)
 
+/** Une fête en cours (Noël...) : sa clé, son nom et son icône. */
+class VodFete(val key: String, val name: String, val icon: String)
+
 /** Un endroit où regarder (chaîne d'origine, plateforme, lien) et un groupe de ces endroits. */
 class VodWatchPlace(val name: String, val logo: String?, val url: String?, val hint: String)
 class VodWatchGroup(val title: String, val places: List<VodWatchPlace>)
@@ -332,6 +335,12 @@ object VodApi {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page&size=60"
         val o = call("/browse?$qs", token)
         Pair(itemsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
+    }
+
+    /** Les fêtes en cours qui ont des titres dans cette liste ; rien hors des fêtes. */
+    suspend fun fetes(token: String, kind: String): List<VodFete> = withContext(Dispatchers.IO) {
+        val arr = call("/fetes?kind=" + SiteApi.enc(kind), token).optJSONArray("fetes") ?: JSONArray()
+        (0 until arr.length()).map { arr.getJSONObject(it) }.map { VodFete(it.optString("key"), it.optString("name"), it.optString("icon")) }
     }
 
     suspend fun genres(token: String, kind: String?, quebec: Boolean = false): List<VodGenre> = withContext(Dispatchers.IO) {

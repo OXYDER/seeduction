@@ -8,12 +8,13 @@ import { TorrentsService } from './torrents.service';
 import { normalizeEventConfig } from '../common/utils/event-themes';
 import { activePicks, dailyOrder, matchesPick, type PickCandidate, type PickDef } from '../common/utils/event-picks';
 
-export interface EventRow { key: string; title: string; ids: string[] }
+export interface EventRow { key: string; title: string; name: string; icon: string; more: string; ids: string[] }
 
 const ROWS_MS = 60 * 60_000;
 const KEYWORDS_MS = 24 * 3600_000;
 const MIN_ITEMS = 3;
-const MAX_ITEMS = 60;
+/** Tout le catalogue de la fête (les rangées n'en montrent que le début). */
+const MAX_ITEMS = 1000;
 
 /** Les titres du catalogue à proposer pour les fêtes en cours (site et Seeduction TV). Gardés une heure ; les mots-clés TMDB, une journée. */
 @Injectable()
@@ -65,7 +66,7 @@ export class EventPicksService {
     return defs
       .map((def) => {
         const tagged = this.taggedOf(def, now.getTime());
-        return { key: def.key, title: def.title, ids: dailyOrder(rows.filter((c) => matchesPick(def, c, tagged, quebec)), day).slice(0, MAX_ITEMS).map((c) => c.id) };
+        return { key: def.key, title: def.title, name: def.name, icon: def.icon, more: def.more, ids: dailyOrder(rows.filter((c) => matchesPick(def, c, tagged, quebec)), day).slice(0, MAX_ITEMS).map((c) => c.id) };
       })
       .filter((r) => r.ids.length >= MIN_ITEMS);
   }

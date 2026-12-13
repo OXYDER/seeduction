@@ -138,6 +138,20 @@ export class TorrentsController {
     return this.recommendations.eventRows(await this.eventPicks.rows());
   }
 
+  /** Les fêtes en cours, pour les liens du menu et du catalogue (rien hors des fêtes). */
+  @UseGuards(JwtAuthGuard)
+  @Get('mine/fetes/menu')
+  async holidayMenu() {
+    return (await this.eventPicks.rows()).map((r) => ({ key: r.key, name: r.name, icon: r.icon }));
+  }
+
+  /** Tout ce qu'il y a pour une fête en cours. */
+  @UseGuards(JwtAuthGuard)
+  @Get('mine/fetes/:key')
+  async holidayPage(@Param('key') key: string, @Query('page') page?: string) {
+    return this.recommendations.eventPage((await this.eventPicks.rows()).find((r) => r.key === key), Number(page));
+  }
+
   /** « Tendances du moment » : les contenus que les membres regardent le plus ces derniers jours. */
   @UseGuards(JwtAuthGuard)
   @Get('mine/trending')

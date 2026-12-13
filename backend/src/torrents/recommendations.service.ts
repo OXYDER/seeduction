@@ -82,8 +82,16 @@ export class RecommendationsService {
   }
 
   /** Les rangées des fêtes en cours, comme des listes de torrents du site, sans le contenu masqué pour ce membre. */
-  async eventRows(rows: { key: string; title: string; ids: string[] }[]) {
-    return Promise.all(rows.map(async (r) => ({ key: r.key, title: r.title, items: await this.hydrate(r.ids.slice(0, 24).map((id) => ({ id, reason: '' }))) })));
+  async eventRows(rows: { key: string; title: string; more: string; ids: string[] }[]) {
+    return Promise.all(rows.map(async (r) => ({ key: r.key, title: r.title, more: r.more, items: await this.hydrate(r.ids.slice(0, 24).map((id) => ({ id, reason: '' }))) })));
+  }
+
+  /** Tout le catalogue d'une fête, par pages ; null quand elle n'est pas en cours. */
+  async eventPage(row: { key: string; title: string; name: string; icon: string; ids: string[] } | undefined, page: number) {
+    if (!row) return null;
+    const n = Math.max(1, Math.floor(page) || 1);
+    const items = await this.hydrate(row.ids.slice((n - 1) * 48, n * 48).map((id) => ({ id, reason: '' })));
+    return { key: row.key, title: row.title, name: row.name, icon: row.icon, total: row.ids.length, items };
   }
 
   /** « Tendances du moment » : ce que les membres regardent ces derniers jours, avec les palmarès de TMDB (et Trakt) ; sans le contenu adulte masqué pour ce membre. */

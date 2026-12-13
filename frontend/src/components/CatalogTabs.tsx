@@ -1,5 +1,6 @@
 import Emo from './Emo';
 import { Link } from 'react-router-dom';
+import { useHolidays } from '../lib/holidays';
 
 export type TabId = 'nouveautes' | 'populaires' | 'pour-toi' | 'freeleech' | 'a-seeder';
 export const TABS: { id: TabId; icon: string; label: string; title: string; sub: string }[] = [
@@ -14,7 +15,8 @@ export const TABS: { id: TabId; icon: string; label: string; title: string; sub:
  * Les rubriques du catalogue (Catalogue complet, Nouveautés, Plus populaires, Pour toi, Freeleech, À seeder), affichées en haut de
  * Découvrir ET du catalogue complet pour passer de l'une à l'autre sans repasser par le menu.
  */
-export default function CatalogTabs({ active }: { active: 'catalogue' | TabId }) {
+export default function CatalogTabs({ active }: { active: 'catalogue' | TabId | `fete-${string}` }) {
+  const holidays = useHolidays();
   return (
     <nav className="dc-tabs" aria-label="Rubriques du catalogue">
       <Link to="/browse" className={active === 'catalogue' ? 'on' : ''} aria-current={active === 'catalogue' ? 'page' : undefined}>
@@ -23,6 +25,11 @@ export default function CatalogTabs({ active }: { active: 'catalogue' | TabId })
       {TABS.map((t) => (
         <Link key={t.id} to={t.id === 'nouveautes' ? '/decouvrir' : `/decouvrir?s=${t.id}`} className={t.id === active ? 'on' : ''} aria-current={t.id === active ? 'page' : undefined}>
           <span aria-hidden="true"><Emo e={t.icon} size={16} /></span> {t.label}
+        </Link>
+      ))}
+      {holidays.map((h) => (
+        <Link key={h.key} to={`/fetes/${h.key}`} className={active === `fete-${h.key}` ? 'on' : ''} aria-current={active === `fete-${h.key}` ? 'page' : undefined}>
+          <span aria-hidden="true"><Emo e={h.icon} size={16} /></span> {h.name}
         </Link>
       ))}
     </nav>
