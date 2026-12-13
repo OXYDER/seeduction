@@ -12,6 +12,8 @@ export interface WikiDoc {
   content: string;
   isFaq: boolean;
   category: string;
+  /** Formulations courantes qui mènent à cet article. */
+  asks?: string[];
 }
 
 export interface WikiHit {
@@ -23,7 +25,7 @@ export interface WikiHit {
 }
 
 const STOP = new Set((
-  'le la les un une des de du et ou en au aux ce ces cet cette que qui quoi quel quelle comment pourquoi quand ou pour par sur sous dans avec sans chez mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs ' +
+  'le la les un une des de du et ou en au aux ce ces cet cette que qui quoi quel quelle comment pourquoi quand ou pour par sur dans avec sans chez mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs ' +
   'est sont etre etait ete suis es sommes etes pas ne plus non oui je tu il elle on nous vous ils elles se me te lui y a ai as avons avez ont peux peut peuvent puis fait faire fais veux veut voudrais ' +
   'cela ca ceci tout tous toute toutes tres bien mais donc car si alors aussi encore deja meme autre autres chose quelque quelques rien bonjour salut merci svp stp besoin aide help'
 ).split(/\s+/));
@@ -50,7 +52,25 @@ export function plainBBCode(src: string): string {
     .trim();
 }
 
-interface Indexed extends WikiDoc { titleT: Set<string>; kwT: Set<string>; bodyT: Map<string, number>; plain: string }
+/** Mots que les membres emploient les uns pour les autres (déjà sans accent, au singulier). */
+const SYNONYMS: string[][] = [
+  ['tele', 'television', 'tv'], ['envoyer', 'upload', 'uploader', 'partager', 'publier'], ['telecharger', 'download', 'telechargement'],
+  ['mdp', 'password', 'passe'], ['appli', 'application', 'apk'], ['telephone', 'cellulaire', 'mobile', 'android'],
+  ['bloque', 'coupe', 'saccade', 'lag'], ['supprimer', 'effacer', 'retirer'], ['invitation', 'inviter', 'parrainage', 'parrain'],
+  ['don', 'donner', 'soutenir', 'donateur'], ['jeu', 'jouer'], ['courriel', 'email', 'mail'],
+];
+const SYNONYM_OF = new Map<string, string[]>(SYNONYMS.flatMap((g) => g.map((w) => [w, g.filter((x) => x !== w)] as [string, string[]])));
+
+/** Une seule lettre de différence (ajoutée, retirée, changée ou deux inversées) : la faute de frappe courante. */
+export function oneTypo(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+interface Indexed extends WikiDoc { asked: string[][]; titleT: Set<string>; kwT: Set<string>; bodyT: Map<string, number>; plain: string }
 
 export class WikiIndex {
   private docs: Indexed[];
@@ -61,7 +81,7 @@ export class WikiIndex {
       const plain = plainBBCode(d.content);
       const bodyT = new Map<string, number>();
       for (const t of tokens(plain)) bodyT.set(t, (bodyT.get(t) ?? 0) + 1);
-      return { ...d, titleT: new Set(tokens(d.title)), kwT: new Set(tokens(d.keywords ?? '')), bodyT, plain };
+      return { ...d, asked: (d.asks ?? []).map(tokens), titleT: new Set(tokens(d.title)), kwT: new Set(tokens(d.keywords ?? '')), bodyT, plain };
     });
     for (const d of this.docs) {
       const seen = new Set<string>([...d.titleT, ...d.kwT, ...d.bodyT.keys()]);
@@ -75,16 +95,35 @@ export class WikiIndex {
     return Math.log(1 + this.docs.length / (1 + (this.df.get(t) ?? 0)));
   }
 
+  /** Le mot du wiki à une faute de frappe près (le plus répandu), sinon le mot tel quel. */
+  private closest(t: string): string {
+    let best = t, count = 0;
+    for (const [word, n] of this.df) if (n > count && oneTypo(t, word)) { best = word; count = n; }
+    return best;
+  }
+
+  /** Gros bonus quand la question contient tous les mots d'une formulation prévue (la plus précise l'emporte). */
+  private asked(d: Indexed, qt: string[]): number {
+    let best = 0;
+    for (const phrase of d.asked) {
+      if (phrase.length > 0 && phrase.every((t) => qt.includes(t))) best = Math.max(best, 40 + phrase.reduce((sum, t) => sum + 10 + this.idf(t) * 5, 0));
+    }
+    return best;
+  }
+
   /** Les articles les plus pertinents pour une question (les plus pertinents d'abord ; ceux sous `minScore` sont ignorés). */
   search(query: string, limit = 5, minScore = 2): WikiHit[] {
-    const qt = [...new Set(tokens(query))];
-    if (qt.length === 0) return [];
+    const typed = [...new Set(tokens(query))];
+    if (typed.length === 0) return [];
+    // Un mot que le wiki ne connaît pas est sans doute mal tapé : on prend le mot connu le plus courant à une lettre près.
+    const qt = [...new Set(typed.map((t) => (t.length < 4 || this.df.has(t) || SYNONYM_OF.has(t) ? t : this.closest(t))))];
     const hits: WikiHit[] = [];
     for (const d of this.docs) {
       let score = 0;
       let matched = 0;
       for (const t of qt) {
         const w = this.idf(t);
+        const near = SYNONYM_OF.get(t) ?? [];
         const prefix = t.length >= 4;
         let s = 0;
         if (d.titleT.has(t)) s += 6;
@@ -94,12 +133,17 @@ export class WikiIndex {
         const n = d.bodyT.get(t) ?? 0;
         if (n > 0) s += Math.min(n, 3);
         else if (prefix) for (const [x] of d.bodyT) if (x.startsWith(t)) { s += 0.6; break; }
+        // Un synonyme compte, mais moins que le mot écrit.
+        if (near.some((x) => d.titleT.has(x))) s += 3;
+        else if (near.some((x) => d.kwT.has(x))) s += 2;
+        else if (s === 0 && near.some((x) => d.bodyT.has(x))) s += 0.5;
         if (s > 0) matched++;
         score += s * w;
       }
       if (matched === 0) continue;
       // Une question dont plusieurs mots tombent dans le même article vaut plus que de simples coïncidences.
       score *= 0.6 + (0.4 * matched) / qt.length;
+      score += this.asked(d, qt);
       if (d.isFaq) score *= 1.15;
       if (score >= minScore) hits.push({ slug: d.slug, title: d.title, category: d.category, score: Math.round(score * 100) / 100, excerpt: this.excerpt(d, qt) });
     }

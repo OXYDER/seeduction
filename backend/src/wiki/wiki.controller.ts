@@ -21,6 +21,12 @@ export class WikiController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('popular')
+  popular() {
+    return this.wikiService.popular();
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('search')
   search(@Query('q') q: string, @Request() req: any) {
     return this.wikiService.search(q, isWikiStaff(req.user?.role));

@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { WIKI_SEED } from './wiki-seed';
 import { WikiHit, WikiIndex } from './wiki-search';
+import { HELP_ALIASES, HELP_ASKS, HELP_POPULAR, HELP_SUMMARIES, HELP_THEMES, LEGACY_WIKI_CATEGORIES } from './wiki-help';
 
 const hashOf = (a: { title: string; content: string; keywords: string | null }) =>
   createHash('sha1').update(JSON.stringify([a.title, a.content, a.keywords ?? ''])).digest('hex');
@@ -22,6 +23,8 @@ export const isWikiStaff = (role?: string | null): boolean => ['MODERATOR', 'SUP
 const visible = (staff: boolean) => (staff ? {} : { category: { slug: { notIn: STAFF_WIKI_CATEGORIES } } });
 
 const CATEGORY_SELECT = { id: true, name: true, slug: true, icon: true, order: true };
+const GROUP_OF = new Map(HELP_THEMES.flatMap((t) => t.groups.flatMap((g) => g.slugs.map((s) => [s, g.name] as const))));
+const HINT_OF = new Map(HELP_THEMES.map((t) => [t.slug, t.hint] as const));
 const ARTICLE_LIST_SELECT = { id: true, categoryId: true, title: true, slug: true, isFaq: true, order: true, updatedAt: true };
 
 @Injectable()
@@ -41,12 +44,19 @@ export class WikiService implements OnModuleInit {
 
     for (const cat of WIKI_SEED) {
       for (const art of cat.articles) {
-        for (const oldSlug of art.supersedes ?? []) {
+        if (!art.supersedes?.length) continue;
+        // L'article d'accueil a été retouché par l'équipe : il ne recevra pas le texte des anciens, qu'on garde donc.
+        const keeper = await this.prisma.wikiArticle.findUnique({ where: { slug: art.slug } });
+        if (keeper && !untouched(keeper)) continue;
+        for (const oldSlug of art.supersedes) {
           const old = await this.prisma.wikiArticle.findUnique({ where: { slug: oldSlug } });
           if (old && untouched(old)) await this.prisma.wikiArticle.delete({ where: { id: old.id } });
         }
       }
     }
+
+    const legacy = await this.prisma.wikiCategory.findMany({ where: { slug: { in: LEGACY_WIKI_CATEGORIES } }, select: { id: true } });
+    const legacyIds = new Set(legacy.map((c) => c.id));
 
     for (let i = 0; i < WIKI_SEED.length; i++) {
       const cat = WIKI_SEED[i];
@@ -62,25 +72,36 @@ export class WikiService implements OnModuleInit {
           await this.prisma.wikiArticle.create({
             data: { categoryId: category.id, title: art.title, slug: art.slug, content: art.content, keywords: art.keywords ?? null, isFaq: !!art.isFaq, order: j, seedHash },
           });
-        } else if (untouched(existing) && existing.seedHash !== seedHash) {
-          await this.prisma.wikiArticle.update({
-            where: { id: existing.id },
-            data: { title: art.title, content: art.content, keywords: art.keywords ?? null, isFaq: !!art.isFaq, seedHash },
-          });
+        } else {
+          if (untouched(existing) && existing.seedHash !== seedHash) {
+            await this.prisma.wikiArticle.update({
+              where: { id: existing.id },
+              data: { title: art.title, content: art.content, keywords: art.keywords ?? null, isFaq: !!art.isFaq, seedHash },
+            });
+          }
+          // Réorganisation en thèmes, une seule fois : ce que l'équipe range ensuite ailleurs y reste.
+          if (legacyIds.has(existing.categoryId)) await this.prisma.wikiArticle.update({ where: { id: existing.id }, data: { categoryId: category.id, order: j } });
         }
       }
+    }
+
+    // Les anciennes catégories vidées disparaissent ; celles où l'équipe a ses propres articles restent.
+    for (const id of legacyIds) {
+      if ((await this.prisma.wikiArticle.count({ where: { categoryId: id } })) === 0) await this.prisma.wikiCategory.delete({ where: { id } });
     }
   }
 
   // --- Recherche par pertinence (support, assistant du canal Support) ------------
 
-  private indexCache: { at: number; index: WikiIndex } | null = null;
+  private indexCache: { member?: { at: number; index: WikiIndex }; staff?: { at: number; index: WikiIndex } } | null = null;
 
-  private async index(): Promise<WikiIndex> {
-    if (this.indexCache && Date.now() - this.indexCache.at < 60_000) return this.indexCache.index;
-    const rows = await this.prisma.wikiArticle.findMany({ where: visible(false), select: { id: true, slug: true, title: true, keywords: true, content: true, isFaq: true, category: { select: { name: true } } } });
-    const index = new WikiIndex(rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, keywords: r.keywords, content: r.content, isFaq: r.isFaq, category: r.category.name })));
-    this.indexCache = { at: Date.now(), index };
+  private async index(staff = false): Promise<WikiIndex> {
+    const key = staff ? ('staff' as const) : ('member' as const);
+    const cached = this.indexCache?.[key];
+    if (cached && Date.now() - cached.at < 60_000) return cached.index;
+    const rows = await this.prisma.wikiArticle.findMany({ where: visible(staff), select: { id: true, slug: true, title: true, keywords: true, content: true, isFaq: true, category: { select: { name: true } } } });
+    const index = new WikiIndex(rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, keywords: [r.keywords, HELP_SUMMARIES[r.slug]].filter(Boolean).join(', ') || null, content: r.content, isFaq: r.isFaq, category: r.category.name, asks: HELP_ASKS[r.slug] })));
+    this.indexCache = { ...this.indexCache, [key]: { at: Date.now(), index } };
     return index;
   }
 
@@ -96,11 +117,20 @@ export class WikiService implements OnModuleInit {
 
   /** Arborescence complète (catégories + leurs articles, sans le contenu) pour la navigation. */
   async tree(staff = false) {
-    return this.prisma.wikiCategory.findMany({
+    const categories = await this.prisma.wikiCategory.findMany({
       where: staff ? {} : { slug: { notIn: STAFF_WIKI_CATEGORIES } },
       orderBy: { order: 'asc' },
       select: { ...CATEGORY_SELECT, articles: { orderBy: { order: 'asc' }, select: ARTICLE_LIST_SELECT } },
     });
+    return categories.map((c) => ({
+      ...c, hint: HINT_OF.get(c.slug) ?? null,
+      articles: c.articles.map((a) => ({ ...a, summary: HELP_SUMMARIES[a.slug] ?? null, group: GROUP_OF.get(a.slug) ?? null })),
+    }));
+  }
+
+  /** Les questions de l'accueil du centre d'aide, avec leur réponse courte. */
+  popular() {
+    return HELP_POPULAR;
   }
 
   faq(staff = false) {
@@ -111,29 +141,24 @@ export class WikiService implements OnModuleInit {
     });
   }
 
+  /** La recherche des membres : comprend une question écrite normalement, les plus pertinents d'abord. */
   async search(q: string, staff = false) {
-    const term = (q || '').trim();
+    const term = (q || '').trim().slice(0, 200);
     if (term.length < 2) return [];
-    return this.prisma.wikiArticle.findMany({
-      where: {
-        ...visible(staff),
-        OR: [
-          { title: { contains: term, mode: 'insensitive' } },
-          { content: { contains: term, mode: 'insensitive' } },
-          { keywords: { contains: term, mode: 'insensitive' } },
-        ],
-      },
-      orderBy: { title: 'asc' },
-      take: 30,
-      select: { ...ARTICLE_LIST_SELECT, content: true, category: { select: CATEGORY_SELECT } },
+    const hits = (await this.index(staff)).search(term, 15, 1);
+    if (!hits.length) return [];
+    const rows = await this.prisma.wikiArticle.findMany({ where: { slug: { in: hits.map((h) => h.slug) } }, select: { ...ARTICLE_LIST_SELECT, category: { select: CATEGORY_SELECT } } });
+    const bySlug = new Map(rows.map((r) => [r.slug, r]));
+    return hits.flatMap((h) => {
+      const row = bySlug.get(h.slug);
+      return row ? [{ ...row, summary: HELP_SUMMARIES[h.slug] ?? null, excerpt: h.excerpt }] : [];
     });
   }
 
   async findBySlug(slug: string, staff = false) {
-    const article = await this.prisma.wikiArticle.findUnique({
-      where: { slug },
-      include: { category: { select: CATEGORY_SELECT } },
-    });
+    const find = (s: string) => this.prisma.wikiArticle.findUnique({ where: { slug: s }, include: { category: { select: CATEGORY_SELECT } } });
+    // Une ancienne adresse (article réuni à un autre) mène à celui qui le remplace.
+    const article = (await find(slug)) ?? (HELP_ALIASES[slug] ? await find(HELP_ALIASES[slug]) : null);
     if (!article || (!staff && STAFF_WIKI_CATEGORIES.includes(article.category.slug))) throw new NotFoundException('Article introuvable');
     return article;
   }

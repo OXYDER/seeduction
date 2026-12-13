@@ -151,7 +151,7 @@ export default function Integrations() {
         <h1 style={{ margin: 0 }}>🔌 API & flux RSS</h1>
         <p className="muted" style={{ margin: '6px 0 0' }}>
           Branche Seeduction à <strong>Prowlarr, Sonarr, Radarr, Lidarr, Readarr, Jackett</strong> ou à ton <strong>client torrent</strong> (flux RSS). Choisis ton outil, copie les valeurs affichées : elles sont déjà remplies avec l'adresse du site et ta clé.
-          Des <Link to="/wiki/guides">guides pas à pas</Link> expliquent chaque outil.
+          Des <Link to="/wiki?theme=aide-api">guides pas à pas</Link> expliquent chaque outil.
         </p>
       </div>
 

@@ -49,6 +49,7 @@ import { useSupport } from '../store/support';
 import { useNewsUnseen } from '../lib/news';
 import { ProfileName } from './UserLink';
 import Breadcrumbs from './Breadcrumbs';
+import HelpButton from './HelpButton';
 import Staff2faBanner from './Staff2faBanner';
 import { useMailStore } from '../store/mail';
 import { PageLoading } from './Loading';
@@ -894,6 +895,7 @@ function LayoutInner() {
             <EventStrip />
             <Staff2faBanner />
             <Breadcrumbs />
+            <HelpButton />
             <div key={location.pathname} className="page-enter">
               <Suspense fallback={<PageLoading />}><Outlet context={{ profile, categories } satisfies LayoutContext} /></Suspense>
             </div>
@@ -1044,6 +1046,7 @@ function LayoutInner() {
         <EventStrip />
         <Staff2faBanner />
         <Breadcrumbs />
+        <HelpButton />
         <Suspense fallback={<PageLoading />}><Outlet context={{ profile, categories } satisfies LayoutContext} /></Suspense>
       </div>
 

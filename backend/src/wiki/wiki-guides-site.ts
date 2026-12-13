@@ -34,7 +34,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `Chaque fichier .torrent téléchargé depuis le site contient ta passkey (ta clé personnelle). Ne partage pas ces fichiers : télécharge toujours le tien depuis le site.\n\n` +
         `[b]Et ensuite ?[/b]\n` +
         `• Personnalise le site : [url=/wiki/guide-personnaliser]thèmes, affichages, infobulles[/url].\n` +
-        `• Découvre ce que tu peux automatiser : [url=/wiki/guides]tous les guides[/url].\n` +
+        `• Découvre ce que tu peux automatiser : [url=/wiki]toute l\'aide[/url].\n` +
         `• Une question ? Le wiki, le chat Support et les billets sont là : [url=/wiki/guide-support]Obtenir de l'aide[/url].`,
     },
     {
@@ -1378,7 +1378,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
       content:
         `Besoin d'un coup de main ? Voici comment obtenir une réponse le plus vite possible.\n\n` +
         `[b]1. Cherche dans le wiki (2 minutes)[/b]\n` +
-        `La barre de recherche du [url=/wiki]wiki[/url] renvoie les articles les plus proches de ta question. Les [url=/wiki/guides]guides[/url] expliquent pas à pas les grandes fonctions. Beaucoup de réponses y sont déjà : ratio, hit & run, envoi, lecteur, compte…\n\n` +
+        `La barre de recherche du [url=/wiki]wiki[/url] renvoie les articles les plus proches de ta question. Les [url=/wiki]guides du centre d\'aide[/url] expliquent pas à pas les grandes fonctions. Beaucoup de réponses y sont déjà : ratio, hit & run, envoi, lecteur, compte…\n\n` +
         `[b]2. Pose ta question à l'assistant[/b]\n` +
         `Dans le Messenger, le canal [b]#Support[/b] est tenu par l'assistant Seeduction, qui répond tout de suite en s'appuyant sur le wiki. Sous sa réponse : « ✅ Ça règle mon problème » ou « 🙋 Demander l'aide de l'équipe ».\n\n` +
         `[b]3. Parle à l'équipe[/b]\n` +

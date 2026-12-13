@@ -13,6 +13,8 @@
 import { GUIDES_TOOLS } from './wiki-guides-tools';
 import { GUIDES_SITE } from './wiki-guides-site';
 import { GUIDES_SHARE, GUIDES_STAFF } from './wiki-guides-share';
+import { GUIDES_HELP } from './wiki-guides-help';
+import { organise } from './wiki-help';
 
 export interface WikiSeedArticle {
   title: string;
@@ -31,7 +33,8 @@ export interface WikiSeedCategory {
   articles: WikiSeedArticle[];
 }
 
-export const WIKI_SEED: WikiSeedCategory[] = [
+/** Les articles tels qu'ils sont écrits ; leur rangement (thèmes, doublons, découpage) est dans wiki-help.ts. */
+const SOURCES: WikiSeedCategory[] = [
   {
     name: 'Démarrer',
     slug: 'demarrer',
@@ -660,7 +663,7 @@ export const WIKI_SEED: WikiSeedCategory[] = [
 ` +
           `[b]Brancher tes outils[/b]
 ` +
-          `La page [url=/integrations]API & flux RSS[/url] (menu du compte) génère toutes les adresses pour [b]Prowlarr, Sonarr, Radarr, Lidarr, Readarr et Jackett[/b] (Torznab) et des [b]flux RSS[/b] pour qBittorrent, ruTorrent et les autres clients. Les guides pas à pas sont dans [url=/wiki/guides]Guides[/url] : commence par [url=/wiki/guide-api-et-cles]Comprendre l'API[/url].
+          `La page [url=/integrations]API & flux RSS[/url] (menu du compte) génère toutes les adresses pour [b]Prowlarr, Sonarr, Radarr, Lidarr, Readarr et Jackett[/b] (Torznab) et des [b]flux RSS[/b] pour qBittorrent, ruTorrent et les autres clients. Les guides pas à pas sont dans le [url=/wiki]centre d\'aide[/url] : commence par [url=/wiki/guide-api-et-cles]Comprendre l'API[/url].
 
 ` +
           `[b]Sécurité[/b]
@@ -709,4 +712,6 @@ export const WIKI_SEED: WikiSeedCategory[] = [
 ];
 
 // Guides pas à pas (voir les fichiers wiki-guides-*.ts) : ajoutés après les articles de référence.
-WIKI_SEED.push(GUIDES_TOOLS, GUIDES_SITE, GUIDES_SHARE, GUIDES_STAFF);
+SOURCES.push(GUIDES_TOOLS, GUIDES_SITE, GUIDES_SHARE);
+
+export const WIKI_SEED: WikiSeedCategory[] = organise(SOURCES, GUIDES_HELP, GUIDES_STAFF);

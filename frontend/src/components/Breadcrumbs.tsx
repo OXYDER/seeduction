@@ -42,7 +42,7 @@ const NODES: Node[] = [
   { path: '/suggestions', label: 'Suggestions' },
   { path: '/members', label: 'Membres' },
   { path: '/suggestions/:id', label: 'Suggestion', parent: '/suggestions' },
-  { path: '/wiki', label: 'Wiki' },
+  { path: '/wiki', label: 'Aide' },
   { path: '/wiki/:slug', label: 'Article', parent: '/wiki' },
   { path: '/bonus', label: 'Points bonus' },
   { path: '/activity', label: 'Mes torrents' },

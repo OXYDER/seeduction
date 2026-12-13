@@ -1,6 +1,6 @@
 import { WIKI_SEED } from './wiki-seed';
 
-const ROUTES = new Set(['/fondateurs', '/browse', '/decouvrir', '/upload', '/profile', '/player', '/application', '/appareils', '/tv', '/pot', '/jeux', '/canadiens-en-direct', '/mes-envois', '/integrations', '/wiki', '/bonus', '/hit-and-run', '/seeds', '/activity', '/dead', '/stats', '/support', '/news', '/teams', '/forum', '/requests', '/friends', '/chat', '/messages', '/favorites', '/collections', '/family', '/roadmap', '/leaderboard', '/freeleech', '/notifications', '/soutenir', '/hall-of-fame', '/achievements', '/alerts']);
+const ROUTES = new Set(['/fondateurs', '/browse', '/decouvrir', '/upload', '/profile', '/player', '/application', '/appareils', '/tv', '/pot', '/jeux', '/canadiens-en-direct', '/mes-envois', '/integrations', '/wiki', '/bonus', '/hit-and-run', '/seeds', '/activity', '/dead', '/stats', '/support', '/news', '/teams', '/forum', '/requests', '/friends', '/chat', '/messages', '/favorites', '/collections', '/family', '/roadmap', '/leaderboard', '/freeleech', '/notifications', '/soutenir', '/hall-of-fame', '/achievements', '/alerts', '/historique']);
 const all = WIKI_SEED.flatMap((c) => c.articles.map((a) => ({ ...a, category: c.slug })));
 
 describe('contenu du wiki et des guides', () => {
@@ -43,22 +43,14 @@ describe('contenu du wiki et des guides', () => {
   it('les guides sont découpés en sections (titres en gras) pour le sommaire', () => {
     const HEAD = /^\[b\]([^\[\]\n]{2,90}?)\[\/b\]([ \t]*\([^)\n]{0,70}\))?[ \t]*(:[ \t]*|\n|$)/;
     const poor: string[] = [];
-    for (const c of WIKI_SEED.filter((x) => x.slug.startsWith('guides-'))) {
-      for (const a of c.articles) {
+    for (const c of WIKI_SEED) {
+      for (const a of c.articles.filter((x) => x.slug.startsWith('guide-'))) {
         const blocks = a.content.split(/\n{2,}/);
         const heads = blocks.filter((b) => HEAD.test(b.trim())).length;
-        if (a.slug !== 'guides' && heads < 3) poor.push(`${a.slug} : ${heads} section(s)`);
+        if (heads < (a.slug.startsWith('guide-sdtv-') ? 2 : 3)) poor.push(`${a.slug} : ${heads} section(s)`);
       }
     }
     expect(poor).toEqual([]);
-  });
-
-  it('les guides listés dans le sommaire existent tous, et le sommaire les cite tous', () => {
-    const index = all.find((a) => a.slug === 'guides')!;
-    const cited = new Set([...index.content.matchAll(/\[url=\/wiki\/([a-z0-9-]+)\]/g)].map((m) => m[1]));
-    const guides = all.filter((a) => a.category.startsWith('guides-') && a.slug !== 'guides').map((a) => a.slug);
-    const missing = guides.filter((g) => !cited.has(g));
-    expect(missing).toEqual([]);
   });
 
   it('le texte {SITE} (remplacé à l\'affichage par l\'adresse du site) est écrit exactement ainsi', () => {
