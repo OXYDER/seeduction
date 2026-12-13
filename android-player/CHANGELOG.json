@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.20.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Listes beaucoup plus compactes : plusieurs rangées à l'accueil et environ dix films par ligne à la télé.",
+      "Onglets Films et Séries : titre et filtres sur une seule ligne, lettres A à Z pour sauter directement à un titre.",
+      "Tu préfères les grandes affiches ? Le bouton « Affiches » ou les Paramètres les remettent.",
+      "Nouveau bouton « Surprends-moi » : un titre au hasard parmi la liste affichée.",
+      "Sur données mobiles, le poids de la version est annoncé avant la lecture."
+    ]
+  },
+  {
     "version": "1.19.0",
     "date": "2026-12-13",
     "notes": [

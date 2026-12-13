@@ -106,6 +106,14 @@ class Prefs(ctx: Context) {
         set(v) { p.edit().putString("tvMode", v).apply() }
 
     /** Plusieurs releases du même film ou épisode : demander laquelle lire (qualité recommandée en tête) ou lire directement la recommandée. */
+    /** Sur données mobiles : ne plus demander avant de lire. */
+    var mobileDataOk: Boolean
+        get() = p.getBoolean("mobileDataOk", false)
+        set(v) { p.edit().putBoolean("mobileDataOk", v).apply() }
+    /** Affiches compactes (par défaut) ou grandes. */
+    var bigPosters: Boolean
+        get() = p.getBoolean("bigPosters", false)
+        set(v) { p.edit().putBoolean("bigPosters", v).apply() }
     var askQuality: Boolean
         get() = p.getBoolean("askQuality", true)
         set(v) { p.edit().putBoolean("askQuality", v).apply() }

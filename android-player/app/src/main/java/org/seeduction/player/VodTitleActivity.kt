@@ -148,7 +148,8 @@ class VodTitleActivity : AppCompatActivity() {
         if (completeCopy(Prefs(this).sessions(), o.torrentId, o.fileIndex) != null) null else playAdvice(o.size, minutes, Prefs(this).speedMbps)
 
     /** Avant de lancer une version trop lourde pour la connexion : le dire, et proposer celle qui passe. Une lecture déjà commencée reprend sans question. */
-    private fun warnThenPlay(chosen: VodOption, others: List<VodOption>, minutes: Int?, go: (VodOption) -> Unit) {
+    private fun warnThenPlay(chosen: VodOption, others: List<VodOption>, minutes: Int?, start: (VodOption) -> Unit) {
+        val go: (VodOption) -> Unit = { o -> onMobileData(o, start) }
         val advice = if (chosen.percent != null && chosen.percent in 1..98) null else adviceFor(chosen, minutes)
         if (advice == null || !advice.certain) { go(chosen); return }
         val lighter = lighterChoice(others, chosen, minutes, Prefs(this).speedMbps, { it.size }, { it.seeders })
@@ -162,6 +163,19 @@ class VodTitleActivity : AppCompatActivity() {
         dialog.show()
         // à la télécommande, le choix sûr est déjà sélectionné
         dialog.getButton(if (lighter != null) android.content.DialogInterface.BUTTON_POSITIVE else android.content.DialogInterface.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
+    /** Sur données mobiles, on dit ce que la lecture coûtera avant de la lancer (jamais pour une copie déjà sur l'appareil). */
+    private fun onMobileData(o: VodOption, start: (VodOption) -> Unit) {
+        val prefs = Prefs(this)
+        if (prefs.mobileDataOk || completeCopy(prefs.sessions(), o.torrentId, o.fileIndex) != null || linkInfo(this).kind != LinkKind.MOBILE) { start(o); return }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Tu es sur les données mobiles")
+            .setMessage("Cette version pèse ${formatSize(o.size)} : la lecture sera comptée dans ton forfait.")
+            .setPositiveButton("Lire") { _, _ -> start(o) }
+            .setNeutralButton("Ne plus demander") { _, _ -> prefs.mobileDataOk = true; start(o) }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     /** Un épisode : si plusieurs releases existent (4K, 1080p, 720p…), on propose le choix avant de lire ; un épisode déjà commencé reprend là où il en était. */

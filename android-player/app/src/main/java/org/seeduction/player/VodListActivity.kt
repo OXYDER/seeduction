@@ -34,7 +34,7 @@ class VodListActivity : AppCompatActivity() {
         val kind = intent.getStringExtra(EXTRA_KIND)
         val genre = intent.getStringExtra(EXTRA_GENRE)
         val sort = intent.getStringExtra(EXTRA_SORT)
-        val letter = intent.getStringExtra(EXTRA_LETTER)
+        var letter = intent.getStringExtra(EXTRA_LETTER)
         val sagaId = intent.getStringExtra(EXTRA_SAGA)
         val sagas = intent.getBooleanExtra(EXTRA_SAGAS, false)
         val personId = intent.getStringExtra(EXTRA_PERSON)
@@ -60,6 +60,8 @@ class VodListActivity : AppCompatActivity() {
         bar.addView(backArrow.apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; contentDescription = "Retour"; tvFocus(24f) })
         bar.addView(ShimmerText(this).apply { text = title; textSize = 21f; typeface = Ui.black; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         col.addView(bar)
+        // Une liste complète (« Voir tout ») : on peut sauter à une lettre. Pas pour une saga, une personne ni la recherche.
+        if (!search && !sagas && sagaId == null && personId == null) col.addView(LetterBar(this, dp(if (isTv()) 48 else 16), letter) { letter = it; list.reset() }.view)
         if (search) {
             val field = EditText(this).apply {
                 hint = "Rechercher…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 16f; setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS

@@ -279,8 +279,9 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         val check = seenBadge(c)
         frame.addView(check, FrameLayout.LayoutParams(c.dp(22), c.dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(5), c.dp(5), 0) })
         box.addView(frame)
-        val title = c.label("", 12f, Ui.TEXT, Ui.bold).apply { maxLines = 2; setPadding(0, c.dp(6), 0, 0); visibility = if (caption) View.VISIBLE else View.GONE }
-        val info = c.label("", 11f, Ui.MUTED).apply { maxLines = 1; visibility = if (caption) View.VISIBLE else View.GONE }
+        val dense = widthPx < c.dp(100)
+        val title = c.label("", if (dense) 10.5f else 12f, Ui.TEXT, Ui.bold).apply { maxLines = if (dense) 1 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, c.dp(if (dense) 4 else 6), 0, 0); visibility = if (caption) View.VISIBLE else View.GONE }
+        val info = c.label("", if (dense) 9.5f else 11f, Ui.MUTED).apply { maxLines = 1; visibility = if (caption) View.VISIBLE else View.GONE }
         box.addView(title); box.addView(info)
         val holder = Holder(box, frame, img, fallback, pill, bar, seen, sagaTag, title, info, check)
         // Posé une seule fois : le refaire à chaque affichage laisserait une affiche réutilisée grossie comme si elle était choisie.
@@ -381,7 +382,8 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
     val c = this
     val tv = c.isTv()
     val side = if (tv) c.dp(48) else c.dp(16)
-    val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(18), 0, 0); clipChildren = false; clipToPadding = false }
+    val big = Prefs(c).bigPosters
+    val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(if (big) 18 else 9), 0, 0); clipChildren = false; clipToPadding = false }
     val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, 0, c.dp(10), 0) }
     head.addView(c.sectionTitle(rail.title, 14.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     // Sur télé, « Voir tout » est la dernière case de la rangée : en haut à droite, la sélection y sautait en montant ou en descendant.
@@ -391,8 +393,8 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
         head.addView(more)
     }
     col.addView(head)
-    val w = (c.screenW() * (if (c.wide()) 0.125f else 0.3f)).toInt()
-    val wideCard = (c.screenW() * (if (c.wide()) 0.27f else 0.62f)).toInt()
+    val w = maxOf((c.screenW() * railPosterShare(c.wide(), big)).toInt(), c.dp(80))
+    val wideCard = maxOf((c.screenW() * railCardShare(c.wide(), big)).toInt(), c.dp(150))
     val focus: ((VodItem, View) -> Unit)? = if (onFocus == null) null else { item, _ -> onFocus(item, col) }
     col.addView(RailView(c).apply {
         clipChildren = false
@@ -402,7 +404,7 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
             else if (wideCards) ResumeAdapter(wideCard, focus) { openItem(it) }.also { a -> a.items = rail.items }
             else PosterAdapter(w, captions, focus) { openItem(it) }.also { a -> a.items = rail.items }
         adapter = if (tv && rail.more != null) androidx.recyclerview.widget.ConcatAdapter(cards, MoreAdapter(w, if (wideCards) (wideCard * 0.5625f).toInt() else (w * 1.5f).toInt()) { openMore(rail.title, rail.more) }) else cards
-        setPadding(side, c.dp(14), c.dp(14), c.dp(14)); clipToPadding = false
+        setPadding(side, c.dp(if (big) 14 else 9), c.dp(14), c.dp(if (big) 14 else 9)); clipToPadding = false
         addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.right = c.dp(if (tv) 12 else 8) } })
         isNestedScrollingEnabled = false
     })
@@ -416,8 +418,8 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
 class PagedGrid(private val act: AppCompatActivity, private val emptyText: String = "Rien à montrer ici pour l'instant : le catalogue ne propose que les titres qui ont au moins un seeder.",
                 private val onLocked: (() -> Unit)? = null, private val showKind: Boolean = false, private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
     private val tv = act.isTv()
-    private val cols = if (act.wide()) 6 else 3
-    private val gap = act.dp(5)
+    private val cols = posterColumns((act.screenW() / act.resources.displayMetrics.density).toInt(), tv, Prefs(act).bigPosters)
+    private val gap = act.dp(if (Prefs(act).bigPosters) 5 else 4)
     private val cell = (act.screenW() - act.dp(if (tv) 96 else 22)) / cols
     private val adapter = PosterAdapter(cell - gap * 2, true, showKind = showKind) { act.openItem(it) }
     private var page = 0
@@ -436,9 +438,9 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
         layoutManager = lm
         adapter = this@PagedGrid.adapter
         setPadding(act.dp(if (tv) 43 else 11), act.dp(14), act.dp(if (tv) 43 else 11), act.dp(14)); clipToPadding = false
-        addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.set(gap, gap, gap, act.dp(10)) } })
+        addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.set(gap, gap, gap, act.dp(if (Prefs(act).bigPosters) 10 else 6)) } })
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0 && lm.findLastVisibleItemPosition() >= this@PagedGrid.adapter.itemCount - 7) next() }
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0 && lm.findLastVisibleItemPosition() >= this@PagedGrid.adapter.itemCount - cols * 2) next() }
         })
     }
     val view: View = FrameLayout(act).apply {
@@ -458,6 +460,9 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
     }
 
     val isEmpty: Boolean get() = adapter.itemCount == 0 && !loading
+
+    /** Un titre au hasard parmi ceux chargés, de préférence pas encore vu. */
+    fun surprise(): VodItem? = adapter.items.filter { !it.seen }.ifEmpty { adapter.items }.randomOrNull()
 
     /** De combien de pixels la grille est défilée, et retour immédiat au début (la liste peut compter des centaines de titres : pas d'animation). */
     fun offset(): Int = recycler.computeVerticalScrollOffset()
@@ -513,7 +518,7 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
         val c = parent.context
         val numW = (posterW * 0.62f).toInt()
         val root = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; layoutParams = RecyclerView.LayoutParams(posterW + numW, ViewGroup.LayoutParams.WRAP_CONTENT) }
-        val num = c.label("", 92f, Ui.GOLD2, Ui.black).apply {
+        val num = c.label("", (posterW / c.resources.displayMetrics.density * 0.76f).coerceAtMost(92f), Ui.GOLD2, Ui.black).apply {
             gravity = Gravity.END or Gravity.BOTTOM; includeFontPadding = false; translationX = c.dpf(16f); setShadowLayer(18f, 0f, 0f, Fx.alpha(Ui.GOLD, 0.55f))
             paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, posterW * 1.5f, intArrayOf(Fx.GOLD_LIGHT, Ui.GOLD, Fx.EMERALD_DEEP), floatArrayOf(0.35f, 0.72f, 1f), android.graphics.Shader.TileMode.CLAMP)
         }

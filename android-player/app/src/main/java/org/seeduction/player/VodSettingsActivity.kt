@@ -163,6 +163,16 @@ class VodSettingsActivity : AppCompatActivity() {
             choice("Mode téléphone", "Écran tactile : menu en bas, affiches plus petites.", prefs.tvMode == "off") { setTv("off") },
         ))
 
+        fun setSize(big: Boolean) {
+            prefs.bigPosters = big
+            startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); finish()
+        }
+        col.addView(card(
+            choice("Affiches compactes", "Plusieurs rangées et environ dix films par ligne à la télé.", !prefs.bigPosters) { setSize(false) },
+            divider(),
+            choice("Grandes affiches", "Moins de titres à la fois, plus faciles à lire de loin.", prefs.bigPosters) { setSize(true) },
+        ).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+
         // --- Partage
         col.addView(section("Partage"))
         val wifi = Switch(this).apply {
@@ -170,6 +180,7 @@ class VodSettingsActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, on -> prefs.wifiOnlySeed = on }
         }
         col.addView(card(wifi, label("Après la lecture, le partage continue en arrière-plan pour aider les autres membres. Sur données mobiles, il se met en pause si ce réglage est actif ; une lecture en cours n'est jamais coupée.", 12.5f, Ui.MUTED).apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
+            *(if (!prefs.mobileDataOk) emptyArray() else arrayOf(divider(), action("Redemander avant de lire sur données mobiles", "Tu avais choisi de ne plus être prévenu.") { prefs.mobileDataOk = false; render() })),
             *(if (prefs.kids) emptyArray() else arrayOf(divider(), action("Mes téléchargements", "Ce qui est téléchargé et partagé : lire, arrêter, supprimer.") { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NO_REDIRECT, true)) }))))
 
         // --- Lecture lancée depuis le site (application fermée ou en arrière-plan)

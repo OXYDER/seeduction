@@ -61,6 +61,9 @@ private class Billboard(private val act: VodHomeActivity) {
     private val kind = act.label("", 11f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.4f }
     private val title = act.label("", 28f, Ui.TEXT, Ui.black).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(16f, 0f, 3f, Color.BLACK); includeFontPadding = false }
     private val meta = act.label("", 12.5f, Ui.GOLD2, Ui.medium).apply { maxLines = 1; setPadding(0, act.dp(5), 0, 0) }
+
+    /** Affiches compactes : la grande image prend moins de place, les rangées plus. */
+    fun fit(big: Boolean) { title.textSize = if (big) 28f else 23f; synopsis.maxLines = if (big) 3 else 2 }
     private val synopsis = act.label("", 12f, Color.parseColor("#D5DAE8")).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, act.dp(5), 0, 0); setShadowLayer(8f, 0f, 1f, Color.BLACK) }
     val info = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(act.dp(48), 0, 0, act.dp(2))
@@ -126,6 +129,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
     }
     private var loadedAt = 0L
     private var signature: String? = null
+    private var shownBig: Boolean? = null
     private var job: Job? = null
 
     /** Le haut des sections XXX et Enfants : leur nom, puis les catégories, « Tout voir » et la recherche. */
@@ -208,7 +212,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
     override fun onShow() {
         // Un chargement en cours se termine : le relancer l'annulerait pour rien.
         if (job?.isActive == true) return
-        if (signature != null && System.currentTimeMillis() - loadedAt < 60_000) return
+        if (signature != null && shownBig == Prefs(act).bigPosters && System.currentTimeMillis() - loadedAt < 60_000) return
         val token = Prefs(act).vodToken ?: return
         if (signature == null) show(act.seedLoader(if (xxx || kids) "Ouverture de la section" else "Chargement du catalogue", 132).apply { setBackgroundColor(Ui.BG) })
         job = act.lifecycleScope.launch {
@@ -238,10 +242,20 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
     }
 
     private fun render(home: VodHome) {
-        val next = (home.heroes.map { it.id } + home.rails.flatMap { r -> listOf(r.id) + r.items.map { it.id + ":" + it.percent } }).joinToString("|")
+        val big = Prefs(act).bigPosters
+        val next = "$big|" + (home.heroes.map { it.id } + home.rails.flatMap { r -> listOf(r.id) + r.items.map { it.id + ":" + it.percent } }).joinToString("|")
         if (next == signature) return
         val first = signature == null
         signature = next
+        shownBig = big
+        billboard?.let { b ->
+            b.fit(big)
+            val top = if (big) (if (xxx || kids) 0.40f else 0.43f) else (if (xxx || kids) 0.33f else 0.36f)
+            (b.info.layoutParams as LinearLayout.LayoutParams).weight = top
+            (scroller.layoutParams as LinearLayout.LayoutParams).weight = if (big) 0.57f else 0.64f
+            b.backdrop.layoutParams.height = (act.screenH() * (if (big) 0.66f else 0.58f)).toInt()
+            b.info.requestLayout()
+        }
         // à la télécommande, on ne déplace la sélection que si elle était déjà dans les rangées (ou à la première ouverture)
         val refocus = first || col.hasFocus()
         col.removeAllViews()
@@ -266,7 +280,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
             col.addView(v)
             if (first && i < 3) v.riseIn(90L * i + 60, 30)
         }
-        col.addView(View(act), LinearLayout.LayoutParams(1, if (board != null) (act.screenH() * 0.36f).toInt() else act.dp(28)))
+        col.addView(View(act), LinearLayout.LayoutParams(1, if (board != null) (act.screenH() * (if (big) 0.36f else 0.42f)).toInt() else act.dp(28)))
         rails.firstOrNull()?.items?.firstOrNull()?.let { board?.show(it) }
         if (tv && refocus) firstRail?.postDelayed({ if (view.isAttachedToWindow) (firstRail as? ViewGroup)?.getChildAt(1)?.requestFocus() }, 150)
     }
@@ -308,6 +322,7 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
     }
     /** Tablette couchée : le décor sur toute la largeur et le texte à gauche. */
     private val wide = act.screenW() > act.screenH()
+    private val big = Prefs(act).bigPosters
     private val img = ImageView(act).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val kind = act.label("", 11f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.4f }
     private val title = act.label("", 31f, Ui.TEXT, Ui.black).apply { maxLines = 2; setShadowLayer(18f, 0f, 3f, Color.BLACK) }
@@ -315,10 +330,17 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
     private val synopsis = act.label("", 12.5f, Color.parseColor("#D5DAE8")).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(8f, 0f, 1f, Color.BLACK) }
     private val dots = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
     private var index = 0
+    private var roomForText = true
 
     init {
         val w = act.screenW()
-        val heroH = if (wide) minOf((w * 0.46f).toInt(), (act.screenH() * 0.74f).toInt()) else (w * 1.28f).toInt()
+        val heroH = when {
+            big -> if (wide) minOf((w * 0.46f).toInt(), (act.screenH() * 0.74f).toInt()) else (w * 1.28f).toInt()
+            wide -> maxOf(minOf((w * 0.34f).toInt(), (act.screenH() * 0.56f).toInt()), act.dp(230))
+            else -> (w * 0.82f).toInt()
+        }
+        if (!big) { title.textSize = 24f; if (heroH < act.dp(300)) title.maxLines = 1 }
+        roomForText = big || (wide && heroH >= act.dp(320))
         val info = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val frame = FrameLayout(act).apply { outlineProvider = ViewOutlineProvider.BOUNDS; clipToOutline = true; addView(img, fill()) }
         view.addView(frame, FrameLayout.LayoutParams(w, heroH))
@@ -383,7 +405,7 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
         })
     }
 
-    private fun imageOf(h: VodItem) = if (wide) h.backdrop ?: h.cover else h.cover ?: h.backdrop
+    private fun imageOf(h: VodItem) = if (wide || !big) h.backdrop ?: h.cover else h.cover ?: h.backdrop
 
     private fun show(i: Int, fade: Boolean, dir: Int = 0) {
         index = i
@@ -396,7 +418,7 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
         genres.text = (h.genres.take(3) + listOfNotNull(h.year?.toString())).joinToString("  •  ")
         genres.visibility = if (genres.text.isEmpty()) View.GONE else View.VISIBLE
         synopsis.text = h.synopsis ?: ""
-        synopsis.visibility = if (h.synopsis.isNullOrEmpty()) View.GONE else View.VISIBLE
+        synopsis.visibility = if (h.synopsis.isNullOrEmpty() || !roomForText) View.GONE else View.VISIBLE
         if (fade) { title.riseIn(0, 10); genres.riseIn(60, 10) }
         dots.removeAllViews()
         if (heroes.size > 1) heroes.indices.forEach { d ->
@@ -418,20 +440,48 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
     /** « Québec Only » : seulement les productions d'ici. */
     private var quebec = false
     private val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(if (act.isTv()) 48 else 16), act.dp(4), act.dp(16), act.dp(6)); clipChildren = false; clipToPadding = false }
-    private val grid = PagedGrid(act) { page -> VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to genre, "sort" to sort, "quebec" to if (quebec) "1" else null), page) }
+    private val side = act.dp(if (act.isTv()) 48 else 16)
+    private val letters = LetterBar(act, side, null) { grid.reset() }
+    private var grid: PagedGrid = newGrid()
+    private val gridBox = FrameLayout(act)
     private var started = false
     private var picking: Job? = null
     override val view: View = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL; background = AmbientDrawable()
-        val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(if (act.isTv()) 48 else 16), act.dp(14), act.dp(14), act.dp(6)) }
-        head.addView(screenTitle(act, title), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(side, act.dp(8), act.dp(14), act.dp(2)); clipChildren = false }
+        val filters = HorizontalScrollView(act).apply { addView(chips); isHorizontalScrollBarEnabled = false; clipChildren = false }
+        val name = screenTitle(act, title).apply { textSize = 22f }
+        // En largeur, le titre et les filtres tiennent sur une seule ligne ; en hauteur (téléphone), les filtres passent dessous.
+        if (act.wide()) {
+            chips.setPadding(act.dp(16), act.dp(4), act.dp(8), act.dp(4))
+            head.addView(name)
+            head.addView(filters, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        } else head.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (!act.isTv()) head.addView(act.accountBadge(34))
         addView(head)
-        addView(HorizontalScrollView(act).apply { addView(chips); isHorizontalScrollBarEnabled = false; clipChildren = false })
-        addView(grid.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        if (!act.wide()) addView(filters)
+        addView(letters.view)
+        gridBox.addView(grid.view, fill())
+        addView(gridBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     init { drawChips() }
+
+    private fun newGrid(): PagedGrid = PagedGrid(act) { page ->
+        val letter = letters.selected
+        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to genre, "sort" to if (letter != null) "name" else sort, "letter" to letter, "quebec" to if (quebec) "1" else null), page)
+    }
+
+    private fun toggleSize() {
+        Prefs(act).bigPosters = !Prefs(act).bigPosters
+        grid.clear()
+        gridBox.removeAllViews()
+        grid = newGrid()
+        gridBox.addView(grid.view, fill())
+        drawChips()
+        if (act.isTv()) chips.getChildAt(chips.childCount - 3)?.requestFocus()
+        grid.reset()
+    }
 
     private fun drawChips() {
         chips.removeAllViews()
@@ -447,11 +497,16 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
             chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
             chips.addView(act.chip("Sagas", false) { act.startActivity(Intent(act, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, "Sagas").putExtra(VodListActivity.EXTRA_SAGAS, true)) })
         }
+        chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
+        chips.addView(act.chip(if (Prefs(act).bigPosters) "Affiches : grandes" else "Affiches : petites", false) { toggleSize() })
+        chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
+        chips.addView(act.chip("🎲 Surprends-moi", false) { grid.surprise()?.let { act.openItem(it) } })
     }
 
     private fun showAll() {
-        if (genre == null && !quebec) return
+        if (genre == null && !quebec && letters.selected == null) return
         genre = null; quebec = false
+        letters.clear()
         drawChips()
         if (act.isTv()) chips.getChildAt(0)?.requestFocus()
         grid.reset()

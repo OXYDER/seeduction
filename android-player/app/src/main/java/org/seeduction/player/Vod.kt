@@ -329,7 +329,7 @@ object VodApi {
 
     /** Liste paginée (onglets Films / Séries, « Tout voir », genres, A–Z, recherche) : renvoie les titres et s'il y a une page suivante. */
     suspend fun browse(token: String, params: Map<String, String?>, page: Int): Pair<List<VodItem>, Boolean> = withContext(Dispatchers.IO) {
-        val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page&size=30"
+        val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page&size=60"
         val o = call("/browse?$qs", token)
         Pair(itemsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
     }
