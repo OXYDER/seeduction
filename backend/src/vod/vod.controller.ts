@@ -18,6 +18,9 @@ const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId:
 /** Dernier test de débit servi à chaque membre. */
 const speedtestAt = new Map<string, number>();
 
+/** La langue préférée envoyée par l'application (« auto » ou autre chose : aucune). */
+const audioPref = (v: unknown): string | null => (/^(vff|vfq|vfi|vo)$/i.test(String(v ?? '')) ? String(v).toLowerCase() : null);
+
 @Controller('vod')
 export class VodController {
   constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService, private stall: VodStallService, private watch: WatchService) {}
@@ -180,6 +183,13 @@ export class VodController {
     return this.vod.browse(viewerOf(req), query);
   }
 
+  /** La bande A–Z d'une liste triée par nom : où commence chaque lettre (mêmes filtres que « browse »). */
+  @UseGuards(JwtAuthGuard)
+  @Get('letters')
+  letters(@Query() query: Record<string, string>, @Req() req: any) {
+    return this.vod.letters(viewerOf(req), query);
+  }
+
   /** Les fêtes en cours (Noël...) pour les onglets Films et Séries. */
   @UseGuards(JwtAuthGuard)
   @Get('fetes')
@@ -222,7 +232,7 @@ export class VodController {
   @Get('title/:id')
   title(@Param('id') id: string, @Query('mbps') mbps: string, @Query('lang') lang: string, @Req() req: any) {
     const speed = Number(mbps);
-    return this.vod.title(viewerOf(req), id, { mbps: Number.isFinite(speed) && speed > 0 ? Math.min(speed, 10_000) : null, lang: /^(vff|vfq|vfi|vo)$/i.test(lang ?? '') ? lang.toLowerCase() : null });
+    return this.vod.title(viewerOf(req), id, { mbps: Number.isFinite(speed) && speed > 0 ? Math.min(speed, 10_000) : null, lang: audioPref(lang) });
   }
 
   /** Anciennes versions de l'application seulement (les récentes mesurent hors du site) : l'appareil télécharge quelques Mo et calcule son débit (sert à recommander la qualité qui démarre vite). */
@@ -264,8 +274,15 @@ export class VodController {
   /** L'épisode suivant (sans en sauter un) ; dit s'il en manque un, et si une demande existe déjà. */
   @UseGuards(JwtAuthGuard)
   @Get('next')
-  next(@Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Req() req: any) {
-    return this.vod.next(viewerOf(req), torrentId, fileIndex);
+  next(@Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Query('lang') lang: string, @Req() req: any) {
+    return this.vod.next(viewerOf(req), torrentId, fileIndex, audioPref(lang));
+  }
+
+  /** Avant de lancer un épisode : une autre langue que les épisodes déjà vus de la série ? */
+  @UseGuards(JwtAuthGuard)
+  @Get('language-check')
+  languageCheck(@Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Query('lang') lang: string, @Req() req: any) {
+    return this.vod.languageCheck(viewerOf(req), torrentId, fileIndex, audioPref(lang));
   }
 
   /** Demande sur le site d'un épisode manquant. */

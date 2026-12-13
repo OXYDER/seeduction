@@ -126,10 +126,12 @@ fun idealQuality(mbps: Float, screen4k: Boolean): String {
  * La version à recommander parmi celles proposées (la plus belle d'abord) : celle du serveur, sauf une 4K sur un écran qui ne l'affiche pas ;
  * la plus belle des autres qui se lit sans coupure la remplace alors. -1 : aucune recommandation.
  */
-fun recommendedIndex(qualities: List<String>, fits: List<String>, recommended: List<Boolean>, screen4k: Boolean): Int {
+fun recommendedIndex(qualities: List<String>, fits: List<String>, recommended: List<Boolean>, screen4k: Boolean, languages: List<List<String>> = emptyList()): Int {
     val server = recommended.indexOfFirst { it }
     if (server < 0 || screen4k || qualities[server] != "4K") return server
-    val other = qualities.indices.firstOrNull { qualities[it] != "4K" && (fits[it] == "great" || fits[it] == "good") }
+    // la remplaçante doit offrir le même français que la recommandée du serveur (qui suit la langue préférée)
+    val french = languages.getOrNull(server).orEmpty().filter { it.startsWith("Français") }
+    val other = qualities.indices.firstOrNull { qualities[it] != "4K" && (fits[it] == "great" || fits[it] == "good") && (french.isEmpty() || languages[it].containsAll(french)) }
     return other ?: server
 }
 

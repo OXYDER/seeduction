@@ -14,12 +14,12 @@ import { EventPicksService } from '../torrents/event-picks.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { trendingRanking } from '../torrents/trending-source';
 import { episodeRefOf, matchingFile, pickAlternatives, type Alternative, type EpisodeRef } from '../common/utils/vod-switch';
-import { isFinished, numOf, seriesTitleOf } from '../common/utils/watch-progress';
+import { isFinished, numOf, seriesTitleOf, pickRelease } from '../common/utils/watch-progress';
 import { VodLiveService } from './vod-live.service';
 import { VOD_GRACE_MS } from '../common/utils/vod-event';
 import { startedDuringOpening, vodDecision, type VodDecision } from '../common/utils/vod-gate';
 import { openingNotice } from '../common/utils/vod-notice';
-import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, isDiscCopy, vodHealth, isTemporaryAccess, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
+import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, pickRecommended, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, isDiscCopy, vodHealth, isTemporaryAccess, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
 import { audioLanguageNames, subtitleNames } from '../common/utils/language-names';
 import { EpisodeInfoService } from './episode-info.service';
 import { VodAdultService } from './vod-adult.service';
@@ -29,6 +29,7 @@ import { createMemo } from '../common/utils/memo';
 import { loadPerms } from '../common/utils/family-perms';
 import { ageLabel, isKidRelease, KID_AGE_LIMIT, KID_BANNED_WRITINGS, KID_GENRE_WRITINGS } from '../common/utils/kids';
 import { letterIndex } from '../common/utils/letter-index';
+import { HEARD_NAMES, heardLanguage, keepLanguage, languageBreak } from '../common/utils/series-language';
 import { vodPlays } from '../common/utils/vod-plays';
 
 /** Qui regarde : le profil actif (famille) et le compte (ratio, positions de lecture, droits). */
@@ -1211,7 +1212,7 @@ export class VodService {
     const sizes: Record<number, number> = {};
     const list = metaOf(t).seasonList;
     if (Array.isArray(list)) for (const x of list) if (Number.isInteger(x?.number) && Number(x?.episodeCount) > 0) sizes[x.number] = Number(x.episodeCount);
-    return { t, best, sizes, title: titleOf(t), cover: t.coverImage ?? null, categoryId: t.categoryId as string | null };
+    return { t, best, sources, sizes, title: titleOf(t), cover: t.coverImage ?? null, categoryId: t.categoryId as string | null };
   }
 
   private async requestState(accountId: string, show: string, ep: { season: number; episode: number }) {
@@ -1227,7 +1228,7 @@ export class VodService {
    * Après (ou pendant) un épisode : le bon épisode suivant, sans en sauter un. S'il manque (mais qu'un plus tardif existe, ou que rien ne suit), la réponse le dit, avec l'état de la demande
    * déjà faite sur le site (par le membre ou par un autre), pour que l'application propose d'en faire une.
    */
-  async next(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown) {
+  async next(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown, lang: string | null = null) {
     await this.assertAccess(viewer.accountId);
     const st = await this.seriesState(viewer, String(torrentId ?? ''));
     const cur = st.best.find((e) => e.torrentId === String(torrentId) && e.fileIndex === (Math.floor(Number(fileIndexRaw)) || 0))
@@ -1242,7 +1243,12 @@ export class VodService {
     }
     if (!curRef) return { status: 'end' as const, missing: [], show: st.title };
     const r = nextEpisode(st.best.map((e) => ({ season: e.season!, episode: e.episode! })), curRef, st.sizes);
-    const nextSrc = r.next ? st.best.find((e) => e.season === r.next!.season && e.episode === r.next!.episode) : null;
+    let nextSrc = r.next ? st.best.find((e) => e.season === r.next!.season && e.episode === r.next!.episode) : null;
+    // Parmi les versions de cet épisode : celle qui garde la langue qu'on écoute, sinon la langue préférée.
+    if (nextSrc) {
+      const versions = st.sources.filter((s) => s.season === r.next!.season && s.episode === r.next!.episode);
+      nextSrc = pickRecommended(keepLanguage(versions, st.t.language, lang), { lang }) ?? nextSrc;
+    }
     const missing = await Promise.all(r.missing.map(async (m) => ({ ...m, label: episodeLabel(m.season, m.episode), request: await this.requestState(viewer.accountId, st.title, m) })));
     // Image d'aperçu, titre et résumé de l'épisode suivant (copiés sur Seeduction : la carte « épisode suivant » du lecteur les montre).
     let info: { title?: string | null; overview?: string | null; image?: string | null; runtime?: number | null } | null = null;
@@ -1256,6 +1262,40 @@ export class VodService {
       next: nextSrc ? { season: nextSrc.season, episode: nextSrc.episode, label: episodeLabel(nextSrc.season, nextSrc.episode), torrentId: nextSrc.torrentId, fileIndex: nextSrc.fileIndex, health: vodHealth(nextSrc.seeders), name: info?.title ?? null, overview: info?.overview ?? null, still: info?.image ?? null, runtime: info?.runtime ?? null } : null,
       missing,
     };
+  }
+
+  /**
+   * Au lancement d'un épisode : est-il dans une autre langue que les épisodes déjà regardés de cette série ? Si oui, et s'il existe une version
+   * de cet épisode dans la langue d'avant, elle est proposée. Rien pour un épisode déjà commencé (le choix est fait).
+   */
+  async languageCheck(viewer: VodViewer, torrentId: string, fileIndexRaw: unknown, lang: string | null = null) {
+    await this.assertAccess(viewer.accountId);
+    const none = { warning: null };
+    const t = await this.prisma.torrent.findUnique({ where: { id: String(torrentId ?? '') }, select: { id: true, name: true, language: true, resolution: true, metaSource: true, metaExternalId: true, season: true, episode: true } });
+    if (!t?.metaSource || !t.metaExternalId || !(t.season || t.episode || parseEpisode(t.name))) return none;
+    const fileIndex = Math.max(0, Math.floor(Number(fileIndexRaw)) || 0);
+    const same = { metaSource: t.metaSource, metaExternalId: t.metaExternalId };
+    const seen = await this.prisma.playbackPosition.findMany({
+      where: { userId: viewer.userId, positionSeconds: { gt: 60 }, torrent: same }, orderBy: { updatedAt: 'desc' }, take: 200,
+      select: { torrentId: true, fileIndex: true, torrent: { select: { language: true, season: true, episode: true } } },
+    });
+    if (seen.some((p) => p.torrentId === t.id && p.fileIndex === fileIndex)) return none;
+    // les autres épisodes seulement : une autre version de celui-ci ne compte pas
+    const others = seen.filter((p) => !(t.season && t.episode && p.torrent.season === t.season && p.torrent.episode === t.episode));
+    const current = heardLanguage(t.language, lang);
+    const before = languageBreak(current, others.map((p) => heardLanguage(p.torrent.language, lang)));
+    if (!current || !before) return none;
+    let other: { torrentId: string; fileIndex: number } | null = null;
+    if (t.season && t.episode) {
+      const hidden = await this.adult.adultCategoryIds();
+      const versions = await this.prisma.torrent.findMany({
+        where: { ...same, status: 'APPROVED', seeders: { gte: 1 }, id: { not: t.id }, season: t.season, episode: t.episode, ...(hidden.length ? { categoryId: { notIn: hidden } } : {}) },
+        take: 20, select: { id: true, language: true, resolution: true, seeders: true, fileList: true },
+      });
+      const best = pickRelease(versions.filter((v) => heardLanguage(v.language, lang) === before), t);
+      if (best) other = { torrentId: best.id, fileIndex: videoFiles(best.fileList)[0]?.index ?? 0 };
+    }
+    return { warning: { previous: HEARD_NAMES[before], current: HEARD_NAMES[current], other } };
   }
 
   /** Demande automatique, sur le site, d'un épisode qui manque. Une demande déjà faite (par ce membre ou un autre) n'est pas dupliquée : on le dit. */

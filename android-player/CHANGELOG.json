@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.23.0",
+    "date": "2026-12-13",
+    "notes": [
+      "La langue des Paramètres (Français du Québec, de France...) est choisie d'elle-même dans les fichiers à plusieurs pistes, et l'épisode suivant garde la langue écoutée.",
+      "Un épisode dans une autre langue que ceux déjà vus de la série est signalé avant la lecture, avec la version dans ta langue quand elle existe."
+    ]
+  },
+  {
     "version": "1.22.0",
     "date": "2026-12-13",
     "notes": [

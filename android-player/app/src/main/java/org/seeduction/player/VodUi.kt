@@ -195,7 +195,13 @@ fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean
     busy(true)
     lifecycleScope.launch {
         try {
-            val play = VodApi.play(token, torrentId, fileIndex)
+            var target = torrentId to fileIndex
+            if (series) {
+                // Une autre langue que les épisodes déjà vus : on le dit avant de commencer. Une panne ici ne bloque jamais la lecture.
+                val warning = try { VodApi.languageCheck(token, torrentId, fileIndex, Prefs(this@playVod).audioPref) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                if (warning != null) target = askLanguage(warning, target) ?: return@launch
+            }
+            val play = VodApi.play(token, target.first, target.second)
             startActivity(Intent(this@playVod, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, play).putExtra(PlayerActivity.EXTRA_SERIES, series)
                 .putExtra(PlayerActivity.EXTRA_SCOPE, scope).putExtra(PlayerActivity.EXTRA_TITLE, title).putExtra(PlayerActivity.EXTRA_SUB, sub).putExtra(PlayerActivity.EXTRA_ASK, ask).apply { if (startAt > 0) putExtra(PlayerActivity.EXTRA_START, startAt) })
         } catch (e: CancellationException) {
@@ -208,6 +214,20 @@ fun AppCompatActivity.playVod(torrentId: String, fileIndex: Int, series: Boolean
             Toast.makeText(this@playVod, userMessage(e), Toast.LENGTH_LONG).show()
         } finally { busy(false) }
     }
+}
+
+/** « Autre langue » : prendre la version dans la langue d'avant, lire quand même, ou annuler (null). */
+private suspend fun AppCompatActivity.askLanguage(w: LanguageWarning, current: Pair<String, Int>): Pair<String, Int>? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+    var picked: Pair<String, Int>? = null
+    val builder = androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Autre langue")
+        .setMessage("Les épisodes que tu as vus étaient en ${w.previous}. Celui-ci est en ${w.current}." + if (w.other == null) " Aucune version de cet épisode n'est offerte en ${w.previous}." else "")
+        .setNegativeButton("Annuler", null)
+    val other = w.other
+    if (other != null) builder.setPositiveButton("Prendre la version ${w.previous}") { _, _ -> picked = other }.setNeutralButton("Lire quand même") { _, _ -> picked = current }
+    else builder.setPositiveButton("Lire quand même") { _, _ -> picked = current }
+    val dialog = builder.setOnDismissListener { if (cont.isActive) cont.resumeWith(Result.success(picked)) }.show()
+    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.requestFocus()
+    cont.invokeOnCancellation { dialog.dismiss() }
 }
 
 /** La session de l'application n'est plus valable : retour à l'écran de connexion. */

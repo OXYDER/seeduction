@@ -245,7 +245,7 @@ class VodTitleActivity : AppCompatActivity() {
 
     /** La version recommandée pour CET appareil : celle du serveur (débit, taille, partageurs), ajustée à ce que l'écran affiche. */
     private fun recommendedOf(options: List<VodOption>): VodOption? =
-        options.getOrNull(recommendedIndex(options.map { it.quality }, options.map { it.fit }, options.map { it.recommended }, screen4k))
+        options.getOrNull(recommendedIndex(options.map { it.quality }, options.map { it.fit }, options.map { it.recommended }, screen4k, options.map { it.audioLanguages }))
 
     /** Les étiquettes d'une release : recommandée (dorée), la plus rapide (verte), HDR, déjà commencée. */
     private fun releaseBadges(o: VodOption, recommended: Boolean): LinearLayout {

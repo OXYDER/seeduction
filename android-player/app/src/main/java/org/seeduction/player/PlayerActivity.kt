@@ -80,6 +80,7 @@ class PlayerActivity : AppCompatActivity() {
     private var info: SessionInfo? = null
     // Lecture qui bloque : où on en est, et l'écran qui l'explique
     private var resumeAt = 0
+    private var audioChosen = false
     private var knownDuration = 0
     /** Position venue d'une autre version : (position, durée d'origine), convertie dès que la durée de celle-ci est connue. */
     private var convertFrom: Pair<Int, Int>? = null
@@ -644,6 +645,7 @@ class PlayerActivity : AppCompatActivity() {
         if (startSeconds > 10) media.addOption(":start-time=" + (startSeconds - 5))
         mp.media = media
         media.release()
+        audioChosen = false
         mp.play()
         Journal.log("VLC lancé sur " + svc.streamUrl(info.id) + " (reprise à " + startSeconds + " s)")
 
@@ -662,10 +664,10 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun onVlcEvent(ev: MediaPlayer.Event) {
         when (ev.type) {
-            MediaPlayer.Event.Playing -> { buffering = false; loading.visibility = View.GONE; bufferSpinner.visibility = View.GONE; playPause.setImageResource(R.drawable.ic_pause); showControls() }
+            MediaPlayer.Event.Playing -> { applyAudioPreference(); buffering = false; loading.visibility = View.GONE; bufferSpinner.visibility = View.GONE; playPause.setImageResource(R.drawable.ic_pause); showControls() }
             MediaPlayer.Event.Paused -> { buffering = false; playPause.setImageResource(R.drawable.ic_play) }
             MediaPlayer.Event.Buffering -> { buffering = ev.buffering < 100f; bufferSpinner.visibility = if (buffering && loading.visibility != View.VISIBLE) View.VISIBLE else View.GONE }
-            MediaPlayer.Event.LengthChanged -> { lengthMs = ev.lengthChanged; convertPosition(lengthMs) }
+            MediaPlayer.Event.LengthChanged -> { lengthMs = ev.lengthChanged; convertPosition(lengthMs); applyAudioPreference() }
             MediaPlayer.Event.EndReached -> {
                 if (resumeAfterCut()) return
                 watchedToEnd = true
@@ -1085,7 +1087,7 @@ class PlayerActivity : AppCompatActivity() {
         nextJob?.cancel()
         nextJob = lifecycleScope.launch {
             try {
-                val r = VodApi.next(token, tid, i.fileIndex)
+                val r = VodApi.next(token, tid, i.fileIndex, Prefs(this@PlayerActivity).audioPref)
                 curSeason = r.curSeason ?: curSeason
                 val n = r.next
                 when {
@@ -1200,6 +1202,9 @@ class PlayerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val play = VodApi.play(token, n.torrentId, n.fileIndex)
+                // Enchaînement automatique : on n'interrompt pas, on le signale.
+                val warning = try { VodApi.languageCheck(token, n.torrentId, n.fileIndex, Prefs(this@PlayerActivity).audioPref) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                if (warning != null) Toast.makeText(this@PlayerActivity, "Attention : cet épisode est en ${warning.current}, les précédents étaient en ${warning.previous}.", Toast.LENGTH_LONG).show()
                 handleIntent(Intent().putExtra(EXTRA_TOKEN, play).putExtra(EXTRA_SERIES, true).putExtra(EXTRA_SCOPE, scope).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SUB, sub).putExtra(EXTRA_SEASON, n.season).putExtra(EXTRA_ASK, false))
             } catch (e: CancellationException) { throw e }
             catch (e: AdultLockedException) { askAdultPin(onCancel = { finish() }) { playNextRef(r) } }
@@ -1246,7 +1251,7 @@ class PlayerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 for (m in todo) VodApi.requestEpisode(token, tid, m.season, m.episode)
-                val fresh = VodApi.next(token, tid, i.fileIndex)
+                val fresh = VodApi.next(token, tid, i.fileIndex, Prefs(this@PlayerActivity).audioPref)
                 showMissingDialog(fresh, auto, "✓ Demande envoyée sur le site : tu seras prévenu quand " + (if (todo.size == 1) "l'épisode arrive." else "les épisodes arrivent."))
             } catch (e: CancellationException) {
                 throw e
@@ -1295,6 +1300,16 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Fichier à plusieurs langues : la piste des Paramètres (VFQ...) est choisie d'elle-même, une fois par lecture (ensuite, ton choix reste). */
+    private fun applyAudioPreference() {
+        if (audioChosen) return
+        val mp = player ?: return
+        val tracks = (mp.audioTracks ?: return).filter { it.id >= 0 }
+        val best = preferredTrack(tracks.map { it.name }, Prefs(this).audioPref) ?: return
+        audioChosen = true
+        if (mp.audioTrack != tracks[best].id) { mp.audioTrack = tracks[best].id; Journal.log("piste audio : " + tracks[best].name) }
     }
 
     private fun chooseTrack(audio: Boolean) {

@@ -24,6 +24,9 @@ import java.util.concurrent.Executors
 /** La session du catalogue a expiré ou n'est plus autorisée : l'écran repasse à l'association par code. */
 class VodAuthException(message: String) : Exception(message)
 
+/** Voir VodApi.languageCheck : `other` = le même épisode dans la langue d'avant (torrent, fichier), s'il existe. */
+class LanguageWarning(val previous: String, val current: String, val other: Pair<String, Int>?)
+
 /** Voir VodApi.letters. */
 class VodLetters(val total: Int, val letters: List<Pair<String, Int>>)
 
@@ -456,8 +459,15 @@ object VodApi {
         SkipSegments(seg("intro"), seg("credits"))
     }
 
-    suspend fun next(token: String, torrentId: String, fileIndex: Int): NextResult = withContext(Dispatchers.IO) {
-        val o = call("/next?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=$fileIndex", token)
+    /** Au lancement d'un épisode : une autre langue que ceux déjà vus de la série ? `null` : rien à signaler. */
+    suspend fun languageCheck(token: String, torrentId: String, fileIndex: Int, lang: String): LanguageWarning? = withContext(Dispatchers.IO) {
+        val w = call("/language-check?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=$fileIndex&lang=" + SiteApi.enc(lang), token, timeoutMs = 4000).optJSONObject("warning") ?: return@withContext null
+        val o = w.optJSONObject("other")
+        LanguageWarning(w.optString("previous"), w.optString("current"), o?.let { it.getString("torrentId") to it.optInt("fileIndex") })
+    }
+
+    suspend fun next(token: String, torrentId: String, fileIndex: Int, lang: String = "auto"): NextResult = withContext(Dispatchers.IO) {
+        val o = call("/next?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=$fileIndex&lang=" + SiteApi.enc(lang), token)
         val n = o.optJSONObject("next")
         val cur = o.optJSONObject("current")
         val ms = o.optJSONArray("missing") ?: JSONArray()

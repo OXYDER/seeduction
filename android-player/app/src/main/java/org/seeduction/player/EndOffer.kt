@@ -81,7 +81,7 @@ class EndOffer(
         job = act.lifecycleScope.launch {
             try {
                 if (series) {
-                    val r = VodApi.next(token, torrentId, fileIndex)
+                    val r = VodApi.next(token, torrentId, fileIndex, Prefs(act).audioPref)
                     if (r.status == "next" && r.next != null) {
                         next = r
                         Images.prefetch(r.next.still ?: r.cover, act.screenW() / 2)

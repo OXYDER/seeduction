@@ -42,5 +42,7 @@ class NetworkCheckTest {
         assertEquals(2, recommendedIndex(q, listOf("great", "weak", "great"), rec, false))
         assertEquals(0, recommendedIndex(q, listOf("great", "weak", "none"), rec, false))
         assertEquals(-1, recommendedIndex(q, listOf("great", "good", "good"), listOf(false, false, false), false))
+        val langs = listOf(listOf("Français (Québec)"), listOf("Français (France)"), listOf("Français (Québec)", "Anglais"))
+        assertEquals(2, recommendedIndex(q, listOf("great", "good", "great"), rec, false, langs))
     }
 }
