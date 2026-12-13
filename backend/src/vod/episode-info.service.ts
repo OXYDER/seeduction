@@ -8,6 +8,8 @@ const TMDB_API = (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').r
 const TMDB_IMG = (process.env.TMDB_IMAGE_BASE_URL || 'https://image.tmdb.org/t/p').replace(/\/$/, '');
 const TVDB_API = 'https://api4.thetvdb.com/v4';
 const DAY = 86_400_000;
+/** Saisons au plus pour une série (au-delà de 8, les dernières n'avaient ni image, ni titre, ni date). */
+const MAX_SEASONS = 40;
 
 /** La série dont on veut les épisodes : fournisseur et identifiant tels qu'enregistrés sur le torrent (« tvm:123 » = TVmaze, un nombre = TMDB), et de quoi la retrouver ailleurs. */
 export interface ShowRef { source: string; externalId: string; imdbId?: string | null; title?: string | null; year?: number | null }
@@ -35,9 +37,10 @@ export class EpisodeInfoService {
    * la suite se termine en arrière-plan et sera là à la prochaine ouverture de la fiche.
    */
   async lookup(ref: ShowRef, seasons: number[], waitMs = 2500): Promise<Map<string, EpisodeRow>> {
-    const wanted = [...new Set(seasons.filter((s) => Number.isInteger(s) && s >= 0))].slice(0, 8);
+    const wanted = [...new Set(seasons.filter((s) => Number.isInteger(s) && s >= 0))].slice(0, MAX_SEASONS);
     if (wanted.length === 0 || !ref.source || !ref.externalId) return new Map();
-    const work = Promise.allSettled(wanted.map((s) => this.ensureSeason(ref, s)));
+    // Quatre saisons à la fois : une longue série ne lance pas des dizaines de téléchargements d'un coup.
+    const work = (async () => { for (let i = 0; i < wanted.length; i += 4) await Promise.allSettled(wanted.slice(i, i + 4).map((s) => this.ensureSeason(ref, s))); })();
     await Promise.race([work, new Promise((r) => setTimeout(r, waitMs))]);
     const rows = await this.prisma.episodeInfo.findMany({ where: { source: ref.source, externalId: ref.externalId, season: { in: wanted }, episode: { gt: 0 } } });
     return new Map(rows.map((r) => [`${r.season}:${r.episode}`, { season: r.season, episode: r.episode, title: r.title, overview: r.overview, image: r.image, airDate: r.airDate, runtime: r.runtime }]));

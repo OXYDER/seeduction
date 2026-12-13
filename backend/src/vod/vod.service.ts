@@ -903,12 +903,16 @@ export class VodService {
     }
 
     // Image d'aperçu, titre et résumé de chaque épisode (TMDB, puis TVmaze, puis TheTVDB) : copiés sur Seeduction ; au plus 2,5 s d'attente à la première ouverture.
-    if (episodes && t.metaSource && t.metaExternalId) {
-      const seasons = [...new Set(episodes.map((e) => e.season).filter((n): n is number => typeof n === 'number'))].slice(0, 8);
-      const info = await this.episodeInfo.lookup({ source: t.metaSource, externalId: t.metaExternalId, imdbId: typeof m.imdbId === 'string' ? m.imdbId : null, title: titleOf(t), year: t.year ?? null }, seasons).catch(() => new Map());
+    // Quand aucun fournisseur n'a d'image pour un épisode (fréquent pour les séries d'ici), la grande image de la série sert d'aperçu : toutes les lignes en ont une.
+    if (episodes) {
+      const seasons = [...new Set(episodes.map((e) => e.season).filter((n): n is number => typeof n === 'number'))];
+      const info = t.metaSource && t.metaExternalId
+        ? await this.episodeInfo.lookup({ source: t.metaSource, externalId: t.metaExternalId, imdbId: typeof m.imdbId === 'string' ? m.imdbId : null, title: titleOf(t), year: t.year ?? null }, seasons).catch(() => new Map())
+        : new Map();
+      const fallback = typeof m.backdrop === 'string' && m.backdrop ? m.backdrop : t.coverImage ?? null;
       episodes = episodes.map((e) => {
         const i = info.get(`${e.season}:${e.episode}`);
-        return i ? { ...e, name: i.title, overview: i.overview, still: i.image, airDate: i.airDate, runtime: i.runtime } : e;
+        return i ? { ...e, name: i.title, overview: i.overview, still: i.image ?? fallback, airDate: i.airDate, runtime: i.runtime } : { ...e, still: fallback };
       });
     }
 
