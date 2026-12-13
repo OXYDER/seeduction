@@ -60,6 +60,7 @@ export default function Browse() {
   const quebec = ['all', 'prod'].includes(params.get('quebec') ?? '') ? 'all' : '';
   const doublage = params.get('doublage') === 'qc' ? 'qc' : '';
   const genre = params.get('genre') ?? '';
+  const studio = params.get('studio') ?? ''; // catégories adultes seulement
   const hdr = params.get('hdr') === 'true' || (!!parsed.hdr && params.get('hdr') !== 'false');
   const minSizeGo = params.get('minSize') ?? '';
   const maxSizeGo = params.get('maxSize') ?? '';
@@ -111,7 +112,7 @@ export default function Browse() {
   }
 
   // Clé des filtres : en défilement continu, un changement de filtre ou de tri repart du premier lot.
-  const filterKey = JSON.stringify([view, parsed.name, categoryId, uploaderId, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, doublage, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey, effSize]);
+  const filterKey = JSON.stringify([view, parsed.name, categoryId, uploaderId, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, doublage, genre, studio, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey, effSize]);
   const effPage = infinite ? (scroll.key === filterKey ? scroll.page : 1) : page;
   useEffect(() => { setScroll((cur) => (cur.key === filterKey ? cur : { key: filterKey, page: 1 })); }, [filterKey]);
 
@@ -135,7 +136,7 @@ export default function Browse() {
         grouped: view === 'grouped' ? 1 : undefined, // vue « Groupé » : des contenus (séries, films) avec TOUTES leurs releases
         year: year || undefined, resolution: resolution || undefined, language: language || undefined,
         source: source || undefined, codec: codec || undefined, audio: audio || undefined,
-        containerFormat: containerFormat || undefined, origin: origin || undefined, quebec: quebec || undefined, doublage: doublage || undefined, genre: genre || undefined, hdr: hdr || undefined,
+        containerFormat: containerFormat || undefined, origin: origin || undefined, quebec: quebec || undefined, doublage: doublage || undefined, genre: genre || undefined, studio: studio || undefined, hdr: hdr || undefined,
         minSize: minSizeGo ? Number(minSizeGo) * 1e9 : undefined,
         maxSize: maxSizeGo ? Number(maxSizeGo) * 1e9 : undefined,
         minSeeders: minSeeders || undefined,
@@ -149,7 +150,7 @@ export default function Browse() {
       show(r.data);
       if (!(infinite && effPage > 1)) rememberList('browse', memoKey, userId, r.data);
     }).catch(() => undefined).finally(() => { if (id === listSeq.current) setLoadingList(false); });
-  }, [view, parsed.name, categoryId, uploaderId, effPage, effSize, infinite, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, doublage, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
+  }, [view, parsed.name, categoryId, uploaderId, effPage, effSize, infinite, sort, order, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, doublage, genre, studio, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
 
   // Valeurs de filtres réellement disponibles pour la liste affichée (avec nombre de torrents).
   const [facets, setFacets] = useState<Record<string, any>>({});
@@ -159,7 +160,7 @@ export default function Browse() {
         search: parsed.name, categoryId, uploaderId,
         year: year || undefined, resolution: resolution || undefined, language: language || undefined,
         source: source || undefined, codec: codec || undefined, audio: audio || undefined,
-        containerFormat: containerFormat || undefined, origin: origin || undefined, quebec: quebec || undefined, doublage: doublage || undefined, genre: genre || undefined, hdr: hdr || undefined,
+        containerFormat: containerFormat || undefined, origin: origin || undefined, quebec: quebec || undefined, doublage: doublage || undefined, genre: genre || undefined, studio: studio || undefined, hdr: hdr || undefined,
         minSize: minSizeGo ? Number(minSizeGo) * 1e9 : undefined,
         maxSize: maxSizeGo ? Number(maxSizeGo) * 1e9 : undefined,
         minSeeders: minSeeders || undefined,
@@ -169,7 +170,7 @@ export default function Browse() {
         ...attrParams,
       },
     }).then((r) => setFacets(r.data)).catch(() => {});
-  }, [parsed.name, categoryId, uploaderId, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, doublage, genre, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
+  }, [parsed.name, categoryId, uploaderId, year, resolution, language, source, codec, audio, containerFormat, origin, quebec, doublage, genre, studio, hdr, minSizeGo, maxSizeGo, minSeeders, maxSeeders, state, period, attrKey]);
 
 
   useEffect(() => {
@@ -200,6 +201,7 @@ export default function Browse() {
   function updateParam(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
+    if (key === 'categoryId') next.delete('studio'); // les studios d'une catégorie ne sont pas ceux d'une autre
     next.delete('page');
     setParams(next);
   }
@@ -255,6 +257,7 @@ export default function Browse() {
     period && { key: 'period', label: period === 'day' ? 'Ajoutés : 24 heures' : period === 'week' ? 'Ajoutés : cette semaine' : 'Ajoutés : ce mois' },
     year && { key: 'year', label: `Année ${year}` },
     genre && { key: 'genre', label: `Genre : ${genre}` },
+    studio && { key: 'studio', label: `Studio : ${studio}` },
     resolution && { key: 'resolution', label: resolution },
     language && { key: 'language', label: language },
     source && { key: 'source', label: source },
@@ -356,6 +359,19 @@ export default function Browse() {
     </div>
   ) : null;
 
+  // « Studio » : proposé seulement dans une catégorie adulte (le site ne renvoie la liste que là).
+  const studios: { value: string; count: number }[] = facets.studio ?? [];
+  const studioRow = studios.length > 0 || studio ? (
+    <div className="facet-row" key="studio">
+      <span className="facet-label">Studio</span>
+      <select value={studio} onChange={(e) => updateParam('studio', e.target.value)} aria-label="Studio" style={{ maxWidth: 320 }}>
+        <option value="">Tous les studios</option>
+        {studio && !studios.some((s) => s.value === studio) && <option value={studio}>{studio}</option>}
+        {studios.map((s) => <option key={s.value} value={s.value}>{s.value} ({s.count})</option>)}
+      </select>
+    </div>
+  ) : null;
+
   const periodRow = (
     <div className="facet-row" key="period">
       <span className="facet-label">Ajoutés</span>
@@ -388,7 +404,7 @@ export default function Browse() {
     },
     { title: 'Audio', nodes: [classicRow('audio', 'Audio', audio, AUDIO_FORMATS, (v) => v), attrRow('channels'), attrRow('audioQuality')] },
     { title: 'Langue et origine', nodes: [classicRow('language', 'Langue', language, LANGUAGES, (v) => v), dubRow, classicRow('origin', 'Origine', origin, ORIGINS, (v) => v)] },
-    { title: 'Contenu', nodes: [classicRow('genre', 'Genre', genre, [], (v) => v), attrRow('serieType')] },
+    { title: 'Contenu', nodes: [studioRow, classicRow('genre', 'Genre', genre, [], (v) => v), attrRow('serieType')] },
     ...SPECIFIC_GROUPS.map(([title, keys]) => ({ title, nodes: keys.map(attrRow) })),
   ];
   const visibleSections = sections.map((s) => ({ ...s, nodes: s.nodes.filter(Boolean) })).filter((s) => s.nodes.length > 0);

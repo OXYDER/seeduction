@@ -186,6 +186,12 @@ export class VodController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('studios')
+  studios(@Req() req: any) {
+    return this.vod.studios(viewerOf(req));
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('sagas')
   sagas(@Req() req: any) {
     return this.vod.sagas(viewerOf(req));

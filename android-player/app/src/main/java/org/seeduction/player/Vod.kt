@@ -39,7 +39,7 @@ class VodItem(
 )
 
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
-class VodMore(val kind: String?, val genre: String?, val sort: String?, val sagas: Boolean)
+class VodMore(val kind: String?, val genre: String?, val sort: String?, val sagas: Boolean, val studio: String? = null)
 
 class VodRail(val id: String, val title: String, val items: List<VodItem>, val more: VodMore?, val style: String? = null)
 
@@ -315,6 +315,12 @@ object VodApi {
     suspend fun genres(token: String, kind: String?, quebec: Boolean = false): List<VodGenre> = withContext(Dispatchers.IO) {
         val qs = listOfNotNull(kind?.let { "kind=" + SiteApi.enc(it) }, if (quebec) "quebec=1" else null).joinToString("&")
         val arr = call("/genres" + (if (qs.isEmpty()) "" else "?$qs"), token).optJSONArray("genres") ?: JSONArray()
+        (0 until arr.length()).map { VodGenre(arr.getJSONObject(it).optString("name"), arr.getJSONObject(it).optInt("n")) }
+    }
+
+    /** Les studios de la section XXX (après le NIP), avec leur nombre de titres. */
+    suspend fun studios(token: String): List<VodGenre> = withContext(Dispatchers.IO) {
+        val arr = call("/studios", token).optJSONArray("studios") ?: JSONArray()
         (0 until arr.length()).map { VodGenre(arr.getJSONObject(it).optString("name"), arr.getJSONObject(it).optInt("n")) }
     }
 

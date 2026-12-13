@@ -33,6 +33,8 @@ const ANNOUNCE_BASE_URL = process.env.ANNOUNCE_BASE_URL ?? 'https://tracker.exam
 export interface TorrentFilters {
     /** Filtres propres à la catégorie : { clé: [valeurs acceptées] } (OU entre les valeurs d'une clé, ET entre les clés). */
     attrFilters?: Record<string, string[]>;
+    /** Section adulte : un studio, par son nom. */
+    studio?: string;
     categoryId?: string; search?: string; uploaderId?: string; page?: number; pageSize?: number;
     sort?: string;
     order?: 'asc' | 'desc';
@@ -524,6 +526,7 @@ export class TorrentsService implements OnModuleInit {
     if (params.audio) where.audio = { equals: params.audio, mode: 'insensitive' };
     if (params.source) where.source = { equals: params.source, mode: 'insensitive' };
     if (params.genre) where.genres = { has: params.genre };
+    if (params.studio) where.AND = [...(where.AND ?? []), { entities: { some: { role: 'STUDIO', entity: { name: { equals: params.studio, mode: 'insensitive' } } } } }];
     if (params.containerFormat) where.containerFormat = { equals: params.containerFormat, mode: 'insensitive' };
     if (params.origin) where.origin = params.origin;
     const attrConds = this.attrConditions(params.attrFilters);
@@ -563,7 +566,23 @@ export class TorrentsService implements OnModuleInit {
     out.hdr = [{ value: 'HDR', count: await this.prisma.torrent.count({ where: { ...hdrWhere, hdr: true } }) }].filter((x) => x.count > 0);
     const dubbed = await this.prisma.torrent.count({ where: await this.buildWhere({ ...params, dubbing: true }) });
     out.doublage = dubbed > 0 ? [{ value: 'qc', count: dubbed }] : [];
+    out.studio = await this.studioFacet(params);
     return { ...out, attrs: await this.attrFacets(params) };
+  }
+
+  /** Les studios des torrents affichés, seulement dans une catégorie adulte (par ordre alphabétique, un même nom venu de deux sources réuni). */
+  private async studioFacet(params: TorrentFilters): Promise<{ value: string; count: number }[]> {
+    if (!params.categoryId || !(await this.adult.adultCategoryIds()).includes(params.categoryId)) return [];
+    const where = await this.buildWhere({ ...params, studio: undefined });
+    const links = await this.prisma.torrentEntity.findMany({ where: { role: 'STUDIO', torrent: where }, select: { torrentId: true, entity: { select: { name: true } } }, take: 20000 });
+    const byName = new Map<string, { value: string; ids: Set<string> }>();
+    for (const l of links) {
+      const key = l.entity.name.toLowerCase();
+      const studio = byName.get(key) ?? { value: l.entity.name, ids: new Set<string>() };
+      studio.ids.add(l.torrentId);
+      byName.set(key, studio);
+    }
+    return [...byName.values()].map((s) => ({ value: s.value, count: s.ids.size })).sort((a, b) => a.value.localeCompare(b.value, 'fr'));
   }
 
   /**

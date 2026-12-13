@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.18.25",
+    "date": "2026-12-13",
+    "notes": [
+      "Section XXX : un bouton « Studios » liste les studios avec leur nombre de titres ; en choisir un affiche ses titres.",
+      "Recherche : des boutons « Tout · Films · Séries » trient les résultats, et chaque affiche porte une pastille « FILM » (or) ou « SÉRIE » (vert)."
+    ]
+  },
+  {
     "version": "1.18.24",
     "date": "2026-12-13",
     "notes": [

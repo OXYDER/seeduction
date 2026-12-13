@@ -141,6 +141,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side, act.dp(4), side, act.dp(4)); clipChildren = false; clipToPadding = false }
         fun add(v: View) { chips.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = act.dp(8) }) }
         add(act.chip("Catégories", false, true) { pickCategory() })
+        if (xxx) add(act.chip("Studios", false, true) { pickStudio() })
         if (xxx) add(act.chip("Tout voir", false) { act.openMore("XXX", VodMore("xxx", null, "new", false)) })
         else {
             add(act.chip("Films", false) { act.openMore("Films pour enfants", VodMore("enfants-film", null, "new", false)) })
@@ -166,6 +167,24 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
                 val gs = VodApi.genres(token, section)
                 if (gs.isEmpty()) { Toast.makeText(act, "Aucune catégorie pour l'instant.", Toast.LENGTH_SHORT).show(); return@launch }
                 act.pickPanel("Catégories", gs.map { PickEntry(it.name, it.count) }, 0) { i -> act.openMore(gs[i].name, VodMore(section, gs[i].name, "new", false)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdultLockedException) {
+                act.adultLocked()
+            } catch (e: Exception) {
+                Toast.makeText(act, userMessage(e), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Choisir un studio : ses titres s'ouvrent en liste. */
+    private fun pickStudio() {
+        val token = Prefs(act).vodToken ?: return
+        act.lifecycleScope.launch {
+            try {
+                val studios = VodApi.studios(token)
+                if (studios.isEmpty()) { Toast.makeText(act, "Aucun studio pour l'instant.", Toast.LENGTH_SHORT).show(); return@launch }
+                act.pickPanel("Studios", studios.map { PickEntry(it.name, it.count) }, 0) { i -> act.openMore(studios[i].name, VodMore("xxx", null, "new", false, studios[i].name)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AdultLockedException) {
@@ -480,6 +499,8 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
 /** La recherche : avant de taper, les titres les plus regardés. */
 class SearchScreen(private val act: VodHomeActivity) : VodScreen {
     private var query = ""
+    /** « Films » ou « Séries » seulement ; rien : les deux. */
+    private var type: String? = null
     private var asked: String? = null
     private val prefs = Prefs(act)
     /** Titres trouvés par le site pour ce qui est tapé : ils servent de choix sous la barre. */
@@ -487,9 +508,9 @@ class SearchScreen(private val act: VodHomeActivity) : VodScreen {
     private var hidePanel = false
     private var panelSignature = ""
     private var saveJob: Job? = null
-    private val grid = PagedGrid(act, "Aucun titre trouvé. Essaie un autre mot.") { page ->
+    private val grid = PagedGrid(act, "Aucun titre trouvé. Essaie un autre mot.", showKind = true) { page ->
         val asking = query
-        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("q" to asking, "sort" to "seeders"), page).also { r ->
+        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("q" to asking, "sort" to "seeders", "kind" to type), page).also { r ->
             if (page == 1 && asking == query) { titles = if (asking.isEmpty()) emptyList() else r.first.map { it.title }.distinct().take(12); refreshPanel() }
         }
     }
@@ -516,7 +537,16 @@ class SearchScreen(private val act: VodHomeActivity) : VodScreen {
         bar.addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side, act.dp(16), side, act.dp(10)) })
         addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side, 0, side, act.dp(8)) })
-        addView(heading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
+        // Sous les suggestions, pour que la télécommande y arrive en descendant ; au large, sur la même ligne que le titre.
+        val tabs = act.kindTabs(type) { type = it; grid.reset() }
+        if (act.wide()) addView(LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; setPadding(side, 0, side, 0)
+            addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tabs)
+        }) else {
+            addView(tabs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side - act.dp(4) })
+            addView(heading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = side })
+        }
         addView(grid.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 

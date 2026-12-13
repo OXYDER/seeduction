@@ -38,15 +38,19 @@ class VodListActivity : AppCompatActivity() {
         val sagaId = intent.getStringExtra(EXTRA_SAGA)
         val sagas = intent.getBooleanExtra(EXTRA_SAGAS, false)
         val personId = intent.getStringExtra(EXTRA_PERSON)
+        val studio = intent.getStringExtra(EXTRA_STUDIO)
         val search = intent.getBooleanExtra(EXTRA_SEARCH, false)
         xxx = kind == "xxx"
+        // La recherche se limite aux films ou aux séries au choix (la section Enfants garde sa protection).
+        val kidsSearch = kind?.startsWith("enfants") == true
+        var wanted = kind
 
-        val list = PagedGrid(this, onLocked = { unlockThenReload() }) { page ->
+        val list = PagedGrid(this, onLocked = { unlockThenReload() }, showKind = search && !xxx) { page ->
             when {
                 personId != null -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.person(token, personId).items, false)
                 sagaId != null -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.saga(token, sagaId).items, false)
                 sagas -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.sagas(token), false)
-                else -> VodApi.browse(token, mapOf("kind" to kind, "genre" to genre, "sort" to sort, "letter" to letter, "q" to query.ifEmpty { null }), page)
+                else -> VodApi.browse(token, mapOf("kind" to wanted, "genre" to genre, "sort" to sort, "letter" to letter, "studio" to studio, "q" to query.ifEmpty { null }), page)
             }
         }
         grid = list
@@ -71,6 +75,10 @@ class VodListActivity : AppCompatActivity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
             col.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(16), 0, dp(16), dp(4)) })
+            if (!xxx) col.addView(kindTabs(if (kidsSearch) kind?.removePrefix("enfants")?.removePrefix("-")?.ifEmpty { null } else kind) { type ->
+                wanted = if (kidsSearch) listOfNotNull("enfants", type).joinToString("-") else type
+                list.reset()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(12) })
             field.requestFocus()
         }
         col.addView(list.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -109,6 +117,7 @@ class VodListActivity : AppCompatActivity() {
         const val EXTRA_SAGA = "saga"
         const val EXTRA_SAGAS = "sagas"
         const val EXTRA_PERSON = "person"
+        const val EXTRA_STUDIO = "studio"
         const val EXTRA_SEARCH = "search"
     }
 }

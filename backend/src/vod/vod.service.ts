@@ -82,7 +82,7 @@ interface CardRow {
   id: string; name: string; cover: string | null; year: number | null; resolution: string | null; seeders: number; createdAt: Date; genres: string[] | null; st: string | null;
   kind: string; mtitle: string | null; overview: string | null; backdrop: string | null; rating: number | null; cid: string | null; cname: string | null; grp: string; versions: number; newest: Date; sname: string;
 }
-interface CardOpts { kinds?: Kind[]; sort?: string; genre?: string; q?: string; letter?: string; saga?: string; ids?: string[]; limit?: number; offset?: number }
+interface CardOpts { studio?: string; kinds?: Kind[]; sort?: string; genre?: string; q?: string; letter?: string; saga?: string; ids?: string[]; limit?: number; offset?: number }
 
 export interface VodRail {
   id: string;
@@ -458,6 +458,7 @@ export class VodService {
     const base: Prisma.Sql[] = [];
     if (opts.ids) base.push(Prisma.sql`t.id = ANY(${opts.ids}::text[])`);
     if (opts.saga) base.push(Prisma.sql`t.metadata->'collection'->>'id' = ${opts.saga}`);
+    if (opts.studio) base.push(Prisma.sql`EXISTS (SELECT 1 FROM "TorrentEntity" te JOIN "Entity" e ON e.id = te."entityId" WHERE te."torrentId" = t.id AND te.role = 'STUDIO' AND lower(e.name) = lower(${opts.studio}))`);
     const post: Prisma.Sql[] = [];
     if (opts.genre) {
       // Un contenu appartient à un genre dès qu'une de ses releases le porte, quelle qu'en soit l'écriture : la liste contient exactement ce que le menu compte.
@@ -492,6 +493,19 @@ export class VodService {
     return { genres: (await this.genreIndex(scope, kinds, only)).slice(0, 60).map(({ name, n }) => ({ name, n })) };
   }
 
+  /** Les studios de la section XXX (après le NIP), avec leur nombre de titres qu'on peut regarder ; un même nom venu de deux sources ne compte qu'une fois. */
+  async studios(viewer: VodViewer) {
+    await this.assertAccess(viewer.accountId);
+    const scope = await this.xxxScope(viewer);
+    const studios = await this.prisma.$queryRaw<{ name: string; n: number }[]>(Prisma.sql`
+      SELECT MIN(e.name) AS name, COUNT(DISTINCT s.grp)::int AS n
+      FROM (${this.baseSql(scope, ['FILM', 'SERIE'])}) s
+      JOIN "TorrentEntity" te ON te."torrentId" = s.id AND te.role = 'STUDIO'
+      JOIN "Entity" e ON e.id = te."entityId"
+      GROUP BY lower(e.name) ORDER BY lower(e.name) LIMIT 500`);
+    return { studios };
+  }
+
   private async sagaItems(scope: Scope, limit = 40): Promise<VodItem[]> {
     const grouped = this.groupedSql(scope, ['FILM'], [Prisma.sql`h.cid IS NOT NULL`]);
     const rows = await this.prisma.$queryRaw<{ cid: string; cname: string; n: number; cover: string | null; seeders: number }[]>(Prisma.sql`
@@ -515,7 +529,7 @@ export class VodService {
   }
 
   /** Liste paginée pour « Tout voir », les onglets Films / Séries, les genres, A–Z et la recherche. */
-  async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; quebec?: string; page?: string | number; size?: string | number }) {
+  async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; quebec?: string; studio?: string; page?: string | number; size?: string | number }) {
     await this.assertAccess(viewer.accountId);
     const { kids, type } = kidsKind(q.kind);
     const scope = q.kind === 'xxx' ? await this.xxxScope(viewer) : await this.scopeFor(viewer, kids);
@@ -527,7 +541,7 @@ export class VodService {
     // « Québec Only » : les productions d'ici, les mêmes que sur le site.
     const only = normalizeQuebec(q.quebec) && q.kind !== 'xxx' ? await this.torrents.quebecProductionIds() : undefined;
     const { items } = await this.cardsOf(scope, {
-      ids: only, kinds, sort: q.sort, genre: q.genre ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
+      ids: only, studio: q.kind === 'xxx' && q.studio ? String(q.studio).slice(0, 120) : undefined, kinds, sort: q.sort, genre: q.genre ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
       limit: size + 1, offset: (page - 1) * size,
     });
     const shown = items.slice(0, size);

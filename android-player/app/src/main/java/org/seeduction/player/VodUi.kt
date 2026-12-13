@@ -149,6 +149,26 @@ fun Context.chip(text: String, selected: Boolean, withArrow: Boolean = false, on
     return box
 }
 
+/** « Tout · Films · Séries » des recherches. Les boutons sont repeints sur place : la télécommande reste où elle est. `onPick` : « film », « serie » ou rien (tout). */
+fun Context.kindTabs(current: String?, onPick: (String?) -> Unit): View {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(dp(4), dp(5), dp(4), dp(5)) }
+    val choices = listOf(null to "Tout", "film" to "Films", "serie" to "Séries")
+    var chosen = current
+    fun paint() = choices.forEachIndexed { i, choice ->
+        val box = row.getChildAt(i) as LinearLayout
+        val on = choice.first == chosen
+        box.background = sharpGlass(if (on) Ui.GOLD else Color.parseColor("#8A97B8"), 3f, if (on) 0.30f else 0.10f)
+        (box.getChildAt(0) as TextView).setTextColor(if (on) Ui.GOLD2 else Ui.TEXT)
+        box.isSelected = on
+    }
+    choices.forEach { (kind, name) ->
+        row.addView(chip(name, kind == chosen) { if (kind != chosen) { chosen = kind; paint(); onPick(kind) } },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+    }
+    paint()
+    return row
+}
+
 /** Ouvre ce qui est touché : une saga (liste de ses films), une reprise directe (lecture), ou la fiche du titre. */
 fun AppCompatActivity.openItem(item: VodItem) {
     when {
@@ -164,7 +184,7 @@ fun playerSubtitle(cardLine: String?): String = (cardLine ?: "").removePrefix("S
 fun AppCompatActivity.openMore(title: String, more: VodMore) {
     startActivity(Intent(this, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, title)
         .putExtra(VodListActivity.EXTRA_KIND, more.kind).putExtra(VodListActivity.EXTRA_GENRE, more.genre).putExtra(VodListActivity.EXTRA_SORT, more.sort)
-        .putExtra(VodListActivity.EXTRA_SAGAS, more.sagas))
+        .putExtra(VodListActivity.EXTRA_SAGAS, more.sagas).putExtra(VodListActivity.EXTRA_STUDIO, more.studio))
 }
 
 /**
@@ -232,7 +252,9 @@ fun seenBadge(c: Context): View = TextView(c).apply {
     elevation = c.dpf(3f); visibility = View.GONE; contentDescription = "Déjà vu"
 }
 
-class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
+class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onFocus: ((VodItem, View) -> Unit)? = null,
+                    /** Résultats de recherche : films et séries y sont mélangés, chaque affiche dit ce qu'elle est. */
+                    private val showKind: Boolean = false, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
     private val entrance = Entrance()
     private var list: List<VodItem> = emptyList()
     var items: List<VodItem>
@@ -283,8 +305,15 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         h.fallback.visibility = if (it.cover == null) View.VISIBLE else View.GONE
         h.fallback.text = it.title
         val saga = it.type == "saga"
-        h.sagaTag.visibility = if (saga) View.VISIBLE else View.GONE
-        h.sagaTag.text = it.subtitle ?: ""
+        val kind = if (!showKind || saga) null else when (it.kind) { "serie" -> "SÉRIE"; "film" -> "FILM"; else -> null }
+        h.sagaTag.visibility = if (saga || kind != null) View.VISIBLE else View.GONE
+        h.sagaTag.text = kind ?: it.subtitle ?: ""
+        // Les séries en vert et les films en or : on les distingue d'un coup d'œil. (L'affiche est réutilisée : les deux sont reposés à chaque fois.)
+        val tone = if (kind == "SÉRIE") Fx.EMERALD else Ui.GOLD
+        h.sagaTag.setTextColor(if (kind == "SÉRIE") Color.parseColor("#A7F3D0") else Ui.GOLD2)
+        h.sagaTag.background = h.box.context.sharpGlass(tone, 3f, if (kind != null) 0.62f else 0.34f)
+        // Au-dessus de la bande « x % » quand le titre est commencé.
+        (h.sagaTag.layoutParams as FrameLayout.LayoutParams).bottomMargin = h.box.context.dp(if (it.percent != null && it.percent > 0) 26 else 6)
         when {
             saga || it.seeders <= 0 || it.play() -> h.pill.visibility = View.GONE
             it.health == "instant" -> { h.pill.visibility = View.VISIBLE; h.pill.text = "⚡ " + it.seeders; h.pill.setTextColor(Color.parseColor("#6EE7B7")); h.pill.background = h.box.context.sharpGlass(Color.parseColor("#10B981"), 3f, 0.30f) }
@@ -394,12 +423,12 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
  * Un changement de filtre annule le chargement en cours sans rien afficher : seul le dernier chargement compte.
  */
 class PagedGrid(private val act: AppCompatActivity, private val emptyText: String = "Rien à montrer ici pour l'instant : le catalogue ne propose que les titres qui ont au moins un seeder.",
-                private val onLocked: (() -> Unit)? = null, private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
+                private val onLocked: (() -> Unit)? = null, private val showKind: Boolean = false, private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
     private val tv = act.isTv()
     private val cols = if (act.wide()) 6 else 3
     private val gap = act.dp(5)
     private val cell = (act.screenW() - act.dp(if (tv) 96 else 22)) / cols
-    private val adapter = PosterAdapter(cell - gap * 2, true) { act.openItem(it) }
+    private val adapter = PosterAdapter(cell - gap * 2, true, showKind = showKind) { act.openItem(it) }
     private var page = 0
     private var more = true
     private var loading = false
