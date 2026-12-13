@@ -79,7 +79,7 @@ export function FreeleechAdmin() {
   const [endsAt, setEndsAt] = useState('');
   const [text, setText] = useState('');
   const [announce, setAnnounce] = useState(true);
-  const [sendMail, setSendMail] = useState(false);
+  const [sendMail, setSendMail] = useState(true);
   const [editorKey, setEditorKey] = useState(0);
 
   // Calendrier
@@ -99,7 +99,7 @@ export function FreeleechAdmin() {
   }
 
   function resetForm() {
-    setEditingId(null); setTitle(''); setText(''); setStartsAt(''); setEndsAt(''); setAnnounce(true); setSendMail(false); setEditorKey((k) => k + 1);
+    setEditingId(null); setTitle(''); setText(''); setStartsAt(''); setEndsAt(''); setAnnounce(true); setSendMail(true); setEditorKey((k) => k + 1);
   }
 
   function prefillDay(day: Date) {
@@ -133,7 +133,7 @@ export function FreeleechAdmin() {
   }
 
   function editEvent(ev: any) {
-    setEditingId(ev.id); setTitle(ev.title); setText(ev.message ?? ''); setStartsAt(toLocalInput(new Date(ev.startsAt))); setEndsAt(toLocalInput(new Date(ev.endsAt))); setSendMail(!!ev.sendMail);
+    setEditingId(ev.id); setTitle(ev.title); setText(ev.message ?? ''); setStartsAt(toLocalInput(new Date(ev.startsAt))); setEndsAt(toLocalInput(new Date(ev.endsAt))); setSendMail(ev.sendMail !== false);
     setEditorKey((k) => k + 1);
   }
 

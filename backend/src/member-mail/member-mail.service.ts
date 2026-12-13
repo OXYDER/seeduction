@@ -26,6 +26,7 @@ const REAL = { parentId: null, deletedAt: null, profileType: { not: 'BOT' }, sta
 /** Au plus tant de courriels par passage : le serveur d'envoi a ses limites. */
 const PER_RUN = 150;
 const START_KEY = 'memberMail.startAt';
+const EVENT_DEFAULT_KEY = 'memberMail.eventMailDefault';
 
 interface Budget { left: number }
 const go = (n: number) => n.toLocaleString('fr-CA', { maximumFractionDigits: 1 }) + ' Go';
@@ -76,7 +77,7 @@ export class MemberMailService {
     try {
       const start = await this.startedAt();
       // Dans l'ordre d'importance : s'il n'y a plus de place, les bilans attendent le passage suivant.
-      for (const job of [() => this.inactivity(start, budget), () => this.eventMails(budget), () => this.seedReminders(budget), () => this.lowRatio(budget), () => this.welcomes(start, budget), () => this.monthly(budget)]) {
+      for (const job of [() => this.inactivity(start, budget), () => this.seedReminders(budget), () => this.lowRatio(budget), () => this.eventMails(budget), () => this.welcomes(start, budget), () => this.monthly(budget)]) {
         try { await job(); } catch (e: any) { this.logger.warn(`Courriels : ${e?.message ?? e}`); }
       }
     } finally { this.busy = false; }
@@ -262,7 +263,18 @@ export class MemberMailService {
 
   // ------------------------------------------------------------------ freeleechs et événements
 
-  /** Trois jours avant un événement coché « courriel » : une annonce par membre, jamais deux en une semaine. */
+  async onModuleInit() {
+    await this.enableEventMails().catch((e) => this.logger.warn(`Courriel des événements : ${e?.message ?? e}`));
+  }
+
+  /** Une seule fois : les événements ajoutés avant que la case soit cochée par défaut le sont aussi. Ensuite, le choix de l'équipe est respecté. */
+  async enableEventMails(now = new Date()) {
+    if (await this.settings.get<string>(EVENT_DEFAULT_KEY)) return;
+    await this.prisma.freeleechEvent.updateMany({ where: { endsAt: { gt: now } }, data: { sendMail: true } });
+    await this.settings.set(EVENT_DEFAULT_KEY, now.toISOString());
+  }
+
+  /** Trois jours avant un freeleech programmé (case cochée) : une annonce par membre, jamais deux en une semaine. */
   async eventMails(budget: Budget, now = new Date()) {
     const events = await this.prisma.freeleechEvent.findMany({ where: { sendMail: true, startsAt: { gt: now, lte: new Date(now.getTime() + 3 * DAY) } }, orderBy: { startsAt: 'asc' }, take: 5 });
     if (!events.length) return;
@@ -284,11 +296,13 @@ export class MemberMailService {
   /** Le jour même : une notification sur le site (pas de second courriel), même sans envoi de courriels configuré. */
   @Cron('*/10 * * * *')
   async eventStarts(now = new Date()) {
-    const due = await this.prisma.freeleechEvent.findMany({ where: { sendMail: true, startNotifiedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, take: 5 });
+    const due = await this.prisma.freeleechEvent.findMany({ where: { sendMail: true, startNotifiedAt: null, startsAt: { lte: now, gt: new Date(now.getTime() - DAY) }, endsAt: { gt: now } }, take: 20 });
     for (const ev of due) {
       // marqué d'abord : un autre passage ne la renverra pas
       const claimed = await this.prisma.freeleechEvent.updateMany({ where: { id: ev.id, startNotifiedAt: null }, data: { startNotifiedAt: now } });
-      if (claimed.count) await this.notifications.notifyAll({ type: 'ANNOUNCEMENT', title: `🎉 ${ev.title} : c\'est parti`, body: `Freeleech jusqu\'au ${fmtDateTime(ev.endsAt)}`, link: '/news' });
+      // lancé sur-le-champ : son ouverture a déjà été annoncée, pas de deuxième avis
+      const planned = ev.startsAt.getTime() - ev.createdAt.getTime() > 3_600_000;
+      if (claimed.count && planned) await this.notifications.notifyAll({ type: 'ANNOUNCEMENT', title: `🎉 ${ev.title} : c\'est parti`, body: `Freeleech jusqu\'au ${fmtDateTime(ev.endsAt)}`, link: '/news' });
     }
   }
 

@@ -643,7 +643,7 @@ export class EconomyService {
     const { start, end } = this.parseEventDates(data.startsAt, data.endsAt);
     if (end.getTime() <= Date.now()) throw new BadRequestException("Cet événement est déjà terminé");
     const event = await this.prisma.freeleechEvent.create({
-      data: { title: title.slice(0, 120), message: data.message?.trim() || null, startsAt: start, endsAt: end, createdById: userId, sendMail: data.sendMail === true },
+      data: { title: title.slice(0, 120), message: data.message?.trim() || null, startsAt: start, endsAt: end, createdById: userId, sendMail: data.sendMail !== false },
     });
     this.settings.invalidateFreeleech();
 
