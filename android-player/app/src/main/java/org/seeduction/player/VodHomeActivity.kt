@@ -391,7 +391,7 @@ class VodHomeActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val content = FrameLayout(this).apply { isFocusable = false; descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS }
         holder = content
-        val bar = LinearLayout(this).apply {
+        val bar = NavBar(this).apply {
             orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#101828"), Ui.NAV))
             if (tv) { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(40), dp(9), dp(32), dp(9)) } else setPadding(0, 0, 0, dp(4))
@@ -451,6 +451,8 @@ class VodHomeActivity : AppCompatActivity() {
             bar.addView(item, if (tv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(3) } else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             NavItem(key, item, img, txt, indicator)
         }
+        // À la télécommande, on arrive toujours dans le menu par « Accueil ».
+        (bar as? NavBar)?.entry = if (tv) navItems.firstOrNull { it.key == "home" }?.box else null
         if (tv) {
             bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
             bar.addView(accountBadge(36))

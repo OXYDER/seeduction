@@ -14,6 +14,19 @@ import androidx.recyclerview.widget.RecyclerView
  * changer de colonne. Ces deux listes décident elles-mêmes.
  */
 
+/**
+ * Le menu du haut : quand la sélection y monte depuis la page, elle arrive sur `entry` (Accueil) et non sur ce qui se trouve le plus près
+ * (l'icône du profil, à droite). Une fois dans le menu, gauche et droite parcourent tout normalement.
+ */
+class NavBar(context: Context) : android.widget.LinearLayout(context) {
+    var entry: View? = null
+
+    override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
+        val first = entry
+        if (first != null && direction == View.FOCUS_UP && !hasFocus() && first.isFocusable) views.add(first) else super.addFocusables(views, direction, focusableMode)
+    }
+}
+
 /** Une rangée d'affiches : gauche et droite restent dans la rangée, haut et bas passent à la rangée voisine, là où on l'avait laissée. */
 class RailView(context: Context) : RecyclerView(context) {
     private var last = 0

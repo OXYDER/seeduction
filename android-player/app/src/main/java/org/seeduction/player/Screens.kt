@@ -337,7 +337,7 @@ class HeroCarousel(private val act: VodHomeActivity, private val heroes: List<Vo
             val top = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(14), act.dp(10), act.dp(14), 0); clipChildren = false }
             top.addView(ImageView(act).apply { setImageBitmap(Fx.logo(act)) }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { rightMargin = act.dp(8) })
             top.addView(act.wordmark(17f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            top.addView(act.accountBadge(34))
+            if (!act.isTv()) top.addView(act.accountBadge(34)) // sur la télé, l'icône du profil est déjà dans le menu juste au-dessus
             view.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         }
         show(0, false)

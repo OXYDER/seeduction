@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.18.23",
+    "date": "2026-12-13",
+    "notes": [
+      "Télécommande, pendant la lecture : la flèche du bas mène d'abord à la barre de défilement, pour avancer ou reculer facilement ; en remontant depuis « Audio et sous-titres » et les autres boutons du bas, on retombe aussi sur la barre.",
+      "Télécommande, dans le catalogue : en montant vers le menu du haut, on arrive d'abord sur « Accueil » (et non sur l'icône du profil), puis on choisit Films, Séries et le reste avec gauche et droite."
+    ]
+  },
+  {
     "version": "1.18.22",
     "date": "2026-12-13",
     "notes": [

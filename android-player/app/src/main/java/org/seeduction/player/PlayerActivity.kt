@@ -167,7 +167,15 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<View>(R.id.back).setOnClickListener { finish() }
         // Télécommande : chaque commande reçoit le focus (anneau doré) ; la barre bouge par pas de 1 %.
         listOf(R.id.back, R.id.rewind, R.id.playPause, R.id.forward, R.id.audio, R.id.subs, R.id.aspect, R.id.next, R.id.transfer, R.id.retry, R.id.loadBack).forEach { findViewById<View>(it).tvFocus(12f) }
-        findViewById<SeekBar>(R.id.seek).apply { keyProgressIncrement = 10; isFocusable = true }
+        findViewById<SeekBar>(R.id.seek).apply { keyProgressIncrement = 10; isFocusable = true; tvFocus(10f, 1f) }
+        // Télécommande : la barre de défilement vient en premier, qu'on descende des boutons du centre ou qu'on remonte des boutons du bas.
+        listOf(R.id.rewind, R.id.playPause, R.id.forward).forEach { findViewById<View>(it).nextFocusDownId = R.id.seek }
+        listOf(R.id.chapters, R.id.audio, R.id.subs, R.id.aspect, R.id.next, R.id.transfer).forEach { findViewById<View>(it).nextFocusUpId = R.id.seek }
+        seek.nextFocusUpId = R.id.playPause
+        // « Passer l'intro » reste atteignable : à droite du bouton d'avance.
+        skipBtn.id = View.generateViewId()
+        findViewById<View>(R.id.forward).nextFocusRightId = skipBtn.id
+        skipBtn.nextFocusLeftId = R.id.forward; skipBtn.nextFocusDownId = R.id.seek
         findViewById<View>(R.id.loadBack).setOnClickListener { finish() }
         retry.setOnClickListener { finish() }
         playPause.setOnClickListener { togglePause() }
@@ -932,7 +940,7 @@ class PlayerActivity : AppCompatActivity() {
 
     /**
      * Télécommande et touches multimédia : OK = afficher les commandes (sélection sur « pause »), puis un deuxième OK active le bouton sélectionné (pause, ou ce qu'on a choisi) ;
-     * gauche/droite = ±10 s (plus long en maintenant), haut/bas = afficher les commandes. Les touches multimédia pause/lecture agissent tout de suite.
+     * gauche/droite = ±10 s (plus long en maintenant), haut = afficher les commandes, bas = les afficher sur la barre de défilement. Les touches multimédia pause/lecture agissent tout de suite.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Retour pendant que la carte de fin est affichée : on la ferme (elle ne revient pas pour cette lecture) au lieu de quitter le lecteur.
@@ -951,7 +959,8 @@ class PlayerActivity : AppCompatActivity() {
                 seekBy(if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step)
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (!visible) { showControls(); playPause.requestFocus(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> if (!visible) { showControls(); playPause.requestFocus(); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (!visible) { showControls(); seek.requestFocus(); return true }
         }
         if (visible) showControls()
         return super.onKeyDown(keyCode, event)
