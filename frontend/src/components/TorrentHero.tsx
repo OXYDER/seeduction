@@ -153,6 +153,7 @@ export default function TorrentHero({ torrent }: { torrent: any }) {
           <iframe
             src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(info.trailer.key)}?autoplay=1`}
             title="Bande-annonce"
+            referrerPolicy="strict-origin-when-cross-origin" // exigé par YouTube, sinon la vidéo est refusée
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />

@@ -13,6 +13,7 @@ export default function TrailerPlayer({ trailer }: { trailer: Trailer }) {
       <iframe
         src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}?autoplay=1&rel=0`}
         title="Bande-annonce"
+        referrerPolicy="strict-origin-when-cross-origin" // exigé par YouTube, sinon la vidéo est refusée
         allow="autoplay; encrypted-media; picture-in-picture"
         allowFullScreen
       />

@@ -364,7 +364,7 @@ class VodTitleActivity : AppCompatActivity() {
     }
 
     private fun browse(url: String): Boolean = try {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); true
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).putExtra(Intent.EXTRA_REFERRER, Uri.EMPTY)); true // la plateforme ne sait pas d'où on vient
     } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
 
     /** Au doigt, le lien s'ouvre (l'application de la plateforme s'il y en a une). Sur télé, souvent sans navigateur : un code QR à scanner, et « Ouvrir sur la télé ». */

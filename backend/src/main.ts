@@ -40,7 +40,7 @@ async function bootstrap() {
   (app.getHttpAdapter().getInstance() as any).disable('x-powered-by');
   app.use((_req: any, res: any, next: () => void) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Referrer-Policy', 'same-origin');
     next();
   });
   // Les navigateurs envoient les rapports de sécurité (CSP) avec un type de contenu particulier : on l'accepte en plus du JSON ordinaire.

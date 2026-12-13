@@ -96,7 +96,7 @@ class TrailerActivity : AppCompatActivity() {
         tries.add(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$key")))
         tries.add(Intent(Intent.ACTION_VIEW, url))
         for (i in tries) {
-            try { startActivity(i); return } catch (_: ActivityNotFoundException) { /* on essaie le suivant */ }
+            try { startActivity(i.putExtra(Intent.EXTRA_REFERRER, Uri.EMPTY)); return } catch (_: ActivityNotFoundException) { /* on essaie le suivant */ }
         }
         android.widget.Toast.makeText(this, "Aucune application ne peut ouvrir cette vidéo.", android.widget.Toast.LENGTH_LONG).show()
     }
