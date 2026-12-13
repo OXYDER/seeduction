@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.18.27",
+    "date": "2026-12-13",
+    "notes": [
+      "Fiche d'un film ou d'une série : « Où regarder » montre la chaîne d'origine, les plateformes au Canada (abonnement, gratuit, location, achat), le site officiel et les liens.",
+      "Sur télé, un code QR permet d'ouvrir le lien avec le téléphone."
+    ]
+  },
+  {
     "version": "1.18.26",
     "date": "2026-12-13",
     "notes": [

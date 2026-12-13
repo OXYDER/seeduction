@@ -32,6 +32,7 @@ import SubtitlesPanel from '../components/SubtitlesPanel';
 import { CATEGORY_STYLE } from '../components/Layout';
 import { applyCategoryAccent } from '../lib/theme';
 import TorrentHero from '../components/TorrentHero';
+import WhereToWatch from '../components/WhereToWatch';
 import TorrentRelated from '../components/TorrentRelated';
 import Recommended from '../components/Recommended';
 import { FavoriteStar, HealthDot } from '../components/TorrentBits';
@@ -330,6 +331,7 @@ export default function TorrentDetail() {
         {tab === 'overview' && (
           <div className="grid" style={{ gap: 18 }}>
             <TorrentHero torrent={torrent} />
+            {isVideoKind && <WhereToWatch torrentId={torrent.id} />}
             <TorrentGallery trailer={torrent.metadata?.trailer} images={[...new Set([torrent.metadata?.backdrop, ...(torrent.metadata?.gallery ?? [])].filter((u: unknown): u is string => typeof u === 'string' && !!u))]} title={['JEU', 'LOGICIEL'].includes(contentKind ?? '') ? "Captures d'écran" : contentKind === 'MUSIQUE' ? 'Jaquette et livret' : 'Images'} />
             <TorrentVersions torrentId={torrent.id} />
             {descriptionPanel}
@@ -385,6 +387,7 @@ export default function TorrentDetail() {
       </div>
       {staffPanel}
       <TorrentHero torrent={torrent} />
+      {isVideoKind && <WhereToWatch torrentId={torrent.id} />}
       {torrent.metaSource === 'tmdb' && (
         <TorrentRelated torrentId={torrent.id} seriesTitle={torrent.metadata?.originalTitle ?? torrent.name} />
       )}

@@ -756,6 +756,8 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `Dans la [b]Recherche[/b] de Seeduction TV, les boutons [b]Tout · Films · Séries[/b] trient les résultats et chaque affiche porte une pastille [b]FILM[/b] ou [b]SÉRIE[/b] (version 1.18.25 ou plus).\n\n` +
         `[b]ISO et Blu-ray complets[/b]\n` +
         `Les copies de disque (fichier .iso, dossier BDMV ou VIDEO_TS) ne se lisent pas dans Seeduction TV : elles n'y sont pas affichées. Elles restent disponibles sur le site, à télécharger.\n\n` +
+        `[b]Où regarder[/b]\n` +
+        `Sur la page d'un torrent et sur la fiche dans Seeduction TV (version 1.18.27 ou plus), un film ou une série montre sa chaîne ou plateforme d'origine, les services qui l'offrent au Canada (abonnement, gratuit, location, achat), le site officiel et un lien vers toutes les offres. Le lien mène à la page du titre quand on la connaît, sinon à une recherche ou à l'accueil du service (c'est écrit sous son nom). Il faut ton propre abonnement. Données : TMDB et JustWatch ; elles changent avec le temps et ne sont pas connues pour tous les titres.\n\n` +
         `[b]⚜️ Québec Only[/b]\n` +
         `Dans les onglets [b]Films[/b] et [b]Séries[/b], le bouton [b]⚜️ Québec Only[/b] n'affiche que les productions d'ici (version 1.18.22 ou plus). Touche-le de nouveau pour revoir tout le catalogue.\n` +
         `\n` +

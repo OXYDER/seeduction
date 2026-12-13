@@ -611,6 +611,17 @@ export class TorrentsService implements OnModuleInit {
     return out;
   }
 
+  /** Ce qu'il faut pour chercher où regarder un torrent : sa fiche et sa sorte (un torrent retiré ou sans fiche : rien). */
+  async watchRef(id: string) {
+    const t = await this.prisma.torrent.findFirst({
+      where: { id, status: 'APPROVED' },
+      select: { metaSource: true, metaExternalId: true, metadata: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } },
+    });
+    if (!t) return null;
+    const imdbId = (t.metadata as any)?.imdbId;
+    return { metaSource: t.metaSource, metaExternalId: t.metaExternalId, imdbId: typeof imdbId === 'string' ? imdbId : null, kind: t.category?.contentKind ?? t.category?.parent?.contentKind ?? null };
+  }
+
   async list(params: TorrentFilters & { page: number; pageSize: number }) {
     const where = await this.buildWhere(params);
 

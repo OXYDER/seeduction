@@ -2921,6 +2921,13 @@ model WallComment {
 
 // Fiche d'un épisode de série (image d'aperçu, titre, résumé, durée, date) lue chez un fournisseur (TMDB, puis TVmaze, puis TheTVDB). L'image est copiée sur Seeduction.
 // episode = 0 : repère « saison déjà interrogée » (rien trouvé chez aucun fournisseur), pour ne pas réinterroger à chaque ouverture.
+/// Où regarder un film ou une série (chaîne d'origine, offres au Canada) : voir metadata/watch.service.ts. Aussi la copie locale des logos (clé « logo:… »).
+model WatchInfo {
+  key       String   @id @db.VarChar(80) // « movie:123 » ou « tv:123 » (TMDB), ou « logo:/fichier.png »
+  data      Json
+  fetchedAt DateTime @default(now())
+}
+
 model EpisodeInfo {
   id         String   @id @default(uuid())
   source     String // fournisseur de la fiche de la série : tmdb | tvmaze

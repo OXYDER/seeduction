@@ -785,6 +785,16 @@ export class VodService {
   }
 
   /** Un contenu et toutes ses versions disponibles (même fiche, ou même titre) : la version demandée, la clé du contenu, les versions avec au moins un seeder. */
+  /** Pour « Où regarder » : la fiche et la sorte d'un titre que ce profil peut ouvrir. Rien pour la section XXX ni pour un profil enfant (pas de sortie vers des plateformes). */
+  async watchRef(viewer: VodViewer, id: string) {
+    await this.assertAccess(viewer.accountId);
+    if (await this.isKid(viewer)) return null;
+    const { t, xxx } = await this.loadGroup(viewer, String(id ?? ''));
+    if (xxx) return null;
+    const imdbId = metaOf(t).imdbId;
+    return { metaSource: t.metaSource as string | null, metaExternalId: t.metaExternalId as string | null, imdbId: typeof imdbId === 'string' ? imdbId : null, kind: (t.category?.contentKind ?? t.category?.parent?.contentKind ?? null) as string | null };
+  }
+
   private async loadGroup(viewer: VodViewer, id: string, anyStatus = false) {
     const adultIds = await this.adult.adultCategoryIds();
     // `anyStatus` : retrouver les autres versions d'une release retirée (elle-même n'est jamais proposée à la lecture).
@@ -994,6 +1004,8 @@ export class VodService {
       gallery: strs(m.gallery, 8),
       cast: people('ACTOR').slice(0, 16), directors: people('DIRECTOR', 'CREATOR').slice(0, 4), writers: people('WRITER').slice(0, 4), producers: people('PRODUCER').slice(0, 4),
       studios: crew.filter((e) => e.role === 'STUDIO' || e.role === 'NETWORK').map((e) => e.entity.name).slice(0, 5),
+      // La chaîne ou la plateforme d'origine, à part (l'application la retire alors de la ligne « Studios »).
+      networks: crew.filter((e) => e.role === 'NETWORK').map((e) => e.entity.name).slice(0, 3),
       community,
       backdrop: typeof m.backdrop === 'string' ? m.backdrop : null,
       synopsis: typeof m.overview === 'string' && m.overview.trim() ? m.overview.trim() : null,

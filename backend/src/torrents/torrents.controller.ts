@@ -11,6 +11,7 @@ import { accountOf, assertPerm } from '../common/utils/account';
 import { uploadParamsFromBody } from './upload-params';
 import { normalizeOrigin } from '../common/utils/facets';
 import { normalizeQuebec } from '../common/utils/quebec';
+import { WatchService } from '../metadata/watch.service';
 import { FACETS } from '../common/utils/facet-schema';
 import { GAME_PLATFORMS, detectGamePlatforms, platformIdsFromRawg } from '../common/utils/game-platforms';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -29,7 +30,7 @@ const attrFiltersOf = (query: Record<string, string>) => {
 
 @Controller('torrents')
 export class TorrentsController {
-  constructor(private torrentsService: TorrentsService, private recommendations: RecommendationsService, private trusted: TrustedUploadersService) {}
+  constructor(private torrentsService: TorrentsService, private recommendations: RecommendationsService, private trusted: TrustedUploadersService, private watch: WatchService) {}
 
   /** Libellés et valeurs de tous les filtres de catégorie (fiche d'un torrent, édition). */
   @UseGuards(JwtAuthGuard)
@@ -213,6 +214,14 @@ export class TorrentsController {
   @Get(':id/related')
   related(@Param('id') id: string, @Request() req: any) {
     return this.torrentsService.related(id, req.user);
+  }
+
+  /** Où regarder ce film ou cette série : chaîne d'origine, site officiel, offres au Canada. */
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/watch')
+  async whereToWatch(@Param('id') id: string) {
+    const ref = await this.torrentsService.watchRef(id);
+    return { watch: ref ? await this.watch.lookup(ref) : null };
   }
 
   @UseGuards(OptionalJwtAuthGuard)

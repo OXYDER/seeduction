@@ -1,3 +1,4 @@
+import { WatchService } from '../metadata/watch.service';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { VodSegmentsService } from './vod-segments.service';
 import { randomBytes } from 'crypto';
@@ -19,7 +20,7 @@ const speedtestAt = new Map<string, number>();
 
 @Controller('vod')
 export class VodController {
-  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService, private stall: VodStallService) {}
+  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService, private stall: VodStallService, private watch: WatchService) {}
 
   // ------------------------------------------------------------------ section XXX (NIP à quatre chiffres)
 
@@ -201,6 +202,13 @@ export class VodController {
   @Get('saga/:id')
   saga(@Param('id') id: string, @Req() req: any) {
     return this.vod.saga(viewerOf(req), id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('title/:id/watch')
+  async whereToWatch(@Param('id') id: string, @Req() req: any) {
+    const ref = await this.vod.watchRef(viewerOf(req), id);
+    return { watch: ref ? await this.watch.lookup(ref) : null };
   }
 
   @UseGuards(JwtAuthGuard)

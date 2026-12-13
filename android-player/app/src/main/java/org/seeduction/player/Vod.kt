@@ -41,6 +41,11 @@ class VodItem(
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
 class VodMore(val kind: String?, val genre: String?, val sort: String?, val sagas: Boolean, val studio: String? = null)
 
+/** Un endroit où regarder (chaîne d'origine, plateforme, lien) et un groupe de ces endroits. */
+class VodWatchPlace(val name: String, val logo: String?, val url: String?, val hint: String)
+class VodWatchGroup(val title: String, val places: List<VodWatchPlace>)
+const val WATCH_ORIGIN = "Chaîne ou plateforme d'origine"
+
 class VodRail(val id: String, val title: String, val items: List<VodItem>, val more: VodMore?, val style: String? = null)
 
 class VodHome(val heroes: List<VodItem>, val rails: List<VodRail>, val adultEnabled: Boolean = false)
@@ -93,7 +98,7 @@ class VodTitle(
     val rating: Double?, val runtime: Int?, val genres: List<String>, val versions: List<VodVersion>, val episodes: List<VodEpisode>,
     val saga: VodSaga?, val similar: List<VodItem>,
     val tagline: String? = null, val trailerKey: String? = null, val countries: List<String> = emptyList(), val languages: List<String> = emptyList(),
-    val studios: List<String> = emptyList(), val cast: List<VodPerson> = emptyList(), val directors: List<VodPerson> = emptyList(), val writers: List<VodPerson> = emptyList(),
+    val studios: List<String> = emptyList(), val networks: List<String> = emptyList(), val cast: List<VodPerson> = emptyList(), val directors: List<VodPerson> = emptyList(), val writers: List<VodPerson> = emptyList(),
     val community: VodCommunity = VodCommunity(null, 0, null), val released: String? = null,
     /** « Ma liste » (les favoris du site), section XXX, et les vidéos d'un pack. */
     val inList: Boolean = false, val adult: Boolean = false, val clips: List<VodClip> = emptyList(),
@@ -331,6 +336,30 @@ object VodApi {
         VodSaga(o.optString("id"), o.optString("name"), itemsOf(o.optJSONArray("items")))
     }
 
+    /** « Où regarder » : la chaîne d'origine, le site officiel et les offres au Canada, en groupes prêts à afficher (vide : rien de connu). */
+    suspend fun watch(token: String, id: String): List<VodWatchGroup> = withContext(Dispatchers.IO) {
+        val w = call("/title/" + SiteApi.enc(id) + "/watch", token).optJSONObject("watch") ?: return@withContext emptyList<VodWatchGroup>()
+        // Seulement des adresses du web : rien d'autre ne doit pouvoir être ouvert.
+        fun link(o: JSONObject?): String? = o?.str("url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it) }
+        val groups = mutableListOf<VodWatchGroup>()
+        objects(w.optJSONArray("origin")).map { VodWatchPlace(it.optString("name"), it.str("logo"), link(it), "Chaîne d'origine") }
+            .let { if (it.isNotEmpty()) groups.add(VodWatchGroup(WATCH_ORIGIN, it)) }
+        for (offer in objects(w.optJSONArray("offers"))) {
+            val places = objects(offer.optJSONArray("providers")).map {
+                val hint = when (it.optString("link")) { "direct" -> "Page du titre"; "search" -> "Recherche du titre"; "home" -> "Accueil du service"; else -> "Toutes les offres" }
+                VodWatchPlace(it.optString("name"), it.str("logo"), link(it), hint)
+            }
+            val label = when (offer.optString("kind")) { "flatrate" -> "Abonnement"; "free" -> "Gratuit"; "ads" -> "Gratuit avec publicité"; "rent" -> "Location"; else -> "Achat" }
+            if (places.isNotEmpty()) groups.add(VodWatchGroup("Au Canada · $label", places))
+        }
+        val more = mutableListOf<VodWatchPlace>()
+        w.optJSONObject("official")?.let { o -> link(o)?.let { more.add(VodWatchPlace("Site officiel", null, it, o.optString("host"))) } }
+        w.str("allUrl")?.takeIf { it.startsWith("https://") }?.let { more.add(VodWatchPlace("Toutes les offres", null, it, "Liens directs (JustWatch)")) }
+        if (more.isNotEmpty()) groups.add(VodWatchGroup("Liens", more))
+        groups
+    }
+
     suspend fun title(token: String, id: String, mbps: Float = 0f, lang: String? = null): VodTitle = withContext(Dispatchers.IO) {
         val q = listOfNotNull(if (mbps > 0f) "mbps=" + String.format(java.util.Locale.US, "%.1f", mbps) else null, lang?.takeIf { it != "auto" }?.let { "lang=$it" }).joinToString("&")
         val o = call("/title/" + SiteApi.enc(id) + (if (q.isNotEmpty()) "?$q" else ""), token)
@@ -359,7 +388,7 @@ object VodApi {
             saga = sg?.let { VodSaga(it.optString("id"), it.optString("name"), itemsOf(it.optJSONArray("items"))) },
             similar = itemsOf(o.optJSONArray("similar")),
             tagline = o.str("tagline"), trailerKey = o.optJSONObject("trailer")?.str("key"),
-            countries = strList(o.optJSONArray("countries")), languages = strList(o.optJSONArray("languages")), studios = strList(o.optJSONArray("studios")),
+            countries = strList(o.optJSONArray("countries")), languages = strList(o.optJSONArray("languages")), studios = strList(o.optJSONArray("studios")), networks = strList(o.optJSONArray("networks")),
             cast = people(o.optJSONArray("cast")), directors = people(o.optJSONArray("directors")), writers = people(o.optJSONArray("writers")),
             community = communityOf(o.optJSONObject("community")), released = o.str("released"),
             inList = o.optBoolean("inList"), adult = o.optBoolean("adult"), ageRating = o.str("ageRating"),

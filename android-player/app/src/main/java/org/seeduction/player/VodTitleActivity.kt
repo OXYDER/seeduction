@@ -1,8 +1,10 @@
 package org.seeduction.player
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -38,6 +40,10 @@ class VodTitleActivity : AppCompatActivity() {
     private var community: VodCommunity? = null
     private var inList = false
     private var loadJob: Job? = null
+    /** « Où regarder » : demandé une fois par fiche, après son affichage (elle n'attend pas TMDB). */
+    private var watch: List<VodWatchGroup> = emptyList()
+    private var watchAsked: String? = null
+    private var watchBox: LinearLayout? = null
     private var askingPin = false
     private lateinit var scroll: ScrollView
 
@@ -290,7 +296,7 @@ class VodTitleActivity : AppCompatActivity() {
         val rows = listOfNotNull(
             if (t.directors.isNotEmpty()) (if (t.kind == "serie") "Création" else "Réalisation") to t.directors.joinToString(", ") { it.name } else null,
             if (t.writers.isNotEmpty()) "Scénario" to t.writers.joinToString(", ") { it.name } else null,
-            if (t.studios.isNotEmpty()) "Studios" to t.studios.joinToString(", ") else null,
+            (t.studios - t.networks.toSet()).takeIf { it.isNotEmpty() }?.let { "Studios" to it.joinToString(", ") },
             if (t.countries.isNotEmpty()) "Pays" to t.countries.joinToString(", ") else null,
             if (t.languages.isNotEmpty()) "Langues" to t.languages.joinToString(", ") else null,
             t.released?.takeIf { it.length >= 10 }?.let { "Sortie" to it.substring(8, 10).trimStart('0') + "/" + it.substring(5, 7) + "/" + it.substring(0, 4) },
@@ -304,6 +310,74 @@ class VodTitleActivity : AppCompatActivity() {
             box.addView(r)
         }
         return box
+    }
+
+    // ------------------------------------------------------------------ où regarder
+
+    private fun whereToWatch(t: VodTitle): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        watchBox = box
+        if (watchAsked == t.id) paintWatch(t) else {
+            watch = emptyList(); watchAsked = t.id
+            paintWatch(t)
+            val token = Prefs(this).vodToken ?: return box
+            lifecycleScope.launch {
+                try { watch = VodApi.watch(token, t.id); paintWatch(t) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { Journal.log("où regarder : " + e.message); watchAsked = null } // on réessaiera au prochain passage
+            }
+        }
+        return box
+    }
+
+    private fun paintWatch(t: VodTitle) {
+        val box = watchBox ?: return
+        box.removeAllViews()
+        // La chaîne connue de la fiche reste affichée, même quand on ne sait rien d'autre.
+        val groups = if (watch.any { it.title == WATCH_ORIGIN } || t.networks.isEmpty()) watch
+            else listOf(VodWatchGroup(WATCH_ORIGIN, t.networks.map { VodWatchPlace(it, null, null, "Chaîne d'origine") })) + watch
+        for (g in groups) {
+            box.addView(section(g.title))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(4), side(), dp(4)); clipChildren = false; clipToPadding = false }
+            for (p in g.places) row.addView(watchTile(p), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+            box.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false; clipChildren = false })
+        }
+    }
+
+    private fun watchTile(p: VodWatchPlace): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(8), dp(14), dp(8))
+            background = sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.10f, false); isFocusable = true; tvFocus(4f, 1.05f)
+        }
+        if (p.logo != null) {
+            val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE) }
+            Images.load(logo, p.logo, dp(72))
+            tile.addView(logo, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(10) })
+        }
+        tile.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(p.name, 13f, Ui.TEXT, Ui.bold))
+            addView(label(p.hint, 11f, Ui.MUTED))
+        })
+        p.url?.let { url -> tile.isClickable = true; tile.setOnClickListener { openLink(p.name, url) } }
+        return tile
+    }
+
+    private fun browse(url: String): Boolean = try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); true
+    } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
+
+    /** Au doigt, le lien s'ouvre (l'application de la plateforme s'il y en a une). Sur télé, souvent sans navigateur : un code QR à scanner, et « Ouvrir sur la télé ». */
+    private fun openLink(name: String, url: String) {
+        if (!isTv()) { if (!browse(url)) Toast.makeText(this, "Aucune application ne peut ouvrir ce lien.", Toast.LENGTH_LONG).show(); return }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(20), dp(24), dp(8)); setBackgroundColor(Ui.SURFACE) }
+        box.addView(label(name, 19f, Ui.TEXT, Ui.black))
+        box.addView(label("Scanne ce code avec ton téléphone.", 12.5f, Ui.MUTED).apply { setPadding(0, dp(4), 0, dp(12)) })
+        box.addView(ImageView(this).apply { setImageBitmap(qrBitmap(url, dp(220))) }, LinearLayout.LayoutParams(dp(220), dp(220)))
+        box.addView(label(Uri.parse(url).host ?: "", 12f, Ui.GOLD2, Ui.bold).apply { setPadding(0, dp(10), 0, 0) })
+        androidx.appcompat.app.AlertDialog.Builder(this).setView(box)
+            .setPositiveButton("Ouvrir sur la télé") { _, _ -> if (!browse(url)) Toast.makeText(this, "Aucune application sur cette télé ne peut ouvrir ce lien : scanne le code.", Toast.LENGTH_LONG).show() }
+            .setNegativeButton("Fermer", null).show()
     }
 
     private fun openPerson(p: VodPerson) {
@@ -476,6 +550,7 @@ class VodTitleActivity : AppCompatActivity() {
         if (isTv()) btn.post { btn.requestFocus() }
 
         infoRows(t)?.let { content.addView(it) }
+        if (!t.adult) content.addView(whereToWatch(t))
         castRail(t)?.let { content.addView(it) }
 
         if (t.kind == "serie" && t.episodes.isNotEmpty()) renderEpisodes(t)
