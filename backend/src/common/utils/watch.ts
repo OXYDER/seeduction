@@ -95,8 +95,22 @@ export function parseOffers(ca: any, title: string, official: URL | null, logoOf
   return out;
 }
 
-/** La chaîne d'origine : la page du titre si elle est chez elle, sinon le site de la chaîne. */
-export function originLink(name: string, homepage: unknown, official: URL | null): string | null {
-  const direct = directLink(platformOf(name), official);
-  return direct ?? safeUrl(homepage)?.toString() ?? platformOf(name)?.home ?? null;
+/** La plateforme de ce nom offre-t-elle le titre en ce moment, d'une façon ou d'une autre ? */
+function offering(name: string, offers: WatchOffers[]): WatchPlace | null {
+  const p = platformOf(name), key = providerKey(name);
+  return offers.flatMap((o) => o.providers).find((place) => (p ? platformOf(place.name) === p : providerKey(place.name) === key)) ?? null;
+}
+
+/** La chaîne d'origine n'a un lien que si elle offre encore le titre (le même lien que dans les offres) ; sinon son nom reste, sans lien. */
+export function originLink(name: string, offers: WatchOffers[]): string | null {
+  return offering(name, offers)?.url ?? null;
+}
+
+/** Le site officiel : caché quand c'est la page d'une plateforme qui n'offre plus le titre (un lien mort pour le membre). */
+export function officialSite(official: URL | null, offers: WatchOffers[]): { url: string; host: string } | null {
+  if (!official) return null;
+  const host = hostOf(official);
+  const platform = PLATFORMS.find((p) => p.hosts.some((h) => host === h || host.endsWith('.' + h)));
+  if (platform && !offers.some((o) => o.providers.some((place) => platformOf(place.name) === platform))) return null;
+  return { url: official.toString(), host };
 }

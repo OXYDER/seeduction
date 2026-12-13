@@ -1,4 +1,4 @@
-import { originLink, parseOffers, providerLink, safeUrl } from './watch';
+import { officialSite, originLink, parseOffers, providerLink, safeUrl } from './watch';
 
 const all = 'https://www.themoviedb.org/movie/1/watch?locale=CA';
 
@@ -6,7 +6,6 @@ describe('Où regarder', () => {
   it('donne la page du titre quand le site officiel est chez la plateforme', () => {
     const official = safeUrl('https://www.netflix.com/title/80057281');
     expect(providerLink('Netflix', 'Stranger Things', official, all)).toEqual({ url: 'https://www.netflix.com/title/80057281', link: 'direct' });
-    expect(originLink('Netflix', 'https://www.netflix.com/', official)).toBe('https://www.netflix.com/title/80057281');
   });
 
   it('sinon une recherche, l’accueil, ou la page de toutes les offres', () => {
@@ -15,6 +14,19 @@ describe('Où regarder', () => {
     expect(providerLink('Disney Plus', 'X', null, all)).toEqual({ url: 'https://www.disneyplus.com/', link: 'home' });
     expect(providerLink('Service inconnu', 'X', null, all)).toEqual({ url: all, link: 'all' });
     expect(providerLink('Service inconnu', 'X', null, null)).toBeNull();
+  });
+
+  it('ne donne aucun lien vers une plateforme qui n’offre plus le titre', () => {
+    const official = safeUrl('https://www.netflix.com/title/80057281');
+    const chezNetflix = parseOffers({ link: all, flatrate: [{ provider_name: 'Netflix' }] }, 'X', official, () => null);
+    const chezCrave = parseOffers({ link: all, flatrate: [{ provider_name: 'Crave' }] }, 'X', official, () => null);
+    expect(originLink('Netflix', chezNetflix)).toBe('https://www.netflix.com/title/80057281');
+    expect(officialSite(official, chezNetflix)?.host).toBe('netflix.com');
+    expect(originLink('Netflix', chezCrave)).toBeNull();
+    expect(officialSite(official, chezCrave)).toBeNull();
+    expect(originLink('Netflix', [])).toBeNull();
+    // le site propre d’une émission n’est pas une plateforme : il reste
+    expect(officialSite(safeUrl('https://emission.example/saison'), [])?.host).toBe('emission.example');
   });
 
   it('refuse les adresses qui ne sont pas du web', () => {

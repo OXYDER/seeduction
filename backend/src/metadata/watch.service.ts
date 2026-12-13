@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { CoversService } from '../covers/covers.service';
-import { hostOf, originLink, parseOffers, safeUrl, type WatchInfo } from '../common/utils/watch';
+import { officialSite, originLink, parseOffers, safeUrl, type WatchInfo } from '../common/utils/watch';
 
 const TMDB_API = (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').replace(/\/$/, '');
 const TMDB_IMG = (process.env.TMDB_IMAGE_BASE_URL || 'https://image.tmdb.org/t/p').replace(/\/$/, '');
 const DAY = 86_400_000;
-/** Les offres changent : la fiche est relue au plus une fois par semaine, seulement quand un membre l'ouvre. */
-const TTL = 7 * DAY;
+/** Les offres changent : relues chaque jour, seulement quand un membre ouvre la fiche. */
+const TTL = DAY;
+/** Quand TMDB ne répond pas, au-delà de ce délai on ne montre plus rien plutôt que des liens peut-être morts. */
+const STALE_MAX = 3 * DAY;
 
 /** Le torrent dont on veut savoir où le regarder : sa fiche et sa sorte (FILM ou SERIE). */
 export interface WatchRef { metaSource?: string | null; metaExternalId?: string | null; imdbId?: string | null; kind?: string | null }
@@ -31,8 +33,9 @@ export class WatchService {
     if (!id) return null;
     const key = `${type}:${id}`;
     const row = await this.prisma.watchInfo.findUnique({ where: { key } });
-    const kept = (row?.data as unknown as WatchInfo | undefined) ?? null;
-    if (row && Date.now() - row.fetchedAt.getTime() < TTL) return kept;
+    const age = row ? Date.now() - row.fetchedAt.getTime() : Infinity;
+    if (row && age < TTL) return row.data as unknown as WatchInfo;
+    const kept = row && age < STALE_MAX ? (row.data as unknown as WatchInfo) : null;
     let work = this.inflight.get(key);
     if (!work) {
       work = this.refresh(type, id, key)
@@ -40,9 +43,8 @@ export class WatchService {
         .finally(() => this.inflight.delete(key));
       this.inflight.set(key, work);
     }
-    // Ce qu'on avait déjà s'affiche tout de suite ; la mise à jour sera là la prochaine fois.
-    if (kept) return kept;
-    return Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), waitMs).unref?.())]);
+    // On attend les offres du jour ; si elles tardent, celles d'hier font l'affaire.
+    return Promise.race([work, new Promise<WatchInfo | null>((r) => setTimeout(() => r(kept), waitMs).unref?.())]);
   }
 
   private async tmdbId(type: 'movie' | 'tv', ref: WatchRef): Promise<string | null> {
@@ -77,16 +79,12 @@ export class WatchService {
     for (const path of [...paths].slice(0, 40)) local.set(path, await this.logo(path));
     const logoOf = (path: string) => local.get(path) ?? null;
 
-    const origin = await Promise.all(networks.map(async (n) => {
-      const detail = await this.json(`${TMDB_API}/network/${Number(n.id)}?api_key=${this.tmdbKey}`);
-      return { name: String(n.name), logo: n.logo_path ? logoOf(n.logo_path) : null, country: n.origin_country || null, url: originLink(String(n.name), detail?.homepage, official) };
-    }));
-
+    const offers = parseOffers(ca, title, official, logoOf);
     const info: WatchInfo = {
-      official: official ? { url: official.toString(), host: hostOf(official) } : null,
-      origin,
-      offers: parseOffers(ca, title, official, logoOf),
-      allUrl: safeUrl(ca?.link)?.toString() ?? null,
+      official: officialSite(official, offers),
+      origin: networks.map((n) => ({ name: String(n.name), logo: n.logo_path ? logoOf(n.logo_path) : null, country: n.origin_country || null, url: originLink(String(n.name), offers) })),
+      offers,
+      allUrl: offers.length ? safeUrl(ca?.link)?.toString() ?? null : null,
     };
     await this.prisma.watchInfo.upsert({ where: { key }, create: { key, data: info as any }, update: { data: info as any, fetchedAt: new Date() } });
     return info;
