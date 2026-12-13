@@ -2858,7 +2858,8 @@ model PlayerUse {
   userId   String
   platform String   @db.VarChar(10) // WINDOWS | MAC | LINUX | DESKTOP | ANDROID
   version  String?  @db.VarChar(20)
-  uses     Int      @default(1)
+  uses     Int      @default(1) // ancien compteur (comptait chaque signal envoyé pendant la lecture) : plus lu, gardé pour ne pas supprimer de colonne au déploiement
+  plays    Int      @default(0) // films et épisodes lancés
   firstAt  DateTime @default(now())
   lastAt   DateTime @default(now())
 

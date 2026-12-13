@@ -65,7 +65,7 @@ export class PlayersService implements OnModuleInit {
     const totals: Record<string, { members: number; last7d: number }> = {};
     const week = Date.now() - 7 * 86_400_000;
     for (const r of rows) { const t = (totals[r.platform] ??= { members: 0, last7d: 0 }); t.members++; if (r.lastAt.getTime() > week) t.last7d++; }
-    return { totals, distinctMembers: new Set(rows.map((r) => r.userId)).size, items: rows.map((r) => ({ id: r.id, platform: r.platform, version: r.version, uses: r.uses, firstAt: r.firstAt, lastAt: r.lastAt, user: byId.get(r.userId) ?? { id: r.userId, username: '(supprimé)', avatarUrl: null } })) };
+    return { totals, distinctMembers: new Set(rows.map((r) => r.userId)).size, items: rows.map((r) => ({ id: r.id, platform: r.platform, version: r.version, plays: r.plays, firstAt: r.firstAt, lastAt: r.lastAt, user: byId.get(r.userId) ?? { id: r.userId, username: '(supprimé)', avatarUrl: null } })) };
   }
 
   private dir() { return process.env.PLAYER_DOWNLOADS_DIR ?? './storage/downloads'; }

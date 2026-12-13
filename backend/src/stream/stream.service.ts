@@ -72,12 +72,30 @@ export class StreamService {
   }
 
   /** Consommé une seule fois par le lecteur desktop : renvoie le .torrent personnalisé (base64) + le fichier choisi. */
-  /** Note qu'un membre se sert d'un lecteur (système et version lus dans le User-Agent) : une ligne par membre et par système. Ne fait jamais échouer une lecture. */
-  async recordPlayerUse(userId: string, userAgent?: string | null) {
+  /** Ce que chaque lecteur joue en ce moment (en mémoire) : sert à compter les lectures et à n'écrire que de temps en temps. */
+  private playing = new Map<string, { video: string; at: number; savedAt: number; version: string | null }>();
+
+  /**
+   * Note qu'un membre se sert d'un lecteur (système et version lus dans le User-Agent) : une ligne par membre et par système. Ne fait jamais échouer une lecture.
+   * Une « lecture » = un film ou un épisode lancé. Le lecteur envoie un signal toutes les quelques secondes pendant qu'il joue : ces signaux ne comptent
+   * pas, et la base n'est écrite qu'au changement de vidéo, puis toutes les 5 minutes. La même vidéo reprise après 30 minutes sans signal compte de nouveau.
+   */
+  async recordPlayerUse(userId: string, userAgent: string | null | undefined, video: string) {
     const p = playerFromUserAgent(userAgent);
     if (!p) return;
+    const key = `${userId}:${p.platform}`;
+    const now = Date.now();
+    const seen = this.playing.get(key);
+    const newPlay = !seen || seen.video !== video || now - seen.at > 30 * 60_000;
+    const save = newPlay || seen.version !== p.version || now - seen.savedAt > 5 * 60_000;
+    this.playing.set(key, { video, at: now, savedAt: save ? now : seen!.savedAt, version: p.version });
+    if (!save) return;
     try {
-      await this.prisma.playerUse.upsert({ where: { userId_platform: { userId, platform: p.platform } }, create: { userId, platform: p.platform, version: p.version }, update: { uses: { increment: 1 }, lastAt: new Date(), version: p.version } });
+      await this.prisma.playerUse.upsert({
+        where: { userId_platform: { userId, platform: p.platform } },
+        create: { userId, platform: p.platform, version: p.version, plays: 1 },
+        update: { ...(newPlay ? { plays: { increment: 1 } } : {}), lastAt: new Date(), version: p.version },
+      });
     } catch { /* statistique facultative */ }
   }
 
@@ -85,7 +103,7 @@ export class StreamService {
     const session = this.playSessions.get(token);
     if (!session || session.expiresAt < Date.now()) throw new NotFoundException('Lien de lecture invalide ou expiré : relance « Ouvrir dans le lecteur » depuis Seeduction.');
     this.playSessions.delete(token);
-    void this.recordPlayerUse(session.userId, userAgent);
+    void this.recordPlayerUse(session.userId, userAgent, `${session.torrentId}:${session.fileIndex}`);
     const [buffer, summary, kind] = await Promise.all([
       this.torrents.getDownloadFile(session.torrentId, session.userId, { viaStream: true, vod: session.vod, viewerId: session.viewerId }),
       this.torrents.getSummary(session.torrentId),
@@ -116,7 +134,7 @@ export class StreamService {
   async pingWatching(passkey: string, torrentId: string, positionSeconds?: number, durationSeconds?: number, fileIndex?: number, userAgent?: string, profileId?: string, playing?: boolean) {
     const user = await this.prisma.user.findUnique({ where: { passkey } });
     if (!user) return { ok: true };
-    void this.recordPlayerUse(user.id, userAgent);
+    void this.recordPlayerUse(user.id, userAgent, `${torrentId}:${Number.isInteger(fileIndex) && fileIndex! >= 0 ? fileIndex : 0}`);
 
     // Le statut ne reste que si le film avance : pause annoncée par l'application, ou position identique à l'envoi précédent
     // (les anciennes versions continuaient d'envoyer en pause ou application quittée).

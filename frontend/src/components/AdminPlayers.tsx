@@ -184,10 +184,11 @@ export function PlayerUsage() {
         <div className="panel act-tile"><div className="muted">Membres</div><div className="act-tile-value">{d.distinctMembers}</div></div>
         {Object.entries(d.totals).map(([k, t]: [string, any]) => <div key={k} className="panel act-tile"><div className="muted">{PLATFORM_LABEL[k] ?? k}</div><div className="act-tile-value">{t.members}</div><div className="muted" style={{ fontSize: 12 }}>{t.last7d} actif{t.last7d > 1 ? 's' : ''} sur 7 jours</div></div>)}
       </div>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>Une lecture = un film ou un épisode lancé ; le même, repris après 30 minutes d'arrêt, compte de nouveau. Le compteur est reparti à zéro : l'ancien comptait chaque signal envoyé pendant la lecture.</p>
       {d.items.length === 0 ? <p className="muted" style={{ margin: 0 }}>Personne n'a encore lu avec un lecteur (l'usage s'enregistre à chaque lecture depuis le lecteur).</p> : (
         <div style={{ overflowX: 'auto' }}>
           <table><thead><tr><th>Membre</th><th>Système</th><th>Version</th><th>Lectures</th><th>Dernière</th></tr></thead>
-            <tbody>{d.items.map((r: any) => <tr key={r.id}><td>{r.user.username}</td><td>{PLATFORM_LABEL[r.platform] ?? r.platform}</td><td className="muted">{r.version ?? '—'}</td><td>{r.uses}</td><td className="muted">{new Date(r.lastAt).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}</td></tr>)}</tbody></table>
+            <tbody>{d.items.map((r: any) => <tr key={r.id}><td>{r.user.username}</td><td>{PLATFORM_LABEL[r.platform] ?? r.platform}</td><td className="muted">{r.version ?? '—'}</td><td>{r.plays || '—'}</td><td className="muted">{new Date(r.lastAt).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' })}</td></tr>)}</tbody></table>
         </div>
       )}
     </div>

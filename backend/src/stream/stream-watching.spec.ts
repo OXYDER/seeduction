@@ -24,6 +24,29 @@ function setup(position: number | null, show = true) {
   return { ping, calls };
 }
 
+describe('compteur de lectures de Seeduction TV', () => {
+  it('les signaux envoyés pendant la lecture ne comptent pas, et la base n’est pas écrite à chacun', async () => {
+    jest.useFakeTimers();
+    const writes: any[] = [];
+    const service = Object.create(StreamService.prototype) as any;
+    service.prisma = { playerUse: { upsert: async (a: any) => { writes.push(a.update); } } };
+    service.playing = new Map();
+    const ua = 'Seeduction-Android/1.18.21';
+    const signals = async (video: string, count: number) => { for (let i = 0; i < count; i++) { await service.recordPlayerUse('u', ua, video); jest.advanceTimersByTime(10_000); } };
+    const plays = () => writes.filter((w) => w.plays).length;
+
+    await signals('film:0', 360); // une heure de lecture
+    expect(plays()).toBe(1);
+    expect(writes.length).toBeLessThanOrEqual(13);
+    await signals('serie:1', 3); // un épisode
+    expect(plays()).toBe(2);
+    jest.advanceTimersByTime(31 * 60_000);
+    await signals('serie:1', 1); // repris plus tard
+    expect(plays()).toBe(3);
+    jest.useRealTimers();
+  });
+});
+
 describe('statut « Regarde »', () => {
   it('s’affiche tant que la position avance', async () => {
     const { ping, calls } = setup(null);
