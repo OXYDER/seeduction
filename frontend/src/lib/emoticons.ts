@@ -3,47 +3,67 @@
  * tout le site) et à l'affichage des messages écrits avant. Une émoticône doit être seule, entre des espaces ou au bord du texte : une adresse, une heure
  * (1:30) ou un « http:/ » ne sont jamais touchés. « 8) » et « B) » sont laissés tels quels (listes numérotées), comme le texte collé et les blocs de code.
  */
-// Les émoticônes courantes, occidentales et japonaises (il n'existe pas de norme officielle). Volontairement absentes, parce qu'elles veulent souvent dire
-// autre chose : « 8) » « B) » (listes), « D: » « C: » (disques), « XP » (points d'expérience), « :3 » « :0 » « 0:3 » (chiffres, pointage), « %) » « *) ».
+// Le standard occidental (américain), d'après https://en.wikipedia.org/wiki/List_of_emoticons, plus quelques usages courants (^^, (y), kaomoji simples).
+// Volontairement absentes : celles qui veulent souvent dire autre chose sur ce site : « 8) » « B) » « *) » « %) » (listes, pourcentages), « D: » « C: » (disques),
+// « XP » « DX » « 8D » « s2 » « x3 » « =3 » « qq » (Windows XP, DirectX, saison 2, « ×3 », « quelques »), « 8-0 » « 0:3 » « =0 » (pointages) ; et les dessins sexuels.
 const GROUPS: [string, string][] = [
-  ['🙂', ':) :-) =) :] :-] =] :o)'],
+  ['🙂', ':) :-) =) :] :-] =] :} :-} :> :-> :^) :o)'],
   ['😄', ':)) :-))'],
   ['😃', ':D :-D =D'],
-  ['😆', 'xD XD Xd x) X) x-) X-)'],
+  ['😁', 'B^D'],
+  ['😆', 'xD XD Xd x-D X-D x) X) x-) X-)'],
   ['😅', "':) ':-) '=) ':D ':-D '=D ^^' ^_^'"],
   ['😂', ":'D :'-D"],
-  ['🥲', ":') :'-)"],
-  ['😉', ';) ;-) ;] ;-] ;^) ;D ;-D'],
+  ['🥲', `:') :'-) :"D`],
+  ['😉', ';) ;-) ;] ;-] ;^) ;> ;D ;-D *-) :-, ;3'],
   ['😊', '^^ ^_^ ^-^ n_n N_n'],
-  ['😇', 'O:) O:-) 0:) 0:-) O=) O:3 O:-3 0:-3 O;-) 0;-)'],
-  ['😈', '>:) >:-) >;) >=)'],
-  ['😎', '8-) B-) 8-D B-D'],
-  ['😛', ':P :-P :p :-p =P =p :Þ :-Þ :þ :-þ :b :-b'],
+  ['😇', 'O:) O:-) 0:) 0:-) O=) O:3 O:-3 0:-3 O;-) 0;-) 0;^)'],
+  ['😈', '>:) >:-) >;) >;-) >=) }:) }:-) 3:) 3:-) >;3'],
+  ['😼', '>:3'],
+  ['😺', ':3 :-3'],
+  ['😎', '8-) B-) 8-D B-D |;-)'],
+  ['😛', ':P :-P :p :-p =P =p :Þ :-Þ :þ :-þ :b :-b >:b'],
   ['😜', ';P ;p ;-P ;-p >:P'],
   ['😝', 'xP X-P x-p X-p'],
   ['😘', ':* :-* =* :^*'],
-  ['😮', ':O :o :-O :-o =O =o'],
-  ['😳', 'O_O o_o :$ =$'],
-  ['🤨', 'o_O O_o o.O O.o'],
-  ['😐', ':| :-| ._. .__.'],
+  ['😮', ':O :o :-O :-o :0 :-0 =O =o'],
+  ['😳', 'O_O o_o O-O o-o O_o o_O o.O O.o :$ =$ ://) ://3'],
+  ['😐', ':| :-|'],
   ['😑', '-_- -__- -___- =_= -.-'],
-  ['😕', String.raw`:/ :-/ :\ :-\ =/ =\ >:/ >:\ :L =L`],
-  ['😖', ':S :s :-S :-s'],
-  ['🙁', ':( :-( =( :[ :-[ =[ :c :C'],
-  ['😞', '>:['],
-  ['😢', ":'( :'-( ='( ;( ;-( T_T T-T T.T ;_;"],
+  ['😕', String.raw`:/ :-/ :\ :-\ =/ =\ >:/ >:\ :L =L :S :s :-S :-s`],
+  ['🤨', "':-| ':-l"],
+  ['😬', ':E'],
+  ['😏', ':-J'],
+  ['🙁', ':( :-( =( :[ :-[ =[ :c :-c :C :< :-< :{'],
+  ['😢', ":'( :'-( ='( :=( ;( ;-( T_T T-T T.T ;_; ;-;"],
   ['😭', ':(( :-(('],
-  ['😠', '>:( >:-( >:O :@ :-@'],
+  ['😔', 'v.v ._. ._.; .__.'],
+  ['😠', '>:( >:-( >:[ >:O :@ :-@ :-||'],
+  ['😨', "D:< D-':"],
   ['😣', '>_< >.<'],
-  ['😵', 'x_x X_X X_x #-) %-)'],
+  ['👀', '<_< >_> <.< >.>'],
+  ['😵', 'x_x X_X X_x x_X +_+ %-)'],
+  ['🥴', '#-)'],
+  ['🤒', ':-###.. :###..'],
   ['🤩', '*_* *-*'],
   ['🤑', '$_$'],
-  ['🤐', ':x :X :-x :-X =x =X :# :-# =#'],
+  ['🤐', ':x :X :-x :-X =x =X :# :-# =# :& :-&'],
   ['😌', 'u_u U_u'],
   ['😴', '|-)'],
   ['🥱', '|-O |-o'],
+  ['☠️', '8-X 8=X'],
+  ['🤓', '<:-|'],
+  ['🎅', '*<|:-)'],
+  ['🌹', "@};- @}->-- @}-;-'--- @>-->--"],
+  ['🐟', '><> <>< <*)))-{ ><(((*>'],
+  ['🐔', '~:>'],
+  ['🦀', 'V.v.V'],
+  ['🦈', '(^^^)'],
+  ['🩹', '(::[]::)'],
   ['🙌', String.raw`\o/ \O/ \0/ *\o/* *\O/* *\0/*`],
-  ['👋', 'o/ O/'],
+  ['👋', String.raw`o/ O/ \o`],
+  ['🫡', 'o7'],
+  ['🙏', String.raw`^5 o/\o`],
   ['❤️', '<3'],
   ['💔', String.raw`</3 <\3`],
   ['👍', '(y) (Y)'],
@@ -57,14 +77,14 @@ const emojiOf = (token: string): string | undefined => EMOTICONS.get(token.repla
 /** Toutes les émoticônes isolées d'un texte, pour l'affichage (le texte peut être déjà échappé pour le HTML : « &lt;3 », « :&#39;( »). */
 export function emojify(text: string): string {
   return text.replace(/(^|\s)(\S{2,16})(?=\s|$)/g, (all, before: string, token: string) => {
-    const emoji = emojiOf(token.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'"));
+    const emoji = emojiOf(token.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
     return emoji ? before + emoji : all;
   });
 }
 
 /** L'émoticône qui vient d'être tapée juste avant le curseur ; `spaced` : suivie de l'espace ou du retour à la ligne qui la termine. */
 function typed(before: string, spaced: boolean): { start: number; length: number; emoji: string } | null {
-  const m = before.match(spaced ? /(^|\s)(\S{2,8})(\s)$/ : /(^|\s)(\S{2,8})()$/);
+  const m = before.match(spaced ? /(^|\s)(\S{2,12})(\s)$/ : /(^|\s)(\S{2,12})()$/);
   const emoji = m && emojiOf(m[2]);
   if (!m || !emoji) return null;
   return { start: before.length - m[3].length - m[2].length, length: m[2].length, emoji };
