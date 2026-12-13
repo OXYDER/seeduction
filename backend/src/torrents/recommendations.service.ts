@@ -81,6 +81,11 @@ export class RecommendationsService {
     return data;
   }
 
+  /** Les rangées des fêtes en cours, comme des listes de torrents du site, sans le contenu masqué pour ce membre. */
+  async eventRows(rows: { key: string; title: string; ids: string[] }[]) {
+    return Promise.all(rows.map(async (r) => ({ key: r.key, title: r.title, items: await this.hydrate(r.ids.slice(0, 24).map((id) => ({ id, reason: '' }))) })));
+  }
+
   /** « Tendances du moment » : ce que les membres regardent ces derniers jours, avec les palmarès de TMDB (et Trakt) ; sans le contenu adulte masqué pour ce membre. */
   async trending(userId: string, limit = 18) {
     const [ranked, hidden] = await Promise.all([trendingRanking(this.prisma), this.adult.hiddenFor(userId)]);

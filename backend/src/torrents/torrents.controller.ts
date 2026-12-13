@@ -28,9 +28,11 @@ const attrFiltersOf = (query: Record<string, string>) => {
   return out;
 };
 
+import { EventPicksService } from './event-picks.service';
+
 @Controller('torrents')
 export class TorrentsController {
-  constructor(private torrentsService: TorrentsService, private recommendations: RecommendationsService, private trusted: TrustedUploadersService, private watch: WatchService) {}
+  constructor(private torrentsService: TorrentsService, private recommendations: RecommendationsService, private trusted: TrustedUploadersService, private watch: WatchService, private eventPicks: EventPicksService) {}
 
   /** Libellés et valeurs de tous les filtres de catégorie (fiche d'un torrent, édition). */
   @UseGuards(JwtAuthGuard)
@@ -127,6 +129,13 @@ export class TorrentsController {
   @Get('mine/recommended')
   recommended(@Query('basedOn') basedOn: string | undefined, @Query('limit') limit: string | undefined, @Request() req: any) {
     return this.recommendations.forUser(req.user.userId, { basedOn: basedOn || undefined, limit: limit ? Number(limit) : undefined });
+  }
+
+  /** Films et séries selon la fête en cours (accueil du site). */
+  @UseGuards(JwtAuthGuard)
+  @Get('mine/fetes')
+  async holidayRows() {
+    return this.recommendations.eventRows(await this.eventPicks.rows());
   }
 
   /** « Tendances du moment » : les contenus que les membres regardent le plus ces derniers jours. */

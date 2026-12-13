@@ -10,6 +10,7 @@ import { PrismaService } from '../common/prisma.service';
 import { AdultService } from '../adult/adult.service';
 import { StreamService } from '../stream/stream.service';
 import { RecommendationsService } from '../torrents/recommendations.service';
+import { EventPicksService } from '../torrents/event-picks.service';
 import { groupKeyOf, releaseTitle } from '../torrents/group-key';
 import { trendingRanking } from '../torrents/trending-source';
 import { episodeRefOf, matchingFile, pickAlternatives, type Alternative, type EpisodeRef } from '../common/utils/vod-switch';
@@ -180,8 +181,7 @@ export class VodService {
     private metadata: MetadataService,
     private gate: VodAdultService,
     private settings: SettingsService,
-    private torrents: TorrentsService,
-  ) {}
+    private torrents: TorrentsService, private eventPicks: EventPicksService) {}
 
   private genreMemo = createMemo(60_000, 12);
 
@@ -618,6 +618,14 @@ export class VodService {
     return (await this.cardsOf(scope, { ids, sort: 'seeders', limit })).items.sort((a, b) => at(a.id) - at(b.id));
   }
 
+  /** Les rangées des fêtes en cours (Noël...), dans ce que cet accueil a le droit de montrer. Une panne ici ne casse jamais l'accueil. */
+  private async holidayRails(scope: Scope): Promise<VodRail[]> {
+    try {
+      const rows = await this.eventPicks.rows();
+      return await Promise.all(rows.map(async (r) => ({ id: `fete-${r.key}`, title: r.title, items: await this.idsRail(scope, r.ids, 40) })));
+    } catch { return []; }
+  }
+
   /** Les affiches qui défilent en haut d'un accueil : des titres récents avec image et, de préférence, un synopsis ; la première change chaque jour. */
   private heroesOf(rows: CardRow[], xxx: boolean) {
     const withText = rows.filter((r) => (r.cover || r.backdrop) && r.overview);
@@ -658,6 +666,7 @@ export class VodService {
     await this.assertAccess(viewer.accountId);
     const scope = await this.publicScope(true);
     const get = (o: CardOpts) => this.cardsOf(scope, o);
+    const holidays = await this.holidayRails(scope);
     const [resume, mine, fresh, top, films, series, genres, sagas, watched, foryou, hot] = await Promise.all([
       this.resumeRail(viewer, false, true),
       this.myList(viewer, scope),
@@ -678,6 +687,7 @@ export class VodService {
     const heroes = this.heroesOf(fresh.rows, false);
     const rails: VodRail[] = [
       { id: 'continue', title: 'Continuer à regarder', items: resume },
+      ...holidays,
       { id: 'mylist', title: 'Ma liste', items: mine },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: suggested },
@@ -700,6 +710,7 @@ export class VodService {
     const get = (o: CardOpts) => this.cardsOf(scope, o);
     const idsRail = (ids: string[]) => this.idsRail(scope, ids);
 
+    const holidays = await this.holidayRails(scope);
     const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn, watched, hot] = await Promise.all([
       this.resumeRail(viewer, false),
       get({ sort: 'new', limit: 24 }),
@@ -732,6 +743,7 @@ export class VodService {
 
     const rails: VodRail[] = [
       { id: 'continue', title: 'Continuer à regarder', items: resumeItems },
+      ...holidays,
       { id: 'mylist', title: 'Ma liste', items: mine },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: await idsRail((foryou as any[]).map((x) => x.id).filter(Boolean)) },

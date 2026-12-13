@@ -15,6 +15,7 @@ export const HOME_SECTIONS: { id: string; icon: string; label: string; fixed?: b
   { id: 'actions', icon: '⚡', label: 'Actions rapides (Envoyer, Demander, Inviter, Mes seeds)' },
   { id: 'app', icon: '🎬', label: "Seeduction TV (ce qui joue, sur quel appareil)" },
   { id: 'featured', icon: '⭐', label: 'À la une (grande affiche en vedette)' },
+  { id: 'fetes', icon: '🎄', label: 'Films et séries selon la fête en cours' },
   { id: 'foryou', icon: '🎯', label: 'Téléchargements en cours, complétés et épisode suivant' },
   { id: 'moderation', icon: '🛡️', label: 'Modération (équipe)' },
   { id: 'strip', icon: '🎉', label: 'Niveau, badges, pot commun et freeleech' },

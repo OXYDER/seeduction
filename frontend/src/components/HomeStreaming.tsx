@@ -21,6 +21,7 @@ import { HOME_SECTIONS, orderIds, useHomeLayout } from '../lib/homeLayout';
 import HomeSection, { HomeBlock, HomeSectionsControls } from './HomeSection';
 import HomeTabs, { type HomeTab } from './HomeTabs';
 import ContinueWatching from './ContinueWatching';
+import HolidayRows from './HolidayRows';
 import UserLink from './UserLink';
 import { HomeComposer } from './Wall';
 import { HealthDot } from './TorrentBits';
@@ -365,6 +366,7 @@ export default function HomeStreaming() {
     { id: 'actions', node: <HomeActions canUpload={canUpload} /> },
     { id: 'app', node: <AppHome /> },
     { id: 'featured', node: heroNode, collapsible: false },
+    { id: 'fetes', node: <HolidayRows /> },
     { id: 'foryou', node: <ForYouGrid active={active} /> },
     { id: 'moderation', node: <ModerationRail /> },
     { id: 'strip', node: <HomeStrip /> },

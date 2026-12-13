@@ -1551,6 +1551,25 @@ export class MetadataService {
   }
 
   /** Certains animés (surtout les adultes) n'ont aucun genre « Animation » sur TMDB mais portent le mot-clé « anime » : à vérifier pour une œuvre japonaise sans genre d'animation. */
+  /** Les fiches TMDB (films ou séries) marquées d'au moins un de ces mots-clés, les plus populaires d'abord. Rien d'un membre n'est envoyé. */
+  async tmdbByKeywords(type: 'movie' | 'tv', keywords: string[], pages = 10): Promise<string[]> {
+    if (!this.tmdbKey || !keywords.length) return [];
+    const wanted: number[] = [];
+    for (const word of keywords) {
+      const res = await this.fetchJson(`${TMDB_API}/search/keyword?query=${encodeURIComponent(word)}&api_key=${this.tmdbKey}`, 'TMDB');
+      const hit = (res.results ?? []).find((k: { name?: string }) => String(k.name).toLowerCase() === word);
+      if (hit) wanted.push(hit.id);
+    }
+    if (!wanted.length) return [];
+    const out: string[] = [];
+    for (let page = 1; page <= pages; page++) {
+      const res = await this.fetchJson(`${TMDB_API}/discover/${type}?with_keywords=${wanted.join('|')}&sort_by=popularity.desc&include_adult=false&page=${page}&api_key=${this.tmdbKey}`, 'TMDB');
+      out.push(...(res.results ?? []).map((r: { id: number }) => String(r.id)));
+      if (page >= (res.total_pages ?? 1)) break;
+    }
+    return out;
+  }
+
   async tmdbIsAnime(type: 'movie' | 'tv', id: string): Promise<boolean> {
     if (!this.tmdbKey || !/^\d+$/.test(id)) return false;
     try {

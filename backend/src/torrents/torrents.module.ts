@@ -9,10 +9,12 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { TorrentFixesService } from './torrent-fixes.service';
 import { TorrentFixesController } from './torrent-fixes.controller';
 
+import { EventPicksService } from './event-picks.service';
+
 @Module({
   imports: [MetadataModule, TeamsModule, AdminModule, NotificationsModule],
   controllers: [TorrentsController, TorrentFixesController],
-  providers: [TorrentsService, RecommendationsService, TorrentFixesService],
-  exports: [TorrentsService, RecommendationsService],
+  providers: [TorrentsService, RecommendationsService, TorrentFixesService, EventPicksService],
+  exports: [TorrentsService, RecommendationsService, EventPicksService],
 })
 export class TorrentsModule {}
