@@ -87,11 +87,11 @@ export class RecommendationsService {
   }
 
   /** Tout le catalogue d'une fête, par pages ; null quand elle n'est pas en cours. */
-  async eventPage(row: { key: string; title: string; name: string; icon: string; ids: string[] } | undefined, page: number) {
+  async eventPage(row: { key: string; title: string; name: string; icon: string; all: string[] } | undefined, page: number) {
     if (!row) return null;
     const n = Math.max(1, Math.floor(page) || 1);
-    const items = await this.hydrate(row.ids.slice((n - 1) * 48, n * 48).map((id) => ({ id, reason: '' })));
-    return { key: row.key, title: row.title, name: row.name, icon: row.icon, total: row.ids.length, items };
+    const items = await this.hydrate(row.all.slice((n - 1) * 48, n * 48).map((id) => ({ id, reason: '' })));
+    return { key: row.key, title: row.title, name: row.name, icon: row.icon, total: row.all.length, items };
   }
 
   /** « Tendances du moment » : ce que les membres regardent ces derniers jours, avec les palmarès de TMDB (et Trakt) ; sans le contenu adulte masqué pour ce membre. */

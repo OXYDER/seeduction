@@ -39,7 +39,7 @@ export default function Holiday() {
       <header className="dc-head">
         <div>
           <h1>{info?.title ?? 'Fête'}</h1>
-          {info && <p className="muted">{info.total} titre{info.total > 1 ? 's' : ''} au catalogue</p>}
+          {info && <p className="muted">{info.total} torrent{info.total > 1 ? 's' : ''} · tous les épisodes des séries sont là, à la suite</p>}
         </div>
       </header>
       <CatalogTabs active={`fete-${key}`} />

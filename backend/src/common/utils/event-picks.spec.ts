@@ -1,5 +1,5 @@
 import { defaultEventConfig } from './event-themes';
-import { PICKS, activePicks, dailyOrder, matchesPick, type PickCandidate } from './event-picks';
+import { PICKS, activePicks, dailyOrder, matchesPick, withEpisodes, type EpisodeTorrent, type PickCandidate } from './event-picks';
 
 const cfg = defaultEventConfig();
 const keys = (day: string) => activePicks(new Date(`${day}T17:00:00Z`), cfg).map((p) => p.key);
@@ -53,5 +53,18 @@ describe('Rangées selon la fête', () => {
     const list = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }));
     expect(dailyOrder(list, 1)).toEqual(dailyOrder([...list].reverse(), 1));
     expect(dailyOrder(list, 1)).toHaveLength(6);
+  });
+});
+
+describe("Liste complète d’une fête : les épisodes des séries", () => {
+  const ep = (id: string, name: string, season: string | null = null, episode: string | null = null, seeders = 1): EpisodeTorrent => ({ id, ref: 'tmdb:7', name, season, episode, seeders });
+
+  it("met tous les épisodes à la suite, dans l’ordre, et laisse les films seuls", () => {
+    const episodes = [ep('e13', 'Calendrier.S02E13', '02', '13'), ep('e2', 'Calendrier.S02E02'), ep('pack', 'Calendrier.S02', '02', 'Saison complète'), ep('e1b', 'Calendrier.S01E01.720p'), ep('e1a', 'Calendrier.S01E01.1080p', null, null, 5)];
+    expect(withEpisodes([{ id: 'film', ref: null }, { id: 'e13', ref: 'tmdb:7' }], episodes)).toEqual(['film', 'e1a', 'e1b', 'pack', 'e2', 'e13']);
+  });
+
+  it("garde le titre choisi quand aucun épisode n’est trouvé", () => {
+    expect(withEpisodes([{ id: 'x', ref: 'tmdb:9' }], [])).toEqual(['x']);
   });
 });

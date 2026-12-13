@@ -3,6 +3,7 @@
  * Les sept fêtes qui ont un décor suivent les dates de l'administration (Événements) ; les autres ont leurs dates ici.
  */
 import { EventConfig, activeEvent, easterDate, localDate, windowFor, type EventId } from './event-themes';
+import { parseEpisode } from './vod';
 
 export interface PickDef {
   key: string;
@@ -108,6 +109,31 @@ export function matchesPick(def: PickDef, c: PickCandidate, tagged: ReadonlySet<
   const byText = !!def.text && def.text.test([c.title, c.originalTitle, c.overview].filter(Boolean).join(' \n '));
   if (!byKeyword && !byText && !hasAny(genres, def.genresEnough)) return false;
   return !def.needs || hasAny(genres, def.needs);
+}
+
+/** Un torrent d'une série : `ref` = « tmdb:123 », la fiche commune à tous ses épisodes. */
+export interface EpisodeTorrent { id: string; ref: string; name: string; season: string | null; episode: string | null; seeders: number }
+
+/** Saison puis épisode ; une intégrale ou une saison complète passe devant ses épisodes. */
+function place(t: EpisodeTorrent): [number, number] {
+  const read = parseEpisode(t.name);
+  const number = (v: string | null) => (v && /^\d+$/.test(v.trim()) ? Number(v) : null);
+  const season = number(t.season) ?? read?.season ?? (/\bS(\d{1,3})\b/i.exec(t.name) ? Number(/\bS(\d{1,3})\b/i.exec(t.name)![1]) : null);
+  return [season ?? 0, number(t.episode) ?? read?.episode ?? 0];
+}
+
+/**
+ * La liste complète d'une fête : les titres dans l'ordre de la sélection, et pour chaque série TOUS ses torrents, épisode après épisode
+ * (un titre sans fiche, ou un film, reste seul).
+ */
+export function withEpisodes(picked: { id: string; ref: string | null }[], episodes: EpisodeTorrent[]): string[] {
+  const bySeries = new Map<string, EpisodeTorrent[]>();
+  for (const e of episodes) bySeries.set(e.ref, [...(bySeries.get(e.ref) ?? []), e]);
+  return picked.flatMap((p) => {
+    const own = p.ref ? bySeries.get(p.ref) : undefined;
+    if (!own) return [p.id];
+    return [...own].sort((a, b) => { const [sa, ea] = place(a), [sb, eb] = place(b); return sa - sb || ea - eb || b.seeders - a.seeders || a.name.localeCompare(b.name); }).map((e) => e.id);
+  });
 }
 
 /** Un ordre qui change chaque jour (mais reste le même toute la journée) : la rangée ne montre pas toujours les mêmes affiches en premier. */

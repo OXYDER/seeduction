@@ -641,8 +641,9 @@ export class VodService {
   private async holidayRails(scope: Scope): Promise<VodRail[]> {
     try {
       const rows = await this.eventPicks.rows();
+      // Section Enfants : on cherche dans TOUTE la sélection (les 60 premiers, tous âges confondus, n'en laisseraient que quelques-uns)
       // « Voir tout » : la liste complète passe par le filtre « fete:… » de la navigation (les applications déjà installées le suivent aussi)
-      return await Promise.all(rows.map(async (r) => ({ id: `fete-${r.key}`, title: r.title, items: await this.idsRail(scope, r.ids.slice(0, 60), 40), more: { kind: scope.kids ? 'enfants' : undefined, genre: `fete:${r.key}`, sort: 'new' } })));
+      return await Promise.all(rows.map(async (r) => ({ id: `fete-${r.key}`, title: r.title, items: await this.idsRail(scope, scope.kids ? r.ids : r.ids.slice(0, 60), 40), more: { kind: scope.kids ? 'enfants' : undefined, genre: `fete:${r.key}`, sort: 'new' } })));
     } catch { return []; }
   }
 
