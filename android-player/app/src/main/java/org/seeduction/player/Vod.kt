@@ -352,6 +352,44 @@ object VodApi {
         Pair(itemsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
     }
 
+    // ---- la radio
+
+    private fun radioStationsOf(array: JSONArray?): List<RadioStation> = (0 until (array?.length() ?: 0)).mapNotNull { i ->
+        val o = array!!.optJSONObject(i) ?: return@mapNotNull null
+        fun text(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
+        val url = text("url")?.takeIf { playableStream(it) } ?: return@mapNotNull null
+        val genres = o.optJSONArray("genres")
+        RadioStation(
+            id = text("id") ?: return@mapNotNull null, name = text("name") ?: return@mapNotNull null, url = url, logo = text("logo")?.takeIf { it.startsWith("https://", true) && playableStream(it) },
+            countryCode = text("countryCode"), province = text("province"), city = text("city"),
+            genres = (0 until (genres?.length() ?: 0)).map { genres!!.optString(it) }, band = text("band") ?: "web",
+            frequency = if (o.isNull("frequency")) null else o.optDouble("frequency").takeIf { !it.isNaN() },
+        )
+    }
+
+    private fun radioPlacesOf(array: JSONArray?): List<RadioPlace> = (0 until (array?.length() ?: 0)).mapNotNull { i ->
+        val o = array!!.optJSONObject(i) ?: return@mapNotNull null
+        val code = o.optString("code").ifEmpty { return@mapNotNull null }
+        RadioPlace(code, o.optString("name").ifEmpty { code }, o.optInt("count"))
+    }
+
+    suspend fun radioHome(token: String): RadioHome = withContext(Dispatchers.IO) {
+        val o = call("/radio", token)
+        val genres = o.optJSONArray("genres")
+        RadioHome(o.optInt("total"), radioPlacesOf(o.optJSONArray("countries")), radioPlacesOf(o.optJSONArray("provinces")),
+            (0 until (genres?.length() ?: 0)).map { genres!!.optString(it) }, radioStationsOf(o.optJSONArray("favorites")))
+    }
+
+    suspend fun radioStations(token: String, params: Map<String, String?>, page: Int): Pair<List<RadioStation>, Boolean> = withContext(Dispatchers.IO) {
+        val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page"
+        val o = call("/radio/stations?$qs", token)
+        Pair(radioStationsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
+    }
+
+    suspend fun radioFavorite(token: String, id: String, on: Boolean) {
+        withContext(Dispatchers.IO) { call("/radio/favorites/" + SiteApi.enc(id), token, if (on) "PUT" else "DELETE") }
+    }
+
     /** Liste triée par nom : le nombre de titres et la première position de chaque lettre. */
     suspend fun letters(token: String, params: Map<String, String?>): VodLetters = withContext(Dispatchers.IO) {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) }

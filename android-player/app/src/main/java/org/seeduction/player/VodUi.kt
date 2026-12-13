@@ -233,6 +233,7 @@ private suspend fun AppCompatActivity.askLanguage(w: LanguageWarning, current: P
 /** La session de l'application n'est plus valable : retour à l'écran de connexion. */
 fun AppCompatActivity.sessionLost(e: Exception) {
     Prefs(this).vodToken = null
+    RadioService.stop(this)
     HockeyReminders.schedule(this)
     Opening.schedule(this)
     TvHome.clear(this)

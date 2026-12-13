@@ -165,6 +165,8 @@ class VodHomeActivity : AppCompatActivity() {
         i?.getStringExtra(EXTRA_TAB)?.let { tab ->
             i.removeExtra(EXTRA_TAB)
             if (tab == "hockey" && prefs.vodToken != null && hockeyVisible()) select(tab)
+            // La notification de la radio.
+            if (tab == "radio" && prefs.vodToken != null && !prefs.kids) select(tab)
         }
         // Une carte de la rangée « Seeduction TV » de l'accueil de la télé : sa fiche.
         i?.getStringExtra(EXTRA_OPEN_TITLE)?.let { id ->
@@ -360,6 +362,7 @@ class VodHomeActivity : AppCompatActivity() {
         val session = VodApi.familySelect(token, p.id, pin)
         VodApi.longSession(session, prefs)
         hockeyJob?.cancel(); avatarJob?.cancel()
+        RadioService.stop(this)
         AdultGate.lock()
         prefs.adultEnabled = false
         prefs.hockeyEnabled = false; prefs.hockeyPlan = "[]"; HockeyReminders.schedule(this)
@@ -424,12 +427,13 @@ class VodHomeActivity : AppCompatActivity() {
         if (tv) {
             bar.addView(ImageView(this).apply { setImageBitmap(Fx.logo(this@VodHomeActivity)) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(8) })
             // avec six onglets, le nom laisse sa place à l'avatar
-            if (listOf(kidsTabVisible(), hockeyVisible(), prefs.adultEnabled).count { it } < 2) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
+            if (listOf(kidsTabVisible(), hockeyVisible(), prefs.adultEnabled, !prefs.kids).count { it } < 2) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
         }
         val tabs = listOfNotNull(
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
             if (kidsTabVisible()) Triple("kids", "Enfants", R.drawable.ic_kids) else null,
             if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
+            if (!prefs.kids) Triple("radio", "Radio", R.drawable.ic_radio) else null,
             if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
@@ -438,7 +442,7 @@ class VodHomeActivity : AppCompatActivity() {
         if (tv) bar.setPadding(dp(if (tight) 28 else 40), dp(9), dp(if (tight) 24 else 32), dp(9))
         navItems = tabs.map { (key, name, ic) ->
             val img = ImageView(this).apply { setImageResource(ic); setColorFilter(Ui.MUTED); layoutParams = LinearLayout.LayoutParams(dp(if (tv) 20 else 23), dp(if (tv) 20 else 23)) }
-            val txt = label(name, if (tv) 12f else if (tabs.size > 6) 9.5f else 10.5f, Ui.MUTED, Ui.bold).apply { setPadding(if (tv) dp(if (tight) 6 else 8) else 0, if (tv) 0 else dp(2), 0, 0); gravity = Gravity.CENTER_HORIZONTAL }
+            val txt = label(name, if (tv) 12f else if (tabs.size > 7) 8.5f else if (tabs.size > 6) 9.5f else 10.5f, Ui.MUTED, Ui.bold).apply { setPadding(if (tv) dp(if (tight) 6 else 8) else 0, if (tv) 0 else dp(2), 0, 0); gravity = Gravity.CENTER_HORIZONTAL }
             val indicator = View(this)
             val item = LinearLayout(this).apply {
                 orientation = if (tv) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; contentDescription = name
@@ -496,6 +500,7 @@ class VodHomeActivity : AppCompatActivity() {
             "series" -> BrowseScreen(this, "serie", "Séries")
             "search" -> SearchScreen(this)
             "hockey" -> HockeyScreen(this)
+            "radio" -> RadioScreen(this)
             "kids" -> CatalogScreen(this, kids = true)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)

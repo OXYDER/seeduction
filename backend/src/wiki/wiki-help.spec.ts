@@ -62,6 +62,7 @@ describe('recherche sur le contenu réel', () => {
     ['puis-je utiliser un vpn', 'guide-vpn'],
     ['comment installer sur ma télé', 'guide-installer-sdtv'],
     ['comment brancher sonarr', 'guide-sonarr'],
+    ['écouter la radio', 'guide-radio'],
     ['référence api torznab', 'guide-api-reference'],
   ])('« %s »', (question, slug) => {
     expect(top(question)).toContain(slug);

@@ -286,7 +286,7 @@ class VodSettingsActivity : AppCompatActivity() {
             accountRows.add(divider())
             accountRows.add(action("Déconnecter le catalogue", "Il faudra un nouveau code d'association depuis le site.", Ui.TEXT) {
                 AlertDialog.Builder(this).setTitle("Déconnecter ?").setMessage("L'application oubliera ta session. Tes partages en cours ne sont pas touchés.")
-                    .setPositiveButton("Déconnecter") { _, _ -> prefs.vodToken = null; prefs.vodUser = null; prefs.forgetOpening(); Opening.schedule(this); Reachable.sync(this); HockeyReminders.schedule(this); TvHome.clear(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                    .setPositiveButton("Déconnecter") { _, _ -> RadioService.stop(this); prefs.vodToken = null; prefs.vodUser = null; prefs.forgetOpening(); Opening.schedule(this); Reachable.sync(this); HockeyReminders.schedule(this); TvHome.clear(this); startActivity(Intent(this, VodHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                     .setNegativeButton("Annuler", null).show()
             })
             accountRows.add(divider())

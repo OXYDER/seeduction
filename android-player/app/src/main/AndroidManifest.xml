@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- La radio continue avec l'écran éteint -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Lecture lancée depuis le site quand l'application est en arrière-plan : notification plein écran, et ouverture directe si l'utilisateur l'autorise -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -115,6 +117,7 @@
         </provider>
 
         <service android:name=".TorrentService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <service android:name=".ReachableService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Écoute des lectures lancées par le membre depuis le site (télécommande à distance)" />

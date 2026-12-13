@@ -66,6 +66,7 @@ class LiveActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Journal.init(this)
+        RadioService.stop(this)
         setContentView(R.layout.activity_live)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         video = findViewById(R.id.video); bar = findViewById(R.id.bar); loading = findViewById(R.id.loading)

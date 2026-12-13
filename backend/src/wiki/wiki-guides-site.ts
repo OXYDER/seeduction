@@ -676,6 +676,31 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Le code Downloader ne mène nulle part : vérifie les sept chiffres, puis la connexion Internet de la télé. Sinon, écris au [url=/support]Support[/url].`,
     },
     {
+      title: 'La radio dans Seeduction TV',
+      slug: 'guide-radio',
+      keywords: 'radio, radios, stations, fm, am, internet, québec, musique, écouter, favoris, fréquence, indicatif, genres, pays, écran éteint, arrière-plan',
+      content:
+        `La radio dans Seeduction TV\n` +
+        `L'onglet [b]Radio[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les stations du monde entier, le Québec d'abord. Il faut la version 1.25 de l'application ou plus récente.\n` +
+        `\n` +
+        `[b]Trouver une station[/b]\n` +
+        `• [b]Le lieu[/b] : Québec, tout le Canada, une province, le monde entier ou un pays.\n` +
+        `• [b]FM, AM ou Internet[/b] : les trois boutons filtrent la liste. Une station dont la fréquence n'est pas connue est rangée sous « Internet ».\n` +
+        `• [b]Genre[/b] : pop, rock, classique, jazz, country, nouvelles, sports…\n` +
+        `• [b]Recherche[/b] : un nom, une ville, un indicatif (CKOI) ou une fréquence (96,9). Elle porte sur le monde entier.\n` +
+        `\n` +
+        `[b]Écouter[/b]\n` +
+        `• [b]Un appui[/b] sur une station la fait jouer ; la barre « à l'écoute » permet de mettre en pause ou d'arrêter.\n` +
+        `• [b]La radio continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (pause, arrêter). Elle se tait dès qu'une vidéo démarre.\n` +
+        `• [b]Favoris[/b] : un appui long sur une station (ou l'étoile de la barre) la garde dans « ★ Favoris ». Chaque profil a les siens.\n` +
+        `\n` +
+        `[b]Bon à savoir[/b]\n` +
+        `• Les stations viennent d'une base communautaire ; au Canada, les fréquences viennent de la base officielle du gouvernement. La liste se met à jour chaque lundi.\n` +
+        `• Une station peut être muette ou mal décrite : dis-le au [url=/support]Support[/url], l'équipe peut la corriger.\n` +
+        `• Le son vient [b]directement de la station[/b], qui voit donc l'adresse IP de ton appareil, comme avec n'importe quelle radio en ligne.\n` +
+        `• La radio a les mêmes accès que le reste de Seeduction TV. Elle n'est pas offerte sur un profil « enfant seulement ».`,
+    },
+    {
       title: 'Seeduction TV (SDTV) : films et séries sur Android et télé',
       slug: 'guide-cinema',
       supersedes: ['guide-lecteur', 'installer-le-lecteur', 'fonctionnement-du-lecteur'],

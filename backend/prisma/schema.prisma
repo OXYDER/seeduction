@@ -3022,3 +3022,46 @@ model UsageStat {
 
   @@id([day, kind, key])
 }
+
+/// Seeduction TV, section Radio : une ligne par station. `source` garde la fiche venue de la base communautaire ; les champs nommés
+/// dans `locked` ont été corrigés à la main par l'équipe et ne sont plus jamais écrasés par une mise à jour.
+model RadioStation {
+  id          String   @id @db.VarChar(40) // identifiant Radio Browser, ou « m-… » pour une station ajoutée à la main
+  manual      Boolean  @default(false)
+  name        String   @db.VarChar(100)
+  search      String   @db.VarChar(400) // texte de recherche sans accents (nom, indicatif, ville, genres, fréquence)
+  url         String   @db.VarChar(600)
+  urlKey      String   @db.VarChar(600)
+  logo        String?  @db.VarChar(600)
+  homepage    String?  @db.VarChar(400)
+  countryCode String?  @db.VarChar(2)
+  province    String?  @db.VarChar(60) // code de province au Canada (QC...), sinon région telle que déclarée
+  city        String?  @db.VarChar(60)
+  languages   String[]
+  genres      String[]
+  codec       String?  @db.VarChar(20)
+  bitrate     Int      @default(0)
+  band        String   @default("web") @db.VarChar(3) // fm | am | web
+  frequency   Float?
+  callSign    String?  @db.VarChar(12)
+  popularity  Int      @default(0)
+  hidden      Boolean  @default(false) // cachée par l'équipe
+  offline     Boolean  @default(false) // ne répond plus, ou retirée de la base communautaire
+  locked      String[]
+  source      Json?
+  hash        String?  @db.VarChar(40)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([countryCode, province])
+  @@index([popularity])
+}
+
+model RadioFavorite {
+  userId    String // le profil (chacun ses favoris)
+  stationId String   @db.VarChar(40)
+  createdAt DateTime @default(now())
+
+  @@id([userId, stationId])
+}
+

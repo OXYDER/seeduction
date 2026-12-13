@@ -18,5 +18,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
   imports: [JwtModule.register({ secret: jwtSecret(), signOptions: { expiresIn: '7d' } }), StreamModule, TorrentsModule, CoversModule, MetadataModule, NotificationsModule],
   controllers: [VodController],
   providers: [VodService, VodLiveService, EpisodeInfoService, VodSegmentsService, VodAdultService, VodStallService],
+  exports: [VodService],
 })
 export class VodModule {}

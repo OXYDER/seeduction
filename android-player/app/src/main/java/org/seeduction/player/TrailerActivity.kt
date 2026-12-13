@@ -28,6 +28,7 @@ class TrailerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val key = intent.getStringExtra(EXTRA_KEY)?.takeIf { Regex("^[\\w-]{6,20}$").matches(it) } ?: run { finish(); return }
+        RadioService.stop(this)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val w = WebView(this)
         web = w

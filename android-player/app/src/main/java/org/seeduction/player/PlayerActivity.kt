@@ -148,6 +148,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Journal.init(this)
+        RadioService.stop(this) // la radio se tait dès qu'une vidéo démarre
         RemotePlay.dismiss(this) // lecture lancée depuis le site : la notification n'a plus lieu d'être
         setContentView(R.layout.activity_player)
         WindowCompat.setDecorFitsSystemWindows(window, false)

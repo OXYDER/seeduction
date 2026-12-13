@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.25.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Nouvel onglet Radio : les stations du monde entier, le Québec d'abord, avec les filtres FM, AM et Internet, les genres, la recherche et tes favoris.",
+      "La radio continue avec l'écran éteint ou dans une autre application, avec une notification pour la mettre en pause ou l'arrêter."
+    ]
+  },
+  {
     "version": "1.24.1",
     "date": "2026-12-13",
     "notes": [
