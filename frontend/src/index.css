@@ -4301,6 +4301,10 @@ button.hl-cash:disabled { opacity: 0.45; filter: grayscale(0.5); }
 .cw-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255, 255, 255, 0.25); }
 .cw-bar > span { display: block; height: 100%; background: var(--gold, #e0b84a); }
 .cw-badge { position: absolute; left: 6px; bottom: 6px; right: 6px; text-align: center; font-size: 11px; font-weight: 800; padding: 3px 4px; border-radius: 6px; background: var(--gold, #e0b84a); color: #14110a; }
+.cw-ep { position: absolute; left: 6px; bottom: 11px; z-index: 1; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; letter-spacing: .02em; line-height: 1.4; background: rgba(8, 10, 22, 0.85); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22); pointer-events: none; }
+.cw-time { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cw-time b { font-weight: 800; }
+.cw-total { opacity: .6; }
 .cw-info { display: grid; gap: 1px; min-width: 0; }
 .cw-title { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cw-card.playing .cw-poster { border-color: var(--gold, #e0b84a); box-shadow: 0 0 0 1px var(--gold, #e0b84a), 0 0 18px rgba(224, 184, 74, 0.35); }

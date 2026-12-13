@@ -10,7 +10,10 @@ import { thumb } from '../lib/thumb';
 interface ResumeItem { torrentId: string; title: string; name: string; cover: string | null; fileIndex: number; season: number | null; episode: number | null; positionSeconds: number; durationSeconds: number | null; percent: number | null; playingNow?: boolean }
 interface NextItem { torrentId: string; title: string; name: string; cover: string | null; season: number; episode: number; afterEpisode: number }
 
-const ep = (s: number | null, e: number | null) => (s != null && e != null ? `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}` : '');
+/** « S4 · É2 », posé sur la pochette. */
+const ep = (s: number | null, e: number | null) => (s != null && e != null ? `S${s} · É${e}` : '');
+/** « 31 min », « 1 h 05 ». */
+const span = (seconds: number) => { const m = Math.max(1, Math.round(seconds / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
 
 /** Accueil : « Continuer à regarder » (reprendre là où Seeduction TV s'est arrêté) et « Épisode suivant » des séries dont le dernier épisode est terminé. N'affiche rien s'il n'y a rien à reprendre. */
 export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = {}) {
@@ -64,20 +67,26 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
                 <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title={`${paused ? 'Lecture en pause' : 'Lecture en cours'}${dev ? ` sur ${deviceLabel(dev)}` : ' dans Seeduction TV'}`} aria-label={`${t.title} : ${paused ? 'lecture en pause' : 'en cours de lecture'}`}>
                   {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-wave" aria-hidden><i /><i /></span>
+                  {ep(t.season, t.episode) && <span className="cw-ep">{ep(t.season, t.episode)}</span>}
                   <span className="cw-live">{paused ? <span aria-hidden>⏸</span> : <span className="cw-eq" aria-hidden><b /><b /><b /><b /></span>}{paused ? 'Lecture en pause' : 'En cours de lecture'}</span>
                   {t.durationSeconds ? <span className="cw-bar"><span style={{ width: `${Math.min(99, Math.round(((t.positionSeconds + live(t)) / t.durationSeconds) * 100))}%` }} /></span> : null}
                 </Link>
               ) : (
-                <button type="button" className="cw-poster" onClick={() => resume(t)} title="Reprendre dans Seeduction TV" aria-label={`Reprendre ${t.title}`}>
+                <button type="button" className="cw-poster" onClick={() => resume(t)} title="Reprendre dans Seeduction TV" aria-label={`Reprendre ${t.title} ${ep(t.season, t.episode)}`.trim()}>
                   {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
                   <span className="cw-play" aria-hidden>▶</span>
+                  {ep(t.season, t.episode) && <span className="cw-ep">{ep(t.season, t.episode)}</span>}
                   {t.percent != null && <span className="cw-bar"><span style={{ width: `${t.percent}%` }} /></span>}
                 </button>
               )}
               <div className="cw-info">
                 <Link to={`/torrents/${t.torrentId}`} title={t.name} className="cw-title">{t.title}</Link>
                 {dev && t.playingNow && <small className="cw-dev" title={`Appareil : ${deviceLabel(dev)}`}><span aria-hidden>{KIND_ICON[dev.kind] ?? '📱'}</span> {deviceLabel(dev)}</small>}
-                <small className={t.playingNow ? 'cw-now' : 'muted'}>{ep(t.season, t.episode)}{ep(t.season, t.episode) ? ' · ' : ''}{t.playingNow ? (paused ? 'en pause : ' : 'en lecture : ') : 'à '}{formatClock(t.positionSeconds + live(t))}{t.durationSeconds ? ` / ${formatClock(t.durationSeconds)}` : ''}</small>
+                <small className={t.playingNow ? 'cw-time cw-now' : 'cw-time muted'} title={`À ${formatClock(t.positionSeconds + live(t))}${t.durationSeconds ? ` sur ${formatClock(t.durationSeconds)}` : ''}`}>
+                  {t.durationSeconds
+                    ? <><span>Reste <b>{span(t.durationSeconds - t.positionSeconds - live(t))}</b></span><span className="cw-total">{span(t.durationSeconds)}</span></>
+                    : <span>À {formatClock(t.positionSeconds + live(t))}</span>}
+                </small>
               </div>
               {!t.playingNow && <button type="button" className="cw-x" onClick={() => forget(t)} title="Retirer de cette liste" aria-label={`Retirer ${t.title}`}>✕</button>}
             </div>
@@ -86,11 +95,11 @@ export default function ContinueWatching({ hideNext }: { hideNext?: boolean } = 
             <div key={t.torrentId} className="cw-card">
               <Link to={`/torrents/${t.torrentId}`} className="cw-poster" title={t.name}>
                 {t.cover ? <img src={thumb(t.cover, 420)} alt="" loading="lazy" /> : <span className="cw-noimg">🎬</span>}
-                <span className="cw-badge">Épisode suivant</span>
+                <span className="cw-ep">{ep(t.season, t.episode)}</span>
               </Link>
               <div className="cw-info">
                 <Link to={`/torrents/${t.torrentId}`} title={t.name} className="cw-title">{t.title}</Link>
-                <small className="muted">{ep(t.season, t.episode)} disponible</small>
+                <small className="muted">Épisode suivant</small>
               </div>
             </div>
           ))}

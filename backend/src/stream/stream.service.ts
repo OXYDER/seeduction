@@ -7,6 +7,8 @@ import { PrismaService } from '../common/prisma.service';
 import { readStored } from '../common/utils/skip-segments';
 import { MIN_EPISODE_SECONDS, classifyPlayed, nextEpisodes, numOf, numVariants, pickRelease, seriesTitleOf } from '../common/utils/watch-progress';
 import { episodeRefOf, sameEpisode } from '../common/utils/vod-switch';
+import { parseEpisode, videoFiles } from '../common/utils/vod';
+import { releaseTitle } from '../torrents/group-key';
 
 // webtorrent 3.x est en ESM pur (Node 22 et plus) : on le charge à la demande avec un import() dynamique, que TypeScript ne transforme pas en require().
 // eslint-disable-next-line @typescript-eslint/no-implied-eval
@@ -282,11 +284,22 @@ export class StreamService {
       if (kind === 'resume') {
         if (seriesKey) resumeSeries.add(seriesKey);
         resume.push({ playingNow,
-          torrentId: t.id, name: t.name, title: seriesKey ? seriesTitleOf(t.name) : t.name, cover: t.coverImage, category: t.category?.name ?? null, fileIndex: r.fileIndex,
+          torrentId: t.id, name: t.name, title: seriesKey ? seriesTitleOf(t.name) : releaseTitle(t.name), cover: t.coverImage, category: t.category?.name ?? null, fileIndex: r.fileIndex,
           season: numOf(t.season), episode: numOf(t.episode), positionSeconds: r.positionSeconds, durationSeconds: r.durationSeconds,
           percent: r.durationSeconds ? Math.min(99, Math.round((r.positionSeconds / r.durationSeconds) * 100)) : null, updatedAt: r.updatedAt,
         });
       } else finishedSeries.push(r);
+    }
+
+    // La pochette porte le numéro de l'épisode : pour ceux dont la fiche ne le dit pas (saison complète...), on le lit dans le nom du fichier.
+    const unnumbered = resume.filter((x) => x.season === null || x.episode === null);
+    if (unnumbered.length) {
+      const lists = await this.prisma.torrent.findMany({ where: { id: { in: unnumbered.map((x) => x.torrentId) } }, select: { id: true, fileList: true } });
+      for (const x of unnumbered) {
+        const file = videoFiles(lists.find((l) => l.id === x.torrentId)?.fileList).find((f) => f.index === x.fileIndex);
+        const found = parseEpisode(file?.path ?? '') ?? parseEpisode(x.name);
+        if (found) Object.assign(x, { season: found.season, episode: found.episode, title: seriesTitleOf(x.name) });
+      }
     }
 
     // Point de départ de chaque série : le dernier épisode terminé à l'écran OU le plus avancé des épisodes téléchargés (le suivant est ce qu'il ne faut pas manquer).
