@@ -9,7 +9,7 @@ interface Show {
 interface Status {
   configured: boolean; running: { job: string; step: string; startedAt: string } | null;
   last: { finishedAt: string; job: string; added: number; episodes: number; offline: number; checked: number; error: string | null } | null;
-  total: number; quebec: number; hidden: number; offline: number; manual: number; guesses: number; episodes: number; categories: string[];
+  total: number; quebec: number; hidden: number; offline: number; manual: number; guesses: number; waiting: number; episodes: number; categories: string[];
 }
 interface Found { piId: number; title: string; author: string | null; image: string | null; language: string | null; episodeCount: number }
 
@@ -203,11 +203,11 @@ export default function AdminPodcasts() {
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <h2 style={{ margin: 0 }}>🎙️ Balados de Seeduction TV</h2>
-        <p className="muted" style={{ margin: 0 }}>Le répertoire garde les balados d’ici, les favoris des membres et ce que tu ajoutes. Les nouveaux épisodes et les liens sont vérifiés chaque nuit à 3 h 30 ; le lundi, on cherche aussi de nouveaux balados québécois. Ce que tu corriges à la main n’est jamais écrasé.</p>
+        <p className="muted" style={{ margin: 0 }}>Le répertoire garde les balados d’ici, les favoris des membres et ce que tu ajoutes. Les nouveaux épisodes et les liens sont vérifiés chaque nuit à 3 h 30 ; le lundi, on cherche aussi de nouveaux balados québécois dans Podcast Index, puis dans le répertoire d’Apple. Ce que tu corriges à la main n’est jamais écrasé.</p>
         <KeyForm configured={status.configured} onSaved={() => done('✓ Clé enregistrée')} />
-        {status.total === 0 ? <p style={{ margin: 0, fontWeight: 700 }}>Le répertoire est vide : {status.configured ? 'lance « Chercher de nouveaux balados québécois » (cela peut prendre une demi-heure la première fois).' : 'saisis d’abord ta clé.'}</p> : (
+        {status.total === 0 ? <p style={{ margin: 0, fontWeight: 700 }}>Le répertoire est vide : {status.configured ? 'lance « Chercher de nouveaux balados québécois » (cela peut être long la première fois).' : 'saisis d’abord ta clé.'}</p> : (
           <div>{n(status.total)} balados, dont {n(status.quebec)} d’ici · {n(status.episodes)} épisodes
-            <div className="muted">{n(status.guesses)} « d’ici » à confirmer · {n(status.offline)} dont le lien ne répond plus · {n(status.hidden)} cachés · {n(status.manual)} ajoutés par leur adresse</div>
+            <div className="muted">{n(status.guesses)} « d’ici » à confirmer · {n(status.offline)} dont le lien ne répond plus · {n(status.waiting)} sans épisodes · {n(status.hidden)} cachés · {n(status.manual)} ajoutés par leur adresse</div>
           </div>
         )}
         {status.running ? <div style={{ color: 'var(--gold-bright)' }}>⏳ Mise à jour en cours ({status.running.job}) : {status.running.step}…</div>
@@ -232,7 +232,7 @@ export default function AdminPodcasts() {
           <select value={filters.view} onChange={(e) => change({ view: e.target.value })}><option value="qc">D’ici</option><option value="">Tout le répertoire</option></select>
           <select value={filters.category} onChange={(e) => change({ category: e.target.value })}><option value="">Toutes les catégories</option>{status.categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           <select value={filters.kind} onChange={(e) => change({ kind: e.target.value })}><option value="">Audio et vidéo</option><option value="audio">Audio</option><option value="video">Vidéo</option></select>
-          <select value={filters.state} onChange={(e) => change({ state: e.target.value, view: e.target.value === 'other' ? '' : filters.view })}><option value="">Tous les états</option><option value="guess">« D’ici » à confirmer</option><option value="other">Pas d’ici</option><option value="offline">Lien mort</option><option value="hidden">Cachés</option><option value="manual">Ajoutés par leur adresse</option></select>
+          <select value={filters.state} onChange={(e) => change({ state: e.target.value, view: e.target.value === 'other' ? '' : filters.view })}><option value="">Tous les états</option><option value="guess">« D’ici » à confirmer</option><option value="other">Pas d’ici</option><option value="offline">Lien mort</option><option value="empty">Sans épisodes (à approuver)</option><option value="hidden">Cachés</option><option value="manual">Ajoutés par leur adresse</option></select>
         </div>
         {list && <div className="muted">{n(list.count)} balado{list.count > 1 ? 's' : ''}</div>}
         {list?.items.map((s) => (

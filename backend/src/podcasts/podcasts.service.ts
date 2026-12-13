@@ -13,7 +13,9 @@ const STALE_MS = 6 * 3600_000;
 const KIDS_REFUSAL = 'Les balados ne sont pas offerts sur ce profil.';
 const CARD = { id: true, title: true, author: true, image: true, language: true, categories: true, video: true, explicit: true, quebec: true, episodeCount: true, lastEpisodeAt: true, offline: true } as const;
 const ORDER = [{ lastEpisodeAt: { sort: 'desc' as const, nulls: 'last' as const } }, { title: 'asc' as const }, { id: 'asc' as const }];
-const SHOWN = { hidden: false, offline: false };
+// Les membres ne voient pas les balados lus sans aucun épisode (lien en panne, ou hébergeur inconnu pas encore approuvé).
+const SHOWN = { hidden: false, offline: false, OR: [{ checkedAt: null }, { episodeCount: { gt: 0 } }] };
+const EMPTY = { checkedAt: { not: null }, episodeCount: 0 };
 
 export interface PodcastFilters { view?: string; q?: string; category?: string; kind?: string; state?: string; page?: string }
 
@@ -175,7 +177,7 @@ export class PodcastsService {
   // ------------------------------------------------------------------ Admin > Balados
 
   async status() {
-    const [configured, total, quebec, hidden, offline, manual, guesses, episodes, last] = await Promise.all([
+    const [configured, total, quebec, hidden, offline, manual, guesses, waiting, episodes, last] = await Promise.all([
       this.index.configured(),
       this.prisma.podcast.count(),
       this.prisma.podcast.count({ where: { quebec: true } }),
@@ -183,10 +185,11 @@ export class PodcastsService {
       this.prisma.podcast.count({ where: { offline: true } }),
       this.prisma.podcast.count({ where: { manual: true } }),
       this.prisma.podcast.count({ where: { quebecWhy: 'indice' } }),
+      this.prisma.podcast.count({ where: EMPTY }),
       this.prisma.podcastEpisode.count(),
       this.sync.last(),
     ]);
-    return { configured, running: this.sync.running, last, total, quebec, hidden, offline, manual, guesses, episodes, categories: PODCAST_CATEGORIES };
+    return { configured, running: this.sync.running, last, total, quebec, hidden, offline, manual, guesses, waiting, episodes, categories: PODCAST_CATEGORIES };
   }
 
   async adminList(filters: PodcastFilters) {
@@ -196,6 +199,7 @@ export class PodcastsService {
     else if (filters.state === 'manual') where.manual = true;
     else if (filters.state === 'guess') where.quebecWhy = 'indice';
     else if (filters.state === 'other') where.quebec = false;
+    else if (filters.state === 'empty') Object.assign(where, EMPTY);
     const page = pageOf(filters.page);
     const [items, count] = await Promise.all([
       this.prisma.podcast.findMany({ where, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE }),

@@ -182,8 +182,34 @@ export function parseFeed(xml: string, max: number): Feed | null {
 // ------------------------------------------------------------------ fiches
 
 export interface Show {
-  piId: number | null; feedUrl: string; title: string; author: string | null; description: string | null; image: string | null; link: string | null;
+  piId: number | null; itunesId: number | null; feedUrl: string; title: string; author: string | null; description: string | null; image: string | null; link: string | null;
   language: string | null; categories: string[]; explicit: boolean;
+}
+
+/** Un numéro Apple utilisable (la colonne est un entier de 32 bits). */
+const appleNumber = (value: unknown): number | null => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : null;
+};
+
+/** Un résultat de la recherche d'Apple, mis au propre ; null s'il ne peut pas servir. Apple ne donne ni la langue ni la description. */
+export function showOfApple(r: any): Show | null {
+  const feedUrl = safeUrl(r?.feedUrl);
+  const title = line(r?.collectionName, 200);
+  if (!feedUrl || !title) return null;
+  return {
+    piId: null,
+    itunesId: appleNumber(r.collectionId),
+    feedUrl,
+    title,
+    author: line(r.artistName, 150) || null,
+    description: null,
+    image: safeUrl(r.artworkUrl600, true),
+    link: null,
+    language: null,
+    categories: categoriesOf(Array.isArray(r.genres) ? r.genres : []),
+    explicit: r.collectionExplicitness === 'explicit',
+  };
 }
 
 /** Une fiche de Podcast Index, mise au propre ; null si elle ne peut pas servir. */
@@ -195,6 +221,7 @@ export function showOf(feed: any): Show | null {
   const categories = feed?.categories && typeof feed.categories === 'object' ? Object.values(feed.categories) : [];
   return {
     piId,
+    itunesId: appleNumber(feed.itunesId),
     feedUrl,
     title,
     author: line(feed.author || feed.ownerName, 150) || null,

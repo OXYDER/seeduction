@@ -4,7 +4,8 @@ import { PrismaService } from '../common/prisma.service';
 import { safeUrl } from '../radio/radio-clean';
 import { assertPublicHost } from '../importer/net-guard';
 import { SettingsService } from '../settings/settings.service';
-import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, knownHost, parseFeed, podcastId, quebecOf, showOf, showSearch } from './podcast-clean';
+import { searchApple } from './apple-search';
+import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, knownHost, parseFeed, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
 import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
 
 /** Épisodes gardés par balado. */
@@ -31,6 +32,8 @@ const broken = (feed: any): boolean => Number(feed.dead) === 1 || Number(feed.la
 export class PodcastSyncService {
   private readonly log = new Logger('Balados');
   running: { job: string; step: string; startedAt: string } | null = null;
+  /** Apple limite le nombre de recherches par minute : on les espace. */
+  applePause = 3500;
   onDone: () => void = () => {};
 
   constructor(private prisma: PrismaService, private settings: SettingsService, private index: PodcastIndexService) {}
@@ -84,10 +87,11 @@ export class PodcastSyncService {
 
   // ------------------------------------------------------------------ découverte
 
-  /** Ajoute une fiche si elle n'est pas déjà là (même adresse ou même numéro Podcast Index). Renvoie son identifiant. */
+  /** Ajoute une fiche si elle n'est pas déjà là (même adresse, même numéro Podcast Index ou même numéro Apple). Renvoie son identifiant. */
   async store(show: Show, over: { quebecWhy?: string | null; trusted?: boolean; manual?: boolean } = {}): Promise<{ id: string; added: boolean }> {
     const id = podcastId(show.feedUrl);
-    const known = await this.prisma.podcast.findFirst({ where: { OR: [{ id }, ...(show.piId ? [{ piId: show.piId }] : [])] }, select: { id: true } });
+    const same: any[] = [{ id }, ...(show.piId ? [{ piId: show.piId }] : []), ...(show.itunesId ? [{ itunesId: show.itunesId }] : [])];
+    const known = await this.prisma.podcast.findFirst({ where: { OR: same }, select: { id: true } });
     if (known) return { id: known.id, added: false };
     const why = over.quebecWhy !== undefined ? over.quebecWhy : quebecOf(show);
     await this.prisma.podcast.create({
@@ -96,10 +100,23 @@ export class PodcastSyncService {
     return { id, added: true };
   }
 
+  /** Podcast Index, puis Apple en complément ; les nouveaux venus reçoivent leurs épisodes même si l'une des deux sources a échoué. */
   private async discover(done: Counters): Promise<void> {
+    let failure: unknown = null;
+    if (await this.index.configured()) {
+      try { await this.discoverIndex(done); } catch (e) { failure = e; }
+    }
+    try { await this.discoverApple(done); } catch (e) { failure ??= e; }
+    // Les nouveaux venus : ils n'ont pas encore d'épisodes.
+    const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null }, select: { id: true } });
+    await this.refreshIds(fresh.map((p) => p.id), done);
+    if (failure) throw failure;
+  }
+
+  private async discoverIndex(done: Counters): Promise<void> {
     let failed = 0;
     for (const [i, q] of QC_SEARCHES.entries()) {
-      this.step(`Recherche ${i + 1} sur ${QC_SEARCHES.length} : « ${q} »`);
+      this.step(`Podcast Index, recherche ${i + 1} sur ${QC_SEARCHES.length} : « ${q} »`);
       let found: any[];
       try { found = (await this.index.get('/search/byterm', { q, max: 1000, fulltext: 'true' })).feeds ?? []; }
       catch (e) { if (++failed > 2) throw e; continue; }
@@ -109,9 +126,34 @@ export class PodcastSyncService {
         if (show && quebecOf(show) && (await this.store(show)).added) done.added++;
       }
     }
-    // Les nouveaux venus : ils n'ont pas encore d'épisodes.
-    const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null }, select: { id: true } });
-    await this.refreshIds(fresh.map((p) => p.id), done);
+  }
+
+  private async discoverApple(done: Counters): Promise<void> {
+    let failed = 0;
+    for (const [i, q] of QC_SEARCHES.entries()) {
+      this.step(`Apple, recherche ${i + 1} sur ${QC_SEARCHES.length} : « ${q} »`);
+      if (i) await new Promise((r) => setTimeout(r, this.applePause));
+      let found: any[];
+      try { found = await searchApple(q); failed = 0; }
+      catch (e) { if (++failed > 2) throw e; continue; }
+      for (const raw of found) {
+        const show = showOfApple(raw);
+        if (show && quebecOf(show) && (await this.storeFromApple(show))) done.added++;
+      }
+    }
+  }
+
+  /** Vrai si le balado d'Apple était inconnu et vient d'entrer au répertoire. */
+  private async storeFromApple(show: Show): Promise<boolean> {
+    const same: any[] = [{ id: podcastId(show.feedUrl) }, ...(show.itunesId ? [{ itunesId: show.itunesId }] : []), ...(show.author ? [{ title: show.title, author: show.author }] : [])];
+    if (await this.prisma.podcast.findFirst({ where: { OR: same }, select: { id: true } })) return false;
+    // Hébergeur inconnu : le serveur ne s'y connectera pas. Si Podcast Index le connaît, on prend sa fiche, qui permet d'avoir les épisodes.
+    if (!knownHost(show.feedUrl) && show.itunesId && (await this.index.configured())) {
+      let listed: Show | null = null;
+      try { listed = showOf((await this.index.get('/podcasts/byitunesid', { id: show.itunesId })).feed); } catch { /* il reste la fiche d'Apple */ }
+      if (listed) return (await this.store({ ...listed, itunesId: show.itunesId }, { quebecWhy: quebecOf(show) })).added;
+    }
+    return (await this.store(show)).added;
   }
 
   // ------------------------------------------------------------------ épisodes et liens
@@ -246,9 +288,14 @@ export class PodcastSyncService {
         if (!p.locked.includes(k) && v != null && !(Array.isArray(v) && !v.length)) data[k] = v;
       }
       data.search = showSearch({ ...p, ...data });
-      if (!p.quebecWhy && !p.locked.includes('quebec')) {
-        const why = quebecOf({ ...p, ...data });
-        if (why) Object.assign(data, { quebec: true, quebecWhy: why });
+      if (!p.locked.includes('quebec')) {
+        if (!p.quebecWhy) {
+          const why = quebecOf({ ...p, ...data });
+          if (why) Object.assign(data, { quebec: true, quebecWhy: why });
+        } else if ((p.quebecWhy === 'producteur' || p.quebecWhy === 'indice') && feed.language && !feed.language.startsWith('fr')) {
+          // Supposé d'ici sans connaître sa langue (Apple ne la donne pas) : le flux dit qu'il n'est pas en français.
+          Object.assign(data, { quebec: false, quebecWhy: null });
+        }
       }
     }
     await this.prisma.podcast.update({ where: { id }, data });

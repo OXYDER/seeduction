@@ -3070,6 +3070,7 @@ model RadioFavorite {
 model Podcast {
   id            String    @id @db.VarChar(40)
   piId          Int? // numéro chez Podcast Index
+  itunesId      Int? // numéro chez Apple : reconnaît le même balado d'une source à l'autre
   feedUrl       String    @db.VarChar(600)
   title         String    @db.VarChar(200)
   search        String    @db.VarChar(600) // texte de recherche sans accents
@@ -3098,6 +3099,7 @@ model Podcast {
   updatedAt     DateTime  @updatedAt
 
   @@index([piId])
+  @@index([itunesId])
   @@index([quebec, lastEpisodeAt])
   @@index([lastEpisodeAt])
 }

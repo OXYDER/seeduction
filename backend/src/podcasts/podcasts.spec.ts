@@ -1,7 +1,7 @@
 import { MAX_FAILURES, PodcastSyncService } from './podcast-sync.service';
 import { PodcastsService } from './podcasts.service';
 import { PodcastIndexService } from './podcast-index.service';
-import { categoriesOf, knownHost, parseFeed, plainText, podcastId, quebecOf, seconds, showOf } from './podcast-clean';
+import { categoriesOf, knownHost, parseFeed, plainText, podcastId, quebecOf, seconds, showOf, showOfApple } from './podcast-clean';
 
 jest.mock('../importer/net-guard', () => ({ assertPublicHost: jest.fn(async () => {}) }));
 
@@ -81,6 +81,7 @@ function world() {
   const settings: any = { get: async (k: string) => store[k] ?? null, set: async (k: string, v: any) => { store[k] = v; } };
   const index = new PodcastIndexService(settings);
   const sync = new PodcastSyncService(prisma, settings, index);
+  sync.applePause = 0;
   const vod: any = { assertAccess: jest.fn(async () => {}) };
   const service = new PodcastsService(prisma, vod, sync, index);
   return { prisma, settings, store, index, sync, service, vod };
@@ -241,11 +242,46 @@ describe('répertoire', () => {
         { id: 1, title: 'Les Années', author: 'Radio-Canada', url: FEED, language: 'fr-CA' },
         { id: 2, title: 'Paris', author: 'Quelqu’un', url: 'https://rss.acast.com/paris', language: 'fr' },
       ] }));
+      if (url.includes('itunes.apple.com')) return response('{"results":[]}');
       return response(feedXml([{ guid: 'a', title: 'Un' }]));
     };
     const result = await w.sync.run({ kind: 'discover' });
     expect(result).toMatchObject({ added: 1, episodes: 1, error: null });
     expect(w.prisma.podcast.rows.map((r: any) => r.piId)).toEqual([1]);
+  });
+
+  it('complète avec Apple sans doubler ce qu’on a déjà', async () => {
+    const w = world();
+    await w.settings.set('podcastIndex', await sealed(w));
+    const apple = (collectionId: number, collectionName: string, feedUrl: string) => ({ collectionId, collectionName, artistName: 'Radio-Canada', feedUrl, genres: ['News', 'Podcasts'] });
+    answers = (url) => {
+      if (url.includes('/search/byterm')) return response(JSON.stringify({ feeds: [{ id: 1, itunesId: 500, title: 'Les Années', author: 'Radio-Canada', url: FEED, language: 'fr-CA' }] }));
+      if (url.includes('itunes.apple.com')) return response(JSON.stringify({ results: [
+        apple(500, 'Les Années', 'https://rss.acast.com/autre-adresse'),
+        apple(501, 'Nouveau chez Apple', 'https://rss.acast.com/nouveau'),
+        apple(502, 'Chez un inconnu', 'https://inconnu.example/flux'),
+      ] }));
+      if (url.includes('/podcasts/byitunesid')) return response(JSON.stringify({ feed: { id: 77, title: 'Chez un inconnu', author: 'Radio-Canada', url: 'https://inconnu.example/flux', language: 'fr' } }));
+      if (url.includes('/episodes/byfeedid')) return response('{"items":[]}');
+      return response(feedXml([{ guid: 'a', title: 'Un' }]));
+    };
+    const result = await w.sync.run({ kind: 'discover' });
+    expect(result).toMatchObject({ added: 3, error: null });
+    expect(w.prisma.podcast.rows.map((r: any) => [r.itunesId, r.piId])).toEqual([[500, 1], [501, null], [502, 77]]);
+    // Sans épisodes, le balado de l'hébergeur inconnu attend dans Admin : les membres ne le voient pas.
+    expect((await w.service.list(viewer, {})).items.map((i: any) => i.id)).not.toContain(podcastId('https://inconnu.example/flux'));
+    expect((await w.service.adminList({ state: 'empty' })).items.map((i: any) => i.piId)).toEqual([77]);
+  });
+
+  it('retire « d’ici » quand le flux n’est pas en français', async () => {
+    expect(showOfApple({ collectionName: 'X', feedUrl: 'http://localhost/f' })).toBeNull();
+    const w = world();
+    const show = showOfApple({ collectionId: 9, collectionName: 'Magneto', artistName: 'Magneto', feedUrl: FEED })!;
+    const { id } = await w.sync.store(show);
+    expect(w.prisma.podcast.rows[0]).toMatchObject({ quebec: true, quebecWhy: 'producteur' });
+    answers = () => response(feedXml([{ guid: 'a', title: 'One' }]).replace('fr-CA', 'en-us'));
+    await w.sync.refresh(id, zero());
+    expect(w.prisma.podcast.rows[0]).toMatchObject({ quebec: false, quebecWhy: null });
   });
 
   it('ajoute par l’adresse du flux, corrige, puis protège la correction', async () => {

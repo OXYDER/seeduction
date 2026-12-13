@@ -721,7 +721,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Favoris[/b] : ouvre un balado et touche « Favori ».\n` +
         `\n` +
         `[b]Bon à savoir[/b]\n` +
-        `• Les balados viennent du répertoire ouvert Podcast Index ; les nouveaux épisodes sont relevés chaque nuit.\n` +
+        `• Les balados sont repérés dans le répertoire ouvert Podcast Index et dans celui d'Apple ; les nouveaux épisodes sont relevés chaque nuit.\n` +
         `• Le repérage des balados québécois n'est pas parfait : s'il en manque un, ou s'il y en a un de trop, dis-le au [url=/support]Support[/url].\n` +
         `• Le son et la vidéo viennent [b]directement de l'éditeur du balado[/b], qui voit donc l'adresse IP de ton appareil, comme avec n'importe quelle application de balados.\n` +
         `• Les balados ont les mêmes accès que le reste de Seeduction TV. Ils ne sont pas offerts sur un profil « enfant seulement ».`,
