@@ -27,6 +27,8 @@ const REASSIGN: [table: string, column: string][] = [
 /** Données personnelles à effacer (celles qui n'ont pas de clé étrangère en cascade, ou qui la bloquent). */
 const ERASE: [table: string, column: string][] = [
   ['Peer', 'userId'],
+  ['MemberMail', 'userId'],
+  ['MailLink', 'userId'],
   ['RatioSnapshot', 'userId'],
   ['Ban', 'userId'],
   ['Warning', 'userId'],
@@ -138,7 +140,7 @@ export class AccountDeletionService {
           data: {
             deletedAt: now, status: 'DISABLED', role: 'USER', email: `deleted+${id}@seeduction.invalid`, passwordHash: '!', passkey: randomUUID(),
             twoFactorSecret: null, twoFactorEnabled: false, twoFactorRecovery: [], sessionsValidAfter: now, mustResetPassword: false, pinHash: null, pinFailures: 0, pinLockedUntil: null, adultPinHash: null, adultPinFailures: 0, adultPinLockedUntil: null,
-            avatarUrl: null, signature: null, statusText: null, lastIp: null, watchingTitle: null, watchingUntil: null, notifPrefs: Prisma.DbNull, freeleechTokens: 0, freeleechUntil: null,
+            avatarUrl: null, signature: null, statusText: null, lastIp: null, lastVisitAt: null, watchingTitle: null, watchingUntil: null, notifPrefs: Prisma.DbNull, freeleechTokens: 0, freeleechUntil: null,
             donorUntil: null, donorWall: false, profileBlocked: true, familyEnabled: false, hnrExemptUntil: null,
           },
         });

@@ -54,16 +54,17 @@ import AdminForum from '../components/AdminForum';
 import AdminEventThemes from '../components/AdminEventThemes';
 import Loading from '../components/Loading';
 import AdminWatchHistory from '../components/AdminWatchHistory';
+import AdminInactivity from '../components/AdminInactivity';
 
 const BASE_TABS = ['Vue d\'ensemble', 'Nouvelles', 'Freeleech', 'Catégories torrents', 'Torrents', 'Forum', 'Templates', 'Wiki', 'Support', 'Telegram', 'Anti-triche'] as const;
-type Tab = typeof BASE_TABS[number] | 'Paramètres' | 'Invitations' | 'Canaux' | 'Monitoring' | 'Erreurs' | 'Journal' | 'Sécurité' | 'Import' | 'Pot commun' | 'Dons' | 'Sauvegardes' | 'Événements' | 'Jeux' | 'Courriel' | 'Canadiens en direct' | 'Application' | 'Fondateurs' | 'Visionnement';
+type Tab = typeof BASE_TABS[number] | 'Paramètres' | 'Invitations' | 'Canaux' | 'Monitoring' | 'Erreurs' | 'Journal' | 'Sécurité' | 'Import' | 'Pot commun' | 'Dons' | 'Sauvegardes' | 'Événements' | 'Jeux' | 'Courriel' | 'Canadiens en direct' | 'Application' | 'Fondateurs' | 'Visionnement' | 'Inactivité';
 
 export default function Admin() {
   const role = useAuthStore((s) => s.user?.role);
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() => (([...BASE_TABS, 'Import', 'Pot commun', 'Dons', 'Sauvegardes', 'Événements', 'Jeux', 'Courriel', 'Canadiens en direct', 'Application', 'Fondateurs', 'Visionnement'] as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'Vue d\'ensemble'));
+  const [tab, setTab] = useState<Tab>(() => (([...BASE_TABS, 'Import', 'Pot commun', 'Dons', 'Sauvegardes', 'Événements', 'Jeux', 'Courriel', 'Canadiens en direct', 'Application', 'Fondateurs', 'Visionnement', 'Inactivité'] as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'Vue d\'ensemble'));
   // Le monitoring expose des détails d'infrastructure : réservé ADMIN/OWNER (les modérateurs voient le reste).
-  const TABS: Tab[] = role === 'ADMIN' || role === 'OWNER' ? [...BASE_TABS, 'Paramètres', 'Invitations', 'Canaux', 'Journal', 'Monitoring', 'Erreurs', 'Import', 'Pot commun', 'Dons', 'Sauvegardes', 'Événements', 'Jeux', 'Courriel', 'Canadiens en direct', 'Application', 'Visionnement', 'Fondateurs', 'Sécurité'] : [...BASE_TABS];
+  const TABS: Tab[] = role === 'ADMIN' || role === 'OWNER' ? [...BASE_TABS, 'Paramètres', 'Invitations', 'Canaux', 'Journal', 'Monitoring', 'Erreurs', 'Import', 'Pot commun', 'Dons', 'Sauvegardes', 'Événements', 'Jeux', 'Courriel', 'Canadiens en direct', 'Application', 'Visionnement', 'Fondateurs', 'Inactivité', 'Sécurité'] : [...BASE_TABS];
 
   return (
     <div className="grid">
@@ -98,6 +99,7 @@ export default function Admin() {
       {tab === 'Canadiens en direct' && <AdminLive />}
       {tab === 'Application' && <div className="grid" style={{ gap: 16 }}><AdminPlayers /><PlayerUsage /></div>}
       {tab === 'Visionnement' && <AdminWatchHistory />}
+      {tab === 'Inactivité' && <AdminInactivity />}
       {tab === 'Telegram' && <TelegramAdmin />}
       {tab === 'Anti-triche' && <AdminAntiCheat />}
       {tab === 'Sauvegardes' && <AdminBackup />}

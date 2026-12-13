@@ -12,6 +12,6 @@ import { SupportAiService } from './support-ai.service';
   imports: [MessengerModule, NotificationsModule, PresenceModule, WikiModule],
   controllers: [SupportController],
   providers: [SupportService, SupportBotService, SupportAiService],
-  exports: [SupportBotService], // le robot « Seeduction » publie aussi les torrents de l'import automatique
+  exports: [SupportBotService, SupportService], // SupportService : les messages envoyés par le lien d'un courriel ; le robot « Seeduction » publie aussi les torrents de l'import automatique
 })
 export class SupportModule {}

@@ -65,7 +65,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (now - (this.touched.get(accountId) ?? 0) < 5 * 60_000) return;
     if (this.touched.size > 5000) this.touched.clear();
     this.touched.set(accountId, now);
-    void this.prisma.user.update({ where: { id: accountId }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+    void this.prisma.user.update({ where: { id: accountId }, data: { lastSeenAt: new Date(), lastVisitAt: new Date() } }).catch(() => undefined);
   }
 
   async validate(req: any, payload: JwtPayload): Promise<AuthUser> {

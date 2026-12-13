@@ -93,6 +93,8 @@ const Chat = lazyPage(() => import('./pages/Chat'));
 const EntityPage = lazyPage(() => import('./pages/EntityPage'));
 const Status = lazyPage(() => import('./pages/Status'));
 const Recap = lazyPage(() => import('./pages/Recap'));
+const MailLink = lazyPage(() => import('./pages/MailLink'));
+const Unsubscribe = lazyPage(() => import('./pages/Unsubscribe'));
 const Series = lazyPage(() => import('./pages/Series'));
 const NextEpisodes = lazyPage(() => import('./pages/NextEpisodes'));
 
@@ -115,6 +117,10 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/verify" element={<VerifyLink />} />
         <Route path="/status" element={<Status />} />
+        {/* Pages ouvertes depuis un courriel : sans le secret du lien, elles ne montrent rien. */}
+        <Route path="/contact" element={<MailLink />} />
+        <Route path="/reactivate" element={<MailLink />} />
+        <Route path="/unsubscribe" element={<Unsubscribe />} />
         {/* Layout redirige vers /login si aucune session valide : le site
             entier est privé, rien n'est visible aux non-membres. */}
         <Route element={<Layout />}>

@@ -218,7 +218,7 @@ export class FamilyService {
       this.pinShort.reset(p.id);
       this.pinLong.unfail(p.id);
     }
-    await this.prisma.user.update({ where: { id: p.id }, data: { pinFailures: 0, pinLockedUntil: null, lastSeenAt: new Date(), lastIp: ip ?? undefined } });
+    await this.prisma.user.update({ where: { id: p.id }, data: { pinFailures: 0, pinLockedUntil: null, lastSeenAt: new Date(), lastVisitAt: new Date(), lastIp: ip ?? undefined } });
     await this.record(accountId, p.id, 'login', null, null, null, ip);
 
     const isMaster = p.id === owner.id;

@@ -1,6 +1,9 @@
 import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 
+/** L'expéditeur porte toujours un nom : « Seeduction <adresse> ». */
+const withName = (from: string) => (from.includes('<') ? from : `Seeduction <${from}>`);
+
 /**
  * Envoi d'e-mails (récupération de mot de passe...). Facultatif : sans SMTP_HOST
  * dans backend/.env, `enabled` est faux et le site fonctionne comme avant
@@ -10,7 +13,7 @@ import * as nodemailer from 'nodemailer';
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private transporter: nodemailer.Transporter | null = null;
-  private from = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@localhost';
+  private from = withName(process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@localhost');
 
   constructor() {
     if (process.env.SMTP_HOST) {

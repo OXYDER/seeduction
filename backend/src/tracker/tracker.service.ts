@@ -245,6 +245,7 @@ export class TrackerService {
       throw new ForbiddenException('Passkey invalide');
     }
     if (user.status === 'BANNED') throw new ForbiddenException('Compte banni');
+    if (user.status === 'DISABLED') throw new ForbiddenException('Compte désactivé');
 
     const torrent = await this.prisma.torrent.findUnique({ where: { infoHash: params.infoHash }, select: ANNOUNCE_TORRENT });
     if (!torrent) throw new NotFoundException('Torrent inconnu de ce tracker');

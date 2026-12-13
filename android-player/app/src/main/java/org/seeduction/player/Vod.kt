@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -188,8 +189,8 @@ object VodApi {
 
     // ---- connexion par identifiant (ou courriel) et mot de passe : les mêmes routes que le site
 
-    private fun raw(path: String, method: String, body: String?, token: String?): JSONObject {
-        val c = SiteApi.open(Config.SITE + path, method, body, 20000, token)
+    private fun raw(path: String, method: String, body: String?, token: String?, headers: Map<String, String> = emptyMap()): JSONObject {
+        val c = SiteApi.open(Config.SITE + path, method, body, 20000, token, headers)
         val text = SiteApi.readAll(c)
         if (c.responseCode !in 200..299) {
             val msg = try { JSONObject(text).optString("message") } catch (_: Exception) { "" }
@@ -202,7 +203,9 @@ object VodApi {
     suspend fun login(identifier: String, password: String, totp: String?): LoginResult = withContext(Dispatchers.IO) {
         val b = JSONObject().put("usernameOrEmail", identifier).put("password", password)
         if (!totp.isNullOrBlank()) b.put("totpToken", totp)
-        val o = raw("/api/auth/login", "POST", b.toString(), null)
+        // Le modèle de l'appareil figure dans l'alerte « nouvelle connexion » envoyée au membre.
+        val model = "${Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }} ${Build.MODEL.orEmpty()}".filter { it.code in 32..126 }.trim().take(40)
+        val o = raw("/api/auth/login", "POST", b.toString(), null, mapOf("X-Seeduction-Device" to model))
         when {
             o.optBoolean("needsVerification") -> LoginResult(null, false, "Confirme d'abord ton courriel sur le site : un code t'y a été envoyé.")
             o.optBoolean("needsProfile") -> LoginResult(o.getString("accessToken"), true, null)

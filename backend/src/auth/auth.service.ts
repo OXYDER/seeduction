@@ -18,6 +18,11 @@ import { SettingsService } from '../settings/settings.service';
 import { FOUNDER } from '../common/utils/founders';
 import { DEFAULT_OPEN_REGISTRATION, normalizeOpenRegistration, OPEN_REGISTRATION_KEY, type OpenRegistration } from '../common/utils/open-registration';
 import { AttemptLimiter } from '../common/utils/attempt-limiter';
+import { forcedReset, forgotPassword as forgotPasswordMail, newAddress } from '../common/utils/email-templates';
+import { createMailLink } from '../common/utils/mail-links';
+import { fmtDateTime, reachable } from '../common/utils/mail-format';
+import { describeLogin } from '../common/utils/login-device';
+import { inactivityLoginMessage } from '../common/utils/reactivation';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -296,7 +301,7 @@ export class AuthService {
     return false;
   }
 
-  async login(usernameOrEmail: string, password: string, totpToken?: string, ip?: string | null) {
+  async login(usernameOrEmail: string, password: string, totpToken?: string, ip?: string | null, client?: { userAgent?: string; device?: string }): Promise<any> {
     const accountKey = `u:${String(usernameOrEmail).toLowerCase()}`;
     const ipKey = `ip:${ip ?? 'unknown'}`;
     this.accountLimiter.assertAllowed(accountKey);
@@ -339,14 +344,18 @@ export class AuthService {
     if (user.status === 'PENDING_EMAIL') {
       // Mot de passe juste mais courriel jamais confirmé : on (re)envoie un code et on ouvre l'écran de confirmation.
       this.accountLimiter.reset(accountKey);
-      if (!this.verification.required) { await this.activate(user.id); return this.login(usernameOrEmail, password, totpToken, ip); }
+      if (!this.verification.required) { await this.activate(user.id); return this.login(usernameOrEmail, password, totpToken, ip, client); }
       const challengeId = await this.verification.issue(user, 'SIGNUP', user.email);
       return { needsVerification: true, challengeId, email: maskEmail(user.email) };
     }
     this.accountLimiter.reset(accountKey);
-    await this.alertNewIp(user, ip).catch(() => undefined);
+    if (user.status === 'DISABLED') {
+      // Désactivé (pour inactivité ou par l'équipe) : aucune session n'est ouverte.
+      throw new ForbiddenException((await inactivityLoginMessage(this.prisma, this.mail, user)) ?? 'Compte indisponible');
+    }
+    await this.alertNewIp(user, ip, client).catch(() => undefined);
     await this.audit.log(user.id, 'LOGIN', { username: user.username }, ip);
-    await this.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date(), lastIp: ip ?? undefined } });
+    await this.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date(), lastVisitAt: new Date(), lastIp: ip ?? undefined } });
 
     // Compte famille : le mot de passe ne donne qu'un jeton de quelques minutes, qui sert à choisir un profil et saisir son PIN.
     if (user.familyEnabled) {
@@ -364,21 +373,34 @@ export class AuthService {
     };
   }
 
+  /** Au plus un courriel par semaine (la notification du site, elle, est envoyée à chaque nouvelle adresse). */
+  private async mailNewAddress(user: { id: string; username: string; email: string }, ip: string, app: string, device: string) {
+    if (!this.mail.enabled || !reachable(user.email)) return;
+    const row = await this.prisma.memberMail.findUnique({ where: { userId: user.id }, select: { ipMailAt: true } });
+    if (row?.ipMailAt && Date.now() - row.ipMailAt.getTime() < 7 * 86_400_000) return;
+    const site = this.mail.siteUrl();
+    const contactUrl = await createMailLink(this.prisma, { userId: user.id, purpose: 'CONTACT', email: user.email }, site);
+    const m = newAddress({ name: user.username, ip, app, device, when: fmtDateTime(new Date()), url: `${site}/profile?tab=security`, contactUrl });
+    if (await this.mail.send(user.email, m.subject, m.text, m.html)) await this.prisma.memberMail.upsert({ where: { userId: user.id }, create: { userId: user.id, ipMailAt: new Date() }, update: { ipMailAt: new Date() } });
+  }
+
   /**
    * Prévient le membre quand son compte est ouvert depuis une adresse qu'il n'avait jamais utilisée (sa première connexion ne déclenche rien). Une notification qu'il ne peut pas désactiver :
    * c'est ce qui lui permet de repérer un accès qui n'est pas le sien.
    */
-  private async alertNewIp(user: { id: string }, ip?: string | null) {
+  private async alertNewIp(user: { id: string; username: string; email: string }, ip?: string | null, client?: { userAgent?: string; device?: string }) {
     if (!ip) return;
     const [known, any] = await Promise.all([
       this.prisma.activityLog.findFirst({ where: { userId: user.id, action: 'LOGIN', ip }, select: { id: true } }),
       this.prisma.activityLog.findFirst({ where: { userId: user.id, action: 'LOGIN' }, select: { id: true } }),
     ]);
     if (known || !any) return;
+    const { app, device } = describeLogin(client?.userAgent, client?.device);
+    void this.mailNewAddress(user, ip, app, device).catch(() => undefined);
     await this.notifications.notify({
       userId: user.id, type: 'SYSTEM', category: 'system', groupKey: 'new-ip',
       title: '🔐 Connexion depuis une nouvelle adresse',
-      body: `Ton compte vient d'être ouvert depuis l'adresse ${ip}. Si ce n'était pas toi, change ton mot de passe et utilise « Se déconnecter partout » dans Profil > Sécurité.`,
+      body: `Ton compte vient d'être ouvert depuis l'adresse ${ip} (${device}, ${app}). Si ce n'était pas toi, change ton mot de passe et utilise « Se déconnecter partout » dans Profil > Sécurité.`,
       link: '/profile',
     });
   }
@@ -525,7 +547,7 @@ export class AuthService {
       if (typeof done.payload.passwordHash !== 'string') throw new BadRequestException('Demande invalide');
       await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: done.payload.passwordHash, sessionsValidAfter: new Date() } });
       await this.audit.log(user.id, 'PASSWORD_CHANGE', undefined, ip);
-      await this.verification.notifyChange(user.email, user.username, "Le mot de passe de ton compte Seeduction vient d'être modifié.");
+      await this.verification.notifyChange(user, "Le mot de passe de ton compte Seeduction vient d'être modifié.");
       return { verified: true, purpose: done.purpose, username: user.username };
     }
     if (done.purpose === 'EMAIL_CHANGE') {
@@ -536,7 +558,7 @@ export class AuthService {
       }
       await this.prisma.user.update({ where: { id: user.id }, data: { email: next } });
       await this.audit.log(user.id, 'EMAIL_CHANGE', { from: user.email, to: next }, ip);
-      await this.verification.notifyChange(user.email, user.username, `L'adresse courriel de ton compte Seeduction vient d'être remplacée par ${maskEmail(next)}.`);
+      await this.verification.notifyChange(user, `L'adresse courriel de ton compte Seeduction vient d'être remplacée par ${maskEmail(next)}.`);
       return { verified: true, purpose: done.purpose, username: user.username };
     }
     throw new BadRequestException('Demande invalide');
@@ -560,7 +582,7 @@ export class AuthService {
     this.ipLimiter.fail(`forgot:${ip ?? 'unknown'}`); // chaque demande compte, réussie ou non
 
     const clean = String(email ?? '').trim().toLowerCase();
-    const user = clean ? await this.prisma.user.findFirst({ where: { email: { equals: clean, mode: 'insensitive' }, status: 'ACTIVE' } }) : null;
+    const user = clean ? await this.prisma.user.findFirst({ where: { email: { equals: clean, mode: 'insensitive' }, status: { in: ['ACTIVE', 'DISABLED'] }, deletedAt: null } }) : null;
     if (user) {
       // Pas plus d'un lien toutes les 5 minutes par compte.
       const recent = await this.prisma.passwordReset.findFirst({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 5 * 60_000) } } });
@@ -569,11 +591,8 @@ export class AuthService {
         const token = randomBytes(32).toString('hex');
         await this.prisma.passwordReset.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 3600_000) } });
         const link = `${this.mail.siteUrl()}/reset-password?token=${token}`;
-        await this.mail.send(
-          user.email,
-          'Réinitialisation de ton mot de passe Seeduction',
-          `Bonjour ${user.username},\n\nPour choisir un nouveau mot de passe, ouvre ce lien (valable 1 heure, à usage unique) :\n${link}\n\nSi tu n'es pas à l'origine de cette demande, ignore ce message : ton mot de passe reste inchangé.`,
-        );
+        const m = forgotPasswordMail({ name: user.username, url: link });
+        await this.mail.send(user.email, m.subject, m.text, m.html);
         await this.audit.log(user.id, 'RESET_LINK_EMAILED', undefined, ip);
       }
     }
@@ -595,7 +614,8 @@ export class AuthService {
     const link = `${this.mail.siteUrl()}/reset-password?token=${token}`;
     let sent = false;
     if (this.mail.enabled) {
-      await this.mail.send(user.email, 'Réinitialisation obligatoire de ton mot de passe Seeduction', `Bonjour ${user.username},\n\nPar mesure de sécurité, l'équipe de Seeduction te demande de choisir un nouveau mot de passe avant de pouvoir te reconnecter. Ouvre ce lien (valable ${validHours} heures, à usage unique) :\n${link}\n\nSi tu as des questions, contacte l'équipe.`);
+      const m = forcedReset({ name: user.username, url: link, hours: validHours });
+      await this.mail.send(user.email, m.subject, m.text, m.html);
       sent = true;
       await this.audit.log(user.id, 'RESET_LINK_EMAILED', { forced: true }, ip);
     }

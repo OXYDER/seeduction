@@ -26,12 +26,16 @@ import { AuthService } from '../auth/auth.service';
 import { UploadCreditService } from '../upload-credit/upload-credit.service';
 import { holdMessage, normalizeHold } from '../common/utils/torrent-hold';
 import { chargeUploaderFreeleech, refundUploaderFreeleech } from '../common/utils/freeleech-cost';
+import { MailService } from '../mail/mail.service';
+import { banned as bannedMail, teamWarning, type Mail } from '../common/utils/email-templates';
+import { createMailLink } from '../common/utils/mail-links';
+import { reachable } from '../common/utils/mail-format';
 
 export interface Actor { userId: string; username: string; role: string }
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService, private notifications: NotificationsService, private badges: BadgesService, private reports: ReportsService, private social: SocialService, private deletion: AccountDeletionService, private auth: AuthService, private uploadCredit: UploadCreditService, private seriesFollow: SeriesFollowService, private anonymity: AnonymityService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService, private badges: BadgesService, private reports: ReportsService, private social: SocialService, private deletion: AccountDeletionService, private auth: AuthService, private uploadCredit: UploadCreditService, private seriesFollow: SeriesFollowService, private anonymity: AnonymityService, private mail: MailService) {}
 
   async approveTorrent(id: string) {
     const previous = await this.prisma.torrent.findUnique({ where: { id }, select: { approvedAt: true } });
@@ -476,7 +480,9 @@ export class AdminService {
     userId = await this.accountIdOf(userId);
     this.assertOutranks(actor, await this.loadTarget(userId));
     if (!reason?.trim()) throw new BadRequestException('Motif requis');
-    return this.prisma.warning.create({ data: { userId, reason: reason.trim(), issuedBy: actor.username } });
+    const warning = await this.prisma.warning.create({ data: { userId, reason: reason.trim(), issuedBy: actor.username } });
+    void this.sanctionMail(userId, (name, url) => teamWarning({ name, reason: reason.trim(), url }));
+    return warning;
   }
 
   /**
@@ -536,10 +542,24 @@ export class AdminService {
     userId = await this.accountIdOf(userId);
     this.assertOutranks(actor, await this.loadTarget(userId));
     if (!reason?.trim()) throw new BadRequestException('Motif requis');
-    return this.prisma.$transaction([
+    const banned = await this.prisma.$transaction([
       this.prisma.ban.create({ data: { userId, reason: reason.trim(), issuedBy: actor.username, expiresAt } }),
       this.prisma.user.update({ where: { id: userId }, data: { status: 'BANNED' }, select: { id: true, status: true } }),
     ]);
+    void this.sanctionMail(userId, (name, contactUrl) => bannedMail({ name, reason: reason.trim(), contactUrl }));
+    return banned;
+  }
+
+  /** Courriel d'une sanction décidée par l'équipe, avec un lien pour lui écrire (même sans pouvoir se connecter). Ne fait jamais échouer la sanction. */
+  private async sanctionMail(userId: string, build: (name: string, contactUrl: string) => Mail) {
+    try {
+      if (!this.mail.enabled) return;
+      const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, email: true, parentId: true } });
+      if (!u || u.parentId || !reachable(u.email)) return;
+      const url = await createMailLink(this.prisma, { userId, purpose: 'CONTACT', email: u.email }, this.mail.siteUrl());
+      const m = build(u.username, url);
+      await this.mail.send(u.email, m.subject, m.text, m.html);
+    } catch { /* le courriel est un plus : la sanction, elle, est déjà faite */ }
   }
 
   async unbanUser(actor: Actor, userId: string) {

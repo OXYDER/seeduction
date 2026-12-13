@@ -32,7 +32,7 @@ export class AuthController {
 
   @Post('login')
   login(@Body() body: { usernameOrEmail: string; password: string; totpToken?: string }, @Request() req: any) {
-    return this.authService.login(body.usernameOrEmail, body.password, body.totpToken, clientIp(req));
+    return this.authService.login(body.usernameOrEmail, body.password, body.totpToken, clientIp(req), { userAgent: req.headers?.['user-agent'], device: req.headers?.['x-seeduction-device'] });
   }
 
   // ---- double authentification (2FA)

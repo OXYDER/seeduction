@@ -178,7 +178,7 @@ export default function SupportTicket() {
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <StatusChip status={ticket.status} />
                 {staffView && <PriorityChip priority={ticket.priority} />}
-                <span className="muted">Ouvert {timeAgo(ticket.createdAt)} par <UserLink user={ticket.requester} />{ticket.source === 'CHAT' ? ' depuis le chat' : ticket.source === 'STAFF' ? ' (par l’équipe)' : ''}</span>
+                <span className="muted">Ouvert {timeAgo(ticket.createdAt)} par <UserLink user={ticket.requester} />{ticket.source === 'CHAT' ? ' depuis le chat' : ticket.source === 'STAFF' ? ' (par l’équipe)' : ticket.source === 'MAIL' ? ' par le lien d’un courriel' : ''}</span>
                 {ticket.assignee && <span className="muted">· pris en charge par <strong><Nick id={ticket.assignee.id} name={ticket.assignee.username} /></strong></span>}
               </div>
             </div>

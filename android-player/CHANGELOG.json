@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.29",
+    "date": "2026-12-13",
+    "notes": [
+      "Sécurité : le courriel « nouvelle connexion » indique maintenant le modèle de ton appareil."
+    ]
+  },
+  {
     "version": "1.18.28",
     "date": "2026-12-13",
     "notes": [

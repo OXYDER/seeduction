@@ -3,6 +3,8 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { PrismaService } from '../common/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { jwtSecret } from '../common/utils/secret';
+import { confirmEmail, confirmPassword, confirmSignup, securityAlert } from '../common/utils/email-templates';
+import { createMailLink } from '../common/utils/mail-links';
 
 export type ChallengePurpose = 'SIGNUP' | 'PASSWORD_CHANGE' | 'EMAIL_CHANGE';
 
@@ -16,17 +18,6 @@ const TTL_MS: Record<ChallengePurpose, number> = {
 };
 const MAX_ATTEMPTS = 5; // au-delà, le code est détruit : il faut en redemander un (pas de force brute sur 1 000 000 de combinaisons)
 const RESEND_COOLDOWN_MS = 60_000;
-
-const TITLES: Record<ChallengePurpose, string> = {
-  SIGNUP: 'Confirme ton compte Seeduction',
-  PASSWORD_CHANGE: 'Confirme le changement de ton mot de passe',
-  EMAIL_CHANGE: 'Confirme ta nouvelle adresse courriel',
-};
-const INTROS: Record<ChallengePurpose, string> = {
-  SIGNUP: 'Bienvenue sur Seeduction ! Pour activer ton compte',
-  PASSWORD_CHANGE: 'Une demande de changement de mot de passe a été faite sur ton compte. Pour la confirmer',
-  EMAIL_CHANGE: 'Une demande de changement de courriel a été faite sur ton compte. Pour confirmer que cette adresse est bien la tienne',
-};
 
 export const maskEmail = (email: string) => {
   const [name, domain] = String(email).split('@');
@@ -92,16 +83,9 @@ export class EmailVerificationService {
     const link = `${this.mail.siteUrl()}/verify?token=${token}`;
     const minutes = Math.round(TTL_MS[purpose] / 60_000);
     const delay = minutes >= 120 ? `${Math.round(minutes / 60)} heures` : `${minutes} minutes`;
-    const text =
-      `Bonjour ${user.username},\n\n${INTROS[purpose]}, utilise ce code à 6 chiffres :\n\n    ${code}\n\n` +
-      `ou ouvre ce lien :\n${link}\n\nLe code et le lien sont valables ${delay} et ne servent qu'une fois.\n` +
-      `Si tu n'es pas à l'origine de cette demande, ignore ce message (et, pour un changement de mot de passe, change-le au plus vite).`;
-    const html =
-      `<p>Bonjour ${escapeHtml(user.username)},</p><p>${INTROS[purpose]}, utilise ce code à 6 chiffres :</p>` +
-      `<p style="font-size:30px;letter-spacing:8px;font-weight:bold;font-family:monospace">${code}</p>` +
-      `<p>ou <a href="${link}">clique sur ce lien</a>.</p><p style="color:#666">Le code et le lien sont valables ${delay} et ne servent qu'une fois. ` +
-      `Si tu n'es pas à l'origine de cette demande, ignore ce message.</p>`;
-    const sent = await this.mail.send(sentTo, TITLES[purpose], text, html);
+    const build = { SIGNUP: confirmSignup, PASSWORD_CHANGE: confirmPassword, EMAIL_CHANGE: confirmEmail }[purpose];
+    const m = build({ name: user.username, code, url: link, delay });
+    const sent = await this.mail.send(sentTo, m.subject, m.text, m.html);
     if (!sent) {
       await this.prisma.emailChallenge.delete({ where: { id } }).catch(() => {});
       throw new BadRequestException("Impossible d'envoyer le courriel de confirmation pour l'instant. Réessaie plus tard ou contacte le staff.");
@@ -146,11 +130,12 @@ export class EmailVerificationService {
     return this.prisma.emailChallenge.deleteMany({ where: { OR: [{ expiresAt: { lt: new Date(Date.now() - 86400_000) } }, { usedAt: { lt: new Date(Date.now() - 86400_000) } }] } });
   }
 
-  /** Courriel d'alerte (sans code) : changement fait sur le compte, envoyé à l'ancienne adresse. */
-  notifyChange(to: string, username: string, what: string) {
-    const text = `Bonjour ${username},\n\n${what}\n\nSi ce n'est pas toi, contacte immédiatement le staff : quelqu'un d'autre a peut-être accès à ton compte.`;
-    return this.mail.send(to, 'Alerte de sécurité sur ton compte Seeduction', text);
+  /** Courriel d'alerte (sans code) : changement fait sur le compte, envoyé à l'ancienne adresse, avec un lien pour écrire à l'équipe. */
+  async notifyChange(user: { id: string; username: string; email: string }, what: string) {
+    if (!this.mail.enabled) return false;
+    const site = this.mail.siteUrl();
+    const contactUrl = await createMailLink(this.prisma, { userId: user.id, purpose: 'CONTACT', email: user.email }, site);
+    const m = securityAlert({ name: user.username, what, contactUrl, resetUrl: `${site}/forgot-password` });
+    return this.mail.send(user.email, m.subject, m.text, m.html);
   }
 }
-
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

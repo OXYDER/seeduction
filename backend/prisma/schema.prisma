@@ -159,6 +159,7 @@ model User {
   signature          String?        @db.Text
   createdAt          DateTime       @default(now())
   lastSeenAt         DateTime?
+  lastVisitAt        DateTime? // dernière vraie visite (site ou application) ; le tracker, lui, ne touche qu'à lastSeenAt
   lastIp             String?
 
   // ---- Compte famille ----
@@ -2945,4 +2946,55 @@ model EpisodeInfo {
 
   @@unique([source, externalId, season, episode])
   @@index([source, externalId, season])
+}
+
+/// Courriels et inactivité d'un compte principal (une ligne par compte, créée au besoin).
+model MemberMail {
+  userId         String    @id
+  // Courriels facultatifs (le membre peut s'en désabonner)
+  tips           Boolean   @default(true)
+  report         Boolean   @default(true)
+  welcome1At     DateTime?
+  welcome7At     DateTime?
+  reportMonth    String?   @db.VarChar(7)
+  lastOptionalAt DateTime? // au plus un courriel non urgent par semaine
+  // Courriels importants : pour ne pas les répéter
+  hnrMailAt      DateTime?
+  ratioWarned    Boolean   @default(false)
+  ipMailAt       DateTime?
+  // Inactivité : le cycle d'avertissements en cours
+  idleSince      DateTime? // la dernière visite qui l'a lancé
+  deadline       DateTime? // date de désactivation annoncée
+  warn1At        DateTime?
+  warn2At        DateTime?
+  warn3At        DateTime?
+  seedSeenAt     DateTime? // vu en train de partager
+  thankedAt      DateTime?
+  // Désactivation et réactivation
+  disabledAt     DateTime? // désactivé pour inactivité (à distinguer d'un compte supprimé)
+  disableCount   Int       @default(0)
+  reactivateAt   DateTime? // réactivation confirmée, après le délai
+  requestText    String?
+  requestAt      DateTime?
+  refusedAt      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([reactivateAt])
+  @@index([disabledAt])
+}
+
+/// Lien secret placé dans un courriel (contact ou réactivation) : seule son empreinte est gardée ; il sert une fois et expire.
+model MailLink {
+  hash      String    @id @db.VarChar(64)
+  userId    String
+  purpose   String    @db.VarChar(12) // CONTACT | REACTIVATE
+  email     String // l'adresse à qui le lien a été envoyé : les réponses y retournent
+  ticketId  String? // billet ouvert avec ce lien, ou auquel il permet de répondre
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, purpose])
+  @@index([ticketId])
+  @@index([expiresAt])
 }

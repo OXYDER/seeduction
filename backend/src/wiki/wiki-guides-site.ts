@@ -38,6 +38,27 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Une question ? Le wiki, le chat Support et les billets sont là : [url=/wiki/guide-support]Obtenir de l'aide[/url].`,
     },
     {
+      title: 'Garder son compte actif et courriels reçus',
+      slug: 'guide-compte-actif',
+      keywords: 'inactivité, inactif, désactivé, désactivation, réactiver, réactivation, courriel, courriels, email, bilan mensuel, désabonner, contacter l’équipe, 90 jours, trois mois',
+      content:
+        `Pour garder ton compte, il suffit de te connecter au site ou à Seeduction TV [b]au moins une fois aux trois mois[/b]. Une application restée en veille ne compte pas.\n\n` +
+        `[b]Les avertissements[/b]\n` +
+        `Sans visite, tu reçois un courriel après [b]30[/b], [b]60[/b] et [b]83[/b] jours. Au bout de [b]90[/b] jours, le compte est désactivé : rien n’est supprimé, mais il ne fonctionne plus. Si les courriels n’ont pas pu partir, le compte n’est pas désactivé.\n\n` +
+        `[b]Tu partages encore ?[/b]\n` +
+        `Tant que tu partages, ton compte reste actif, même sans connexion. L’équipe, les membres fondateurs et les donateurs actifs ne sont pas concernés.\n\n` +
+        `[b]Revenir après une désactivation[/b]\n` +
+        `Connecte-toi avec ton mot de passe habituel : un courriel t’est envoyé.\n` +
+        `• [b]1re fois[/b] : un lien à confirmer, le compte revient 48 heures plus tard, avec 25 % de points bonus en moins.\n` +
+        `• [b]2e fois[/b] : un lien pour écrire une demande à l’équipe ; si elle est acceptée, 50 % de points bonus en moins.\n` +
+        `• [b]Ensuite[/b] : seul un administrateur peut réactiver le compte.\n` +
+        `Le ratio, l’envoi, la réception et les points venus d’un don ne changent pas.\n\n` +
+        `[b]Les courriels de Seeduction[/b]\n` +
+        `Les messages importants (sécurité, nouvelle connexion, avertissement, ratio, partage à reprendre, inactivité, réponse de l’équipe) sont toujours envoyés, sans répétition inutile. Les conseils de démarrage et le [b]bilan mensuel[/b] sont facultatifs : [url=/profile?tab=account]Profil > Compte > Courriels[/url], ou « Me désabonner » au bas du courriel.\n\n` +
+        `[b]Écrire à l’équipe sans pouvoir se connecter[/b]\n` +
+        `Certains courriels ont un bouton « Contacter l’équipe ». Son lien est personnel, sert une seule fois et expire après 30 jours : ne le partage pas.`,
+    },
+    {
       title: 'Télécharger un torrent pas à pas',
       slug: 'guide-telecharger',
       keywords: 'télécharger, .torrent, client, qbittorrent, jeton freeleech, lecteur, fiche, ouvrir, ajouter, dossier',

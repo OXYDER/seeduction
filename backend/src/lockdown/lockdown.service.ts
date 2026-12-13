@@ -7,6 +7,7 @@ import { PrismaService } from '../common/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
+import { lockdown as lockdownMail } from '../common/utils/email-templates';
 import { lockState, lockdownDir } from './lockdown-state';
 import { deriveKey, FRAME, newSalt, sameBytes, VaultReader, VaultWriter, verifierOf } from './vault';
 import { purgeThumbnails } from '../covers/thumbnails';
@@ -175,8 +176,8 @@ export class LockdownService implements OnApplicationBootstrap {
     try {
       const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] }, status: 'ACTIVE', parentId: null }, select: { email: true } });
       for (const a of admins) {
-        await this.mail.send(a.email, '🔒 Alerte générale Seeduction déclenchée',
-          `Le site Seeduction vient d'être verrouillé par ${by} : toutes les données sont chiffrées et le site est inaccessible jusqu'à saisie du mot de passe de déverrouillage.\n\nSi ce n'est pas une action prévue, contacte immédiatement les autres administrateurs.`);
+        const m = lockdownMail({ by });
+        await this.mail.send(a.email, m.subject, m.text, m.html);
       }
     } catch (err: any) { this.logger.warn(`Courriel d'alerte : ${err?.message ?? err}`); }
   }

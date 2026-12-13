@@ -20,6 +20,7 @@ export const GUIDES_TOOLS: WikiSeedCategory = {
         `Les guides expliquent, pas à pas et en langage simple, comment utiliser Seeduction. Chaque guide commence par l'essentiel, puis détaille chaque étape. Ils sont mis à jour en même temps que le site.\n\n` +
         `[b]Je débute[/b]\n` +
         `• [url=/wiki/guide-premiers-pas]Premiers pas : de l'inscription à ton premier torrent[/url]\n` +
+        `• [url=/wiki/guide-compte-actif]Garder son compte actif et courriels reçus[/url]\n` +
         `• [url=/wiki/guide-telecharger]Télécharger un torrent[/url]\n` +
         `• [url=/wiki/guide-trouver]Trouver ce que tu cherches[/url]\n` +
         `• [url=/wiki/guide-ratio-seed]Garder un bon ratio : le seed expliqué simplement[/url]\n\n` +

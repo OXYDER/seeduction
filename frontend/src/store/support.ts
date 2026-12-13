@@ -60,7 +60,7 @@ export interface TicketSummary {
   subject: string;
   status: 'OPEN' | 'ANSWERED' | 'RESOLVED' | 'CLOSED';
   priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
-  source: 'WEB' | 'CHAT' | 'STAFF';
+  source: 'WEB' | 'CHAT' | 'STAFF' | 'MAIL';
   category: { id: string; name: string; icon: string | null } | null;
   requester: TicketUser;
   assignee: TicketUser | null;

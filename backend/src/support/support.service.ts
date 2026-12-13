@@ -5,6 +5,10 @@ import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MailService } from '../mail/mail.service';
+import { supportReply } from '../common/utils/email-templates';
+import { createMailLink } from '../common/utils/mail-links';
+import { reachable } from '../common/utils/mail-format';
+import { maskEmail } from '../auth/email-verification.service';
 import { WikiService } from '../wiki/wiki.service';
 import { DEFAULT_CANNED, DEFAULT_CATEGORIES, DEFAULT_SUPPORT, SupportConfig, TICKET_PRIORITY_LABEL, TICKET_STATUS_LABEL, sanitizeSupportConfig } from './support-config';
 import { SupportAiService } from './support-ai.service';
@@ -185,6 +189,28 @@ export class SupportService implements OnModuleInit {
     return this.dto(ticket, false);
   }
 
+  /**
+   * Message envoyé depuis le lien secret d'un courriel : le membre n'est pas forcément capable de se connecter (compte suspendu, désactivé ou volé).
+   * Ouvre un billet, ou répond dans celui que le lien désigne. L'adresse du lien est notée pour l'équipe (jamais montrée au membre).
+   */
+  async fromMailLink(userId: string, d: { subject: string; content: string; ticketId?: string | null; email: string }): Promise<string> {
+    const member = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true } });
+    const note = { kind: 'EVENT' as const, internal: true, authorId: null, content: `Message reçu par le lien d'un courriel envoyé à ${maskEmail(d.email)}` };
+    const existing = d.ticketId ? await this.prisma.supportTicket.findFirst({ where: { id: d.ticketId, requesterId: userId }, select: { id: true, number: true, subject: true, assigneeId: true } }) : null;
+    if (existing) {
+      await this.prisma.supportTicket.update({ where: { id: existing.id }, data: { status: 'OPEN', resolvedAt: null, closedAt: null, unreadByStaff: true, lastReplyAt: new Date(), lastReplyBy: 'MEMBER', messages: { create: [{ authorId: userId, kind: 'MEMBER', content: d.content }, note] } } });
+      void this.notifyAssignee(existing, { userId, username: member.username, role: 'MEMBER' }, d.content);
+      return existing.id;
+    }
+    const cfg = await this.config();
+    const ticket = await this.prisma.supportTicket.create({
+      data: { subject: (d.subject || 'Message par courriel').slice(0, 140), requesterId: userId, source: 'MAIL', unreadByStaff: true, unreadByRequester: false, messages: { create: [{ authorId: userId, kind: 'MEMBER', content: d.content }, note] } },
+      select: { id: true, number: true, subject: true },
+    });
+    if (cfg.notifyStaff) void this.notifyStaffNew(ticket.number, ticket.subject, member.username, null, ticket.id);
+    return ticket.id;
+  }
+
   /** Billet ouvert par l'équipe pour un membre (depuis un message du canal Support) : l'équipe le prend en charge d'emblée. */
   async createForMember(staff: Actor, d: { memberId: string; subject: string; content: string; transcript?: string }) {
     const member = await this.prisma.user.findUnique({ where: { id: d.memberId }, select: { id: true, username: true } });
@@ -293,12 +319,20 @@ export class SupportService implements OnModuleInit {
       const preview = stripForPreview(content).slice(0, 140);
       await this.notifications.notify({ userId: t.requesterId, type: 'SUPPORT', title: `🎫 Réponse à ton billet #${t.number}`, body: `${actor.username} : ${preview || t.subject}`, link: `/support/${t.id}` });
       const cfg = await this.config();
-      if (cfg.emailOnReply && this.mail.enabled) {
-        const user = await this.prisma.user.findUnique({ where: { id: t.requesterId }, select: { email: true, parentId: true, username: true } });
-        if (user?.email && !user.parentId && !/@(localhost|seeduction\.local)$/i.test(user.email)) {
-          const url = `${this.mail.siteUrl()}/support/${t.id}`;
-          await this.mail.send(user.email, `Seeduction – réponse à ton billet #${t.number}`, `Bonjour ${user.username},\n\nL'équipe a répondu à ton billet « ${t.subject} » (${TICKET_STATUS_LABEL[status] ?? status}) :\n\n${preview}\n\nLire et répondre : ${url}\n`);
-        }
+      if (this.mail.enabled) {
+        const user = await this.prisma.user.findUnique({ where: { id: t.requesterId }, select: { email: true, parentId: true, username: true, status: true } });
+        if (!user || user.parentId) return;
+        // Billet ouvert par le lien d'un courriel : la réponse retourne à cette adresse, avec un nouveau lien pour répondre sans se connecter.
+        const origin = await this.prisma.mailLink.findFirst({ where: { ticketId: t.id }, orderBy: { createdAt: 'asc' }, select: { email: true } });
+        const shutOut = user.status === 'BANNED' || user.status === 'DISABLED';
+        const to = origin?.email ?? user.email;
+        if (!reachable(to) || (!cfg.emailOnReply && !origin && !shutOut)) return;
+        const site = this.mail.siteUrl();
+        const url = origin || shutOut ? await createMailLink(this.prisma, { userId: t.requesterId, purpose: 'CONTACT', email: to, ticketId: t.id }, site) : `${site}/support/${t.id}`;
+        // Sans connexion possible, le courriel porte la réponse entière.
+        const text = origin || shutOut ? stripForPreview(content).slice(0, 2000) : preview;
+        const m = supportReply({ name: user.username, number: t.number, subject: t.subject, status: TICKET_STATUS_LABEL[status] ?? status, preview: text, url });
+        await this.mail.send(to, m.subject, m.text, m.html);
       }
     } catch (err: any) { this.log.warn(`Notification du membre échouée : ${err?.message}`); }
   }

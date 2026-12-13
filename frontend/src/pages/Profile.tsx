@@ -10,6 +10,7 @@ import TransferPoints from '../components/TransferPoints';
 import ReportButton from '../components/ReportButton';
 import SecurityPanel from '../components/SecurityPanel';
 import ProfileEditor from '../components/ProfileEditor';
+import MailPreferences from '../components/MailPreferences';
 import Wall from '../components/Wall';
 import AdultPreference from '../components/AdultPreference';
 import DmPrivacyPanel from '../components/DmPrivacyPanel';
@@ -225,6 +226,7 @@ export default function Profile() {
       {showTab('account') && <ChatBubblesPanel value={profile.chatBubbles !== false} />}
       {showTab('account') && profile.anonymousSelf !== undefined && <AnonymityPanel site={!!profile.anonymousSelf} uploads={!!profile.anonymousUploads} team={!!profile.anonymousTeam} />}
       {showTab('account') && <NotificationPrefs />}
+      {showTab('account') && <MailPreferences />}
       {showTab('account') && <BrowserNotifyPanel />}
       {showTab('account') && <ChatMutesPanel />}
       {showTab('account') && <TipStylePanel />}

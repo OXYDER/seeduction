@@ -76,6 +76,7 @@ import { SupportModule } from './support/support.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { SuggestionsModule } from './suggestions/suggestions.module';
 import { WebmailModule } from './webmail/webmail.module';
+import { MemberMailModule } from './member-mail/member-mail.module';
 
 @Module({
   providers: [{ provide: APP_GUARD, useClass: ApiThrottlerGuard }],
@@ -155,6 +156,7 @@ import { WebmailModule } from './webmail/webmail.module';
     TelegramModule,
     SuggestionsModule,
     WebmailModule,
+    MemberMailModule,
   ],
 })
 export class AppModule {}

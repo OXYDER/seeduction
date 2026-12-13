@@ -102,7 +102,7 @@ export function SupportQueue() {
                     <td>
                       {t.unread && <span className="tk-dot" title="Pas encore lu par l’équipe" />}
                       <strong>{t.subject}</strong> <PriorityChip priority={t.priority} />
-                      <div className="muted" style={{ fontSize: 12 }}>{t.category ? `${t.category.icon ?? ''} ${t.category.name}` : 'Sans catégorie'}{t.source === 'CHAT' ? ' · 💬 depuis le chat' : ''}</div>
+                      <div className="muted" style={{ fontSize: 12 }}>{t.category ? `${t.category.icon ?? ''} ${t.category.name}` : 'Sans catégorie'}{t.source === 'CHAT' ? ' · 💬 depuis le chat' : t.source === 'MAIL' ? ' · ✉️ par courriel' : ''}</div>
                     </td>
                     <td><span className="row" style={{ gap: 6 }}><Avatar user={t.requester} size={22} /><Nick id={t.requester.id} name={t.requester.username} /></span></td>
                     <td><StatusChip status={t.status} /></td>
