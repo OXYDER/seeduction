@@ -1,3 +1,4 @@
+import { emojify } from '../lib/emoticons';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { useAuthStore } from '../store/auth';
@@ -129,7 +130,7 @@ function Chat({ room }: { room: ReturnType<typeof useLiveRoom> }) {
         {messages.length === 0 && <div className="live-chat-empty">Sois le premier à écrire !</div>}
         {messages.map((m) => (
           <div key={m.id} className="live-chat-msg">
-            <strong><Nick id={m.userId} name={m.username} /></strong> <span>{m.text}</span>
+            <strong><Nick id={m.userId} name={m.username} /></strong> <span>{emojify(m.text)}</span>
             {staff && <span className="live-chat-mod"><button type="button" title="Supprimer ce message" onClick={() => room.remove(m.id)}>🗑</button><button type="button" title="Réduire au silence 10 minutes" onClick={() => room.mute(m.userId)}>🔇</button></span>}
           </div>
         ))}

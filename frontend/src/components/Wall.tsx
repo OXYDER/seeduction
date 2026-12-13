@@ -1,3 +1,4 @@
+import { emojify } from '../lib/emoticons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
@@ -28,7 +29,7 @@ function RichText({ text }: { text: string }) {
   const re = new RegExp(`(https?:\\/\\/[^\\s<]+)|(?<![\\p{L}\\p{N}_.@/])@([${MENTION_CHARS}]{2,50})`, 'gu');
   let last = 0; let key = 0; let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m.index > last) out.push(emojify(text.slice(last, m.index)));
     if (m[1]) {
       const url = m[1].replace(/[.,;:!?)\]]+$/, '');
       out.push(<a key={key++} href={url} target="_blank" rel="noopener noreferrer nofollow ugc">{url.length > 60 ? url.slice(0, 60) + '…' : url}</a>);
@@ -40,7 +41,7 @@ function RichText({ text }: { text: string }) {
     }
     last = m.index + m[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(emojify(text.slice(last)));
   return <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{out}</div>;
 }
 

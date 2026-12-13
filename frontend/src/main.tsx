@@ -20,10 +20,12 @@ import './mobile.css'; // en dernier : allège le site sur téléphone et tablet
 import './store/sessionCleanup';
 import { applyRadii, readRadii, watchSystemMode } from './lib/theme';
 import { watchErrors } from './lib/errorReport';
+import { installEmoticons } from './lib/emoticons';
 
 watchSystemMode(); // « Auto » : suit le système en direct
 applyRadii(readRadii()); // angles choisis (droits par défaut)
 watchErrors(); // erreurs JavaScript du navigateur -> Admin > Erreurs
+installEmoticons(); // « ;) » tapé dans n'importe quel champ devient 😉
 try { sessionStorage.removeItem('sd-shell-reload'); } catch { /* le site a démarré : le filet de theme-init.js est réarmé */ }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

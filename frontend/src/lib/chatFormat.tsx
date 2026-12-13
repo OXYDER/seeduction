@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { emojify } from './emoticons';
 
 // Adresses complètes, @mentions, et chemins internes (/wiki/..., /support/...) que l'assistant du canal Support écrit.
 const URL_OR_MENTION = /(https?:\/\/[^\s<]+)|(@[\p{L}\p{N}_.·-]{2,50})|(?<![\w/])(\/(?:wiki|support|torrents|forum|news)(?:\/[\w\-.%~]+)*)/gu;
@@ -32,7 +33,7 @@ function formatInline(text: string, key: string, depth = 0): ReactNode[] {
   let n = 0;
   for (const m of text.matchAll(INLINE_MARKS)) {
     const start = m.index ?? 0;
-    if (start > last) out.push(text.slice(last, start));
+    if (start > last) out.push(emojify(text.slice(last, start)));
     const k = `${key}.${n++}`;
     const inner = (len: number) => (depth < 2 ? formatInline(m[0].slice(len, m[0].length - len), k, depth + 1) : m[0].slice(len, m[0].length - len));
     if (m[1]) out.push(<code key={k} className="msgr-code">{m[0].slice(1, -1)}</code>);
@@ -42,7 +43,7 @@ function formatInline(text: string, key: string, depth = 0): ReactNode[] {
     else out.push(<em key={k}>{inner(1)}</em>);
     last = start + m[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(emojify(text.slice(last)));
   return out;
 }
 
@@ -111,7 +112,7 @@ export function plainMarkup(text: string): string {
     t = t.replace(/`([^`\n]+)`/g, '$1').replace(/\*\*((?:[^*\n]|\*(?!\*))+?)\*\*/g, '$1').replace(/~~([^~\n]+?)~~/g, '$1')
       .replace(/\|\|([^|\n]+?)\|\|/g, '$1').replace(/\*(?![*\s])([^*\n]+?)\*/g, '$1');
   }
-  return t;
+  return emojify(t);
 }
 
 export const clock = (iso: string | Date) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

@@ -1,3 +1,5 @@
+import { emojify } from './emoticons';
+
 const VARIABLE_PATTERN = /\{([a-zA-Zà-ÿÀ-ß_]+)\}/g;
 
 /** Miroir de l'extraction côté backend, pour réagir en direct aux modifs du mode expert sans aller-retour serveur. */
@@ -58,7 +60,8 @@ function linkMentions(html: string): string {
       return part;
     }
     if (inLink || inPre) return part;
-    return part.replace(MENTION_RE, (_m, raw: string) => {
+    // À l'affichage seulement (pas dans l'éditeur) : les émoticônes des messages déjà écrits.
+    return emojify(part).replace(MENTION_RE, (_m, raw: string) => {
       const name = raw.replace(/[.\-·]+$/, '');
       const tail = raw.slice(name.length);
       return name.length < 2 ? `@${raw}` : `<a class="mention" href="/u/${encodeURIComponent(name)}">@${name}</a>${tail}`;
