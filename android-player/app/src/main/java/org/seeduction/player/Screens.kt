@@ -416,6 +416,9 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
 
     private fun drawChips() {
         chips.removeAllViews()
+        // « Tous » : revenir d'un appui à la liste complète (ni catégorie, ni Québec Only).
+        chips.addView(act.chip("Tous", genre == null && !quebec) { showAll() })
+        chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
         chips.addView(act.chip(genre ?: "Catégories", genre != null, true) { pickGenre() })
         chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
         chips.addView(act.chip(SORTS.first { it.first == sort }.second, false, true) { pickSort() })
@@ -427,12 +430,20 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
         }
     }
 
+    private fun showAll() {
+        if (genre == null && !quebec) return
+        genre = null; quebec = false
+        drawChips()
+        if (act.isTv()) chips.getChildAt(0)?.requestFocus()
+        grid.reset()
+    }
+
     private fun toggleQuebec() {
         quebec = !quebec
         genre = null // les catégories ne sont pas les mêmes d'une liste à l'autre
         drawChips()
-        // La rangée vient d'être redessinée : à la télécommande, le curseur reste sur le bouton (4e de la rangée).
-        if (act.isTv()) chips.getChildAt(4)?.requestFocus()
+        // La rangée vient d'être redessinée : à la télécommande, le curseur reste sur le bouton (4e de la rangée, après les espaces : indice 6).
+        if (act.isTv()) chips.getChildAt(6)?.requestFocus()
         grid.reset()
     }
 

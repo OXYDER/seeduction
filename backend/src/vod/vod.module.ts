@@ -11,10 +11,12 @@ import { VodLiveService } from './vod-live.service';
 import { VodService } from './vod.service';
 import { VodSegmentsService } from './vod-segments.service';
 import { VodAdultService } from './vod-adult.service';
+import { VodStallService } from './vod-stall.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [JwtModule.register({ secret: jwtSecret(), signOptions: { expiresIn: '7d' } }), StreamModule, TorrentsModule, CoversModule, MetadataModule],
+  imports: [JwtModule.register({ secret: jwtSecret(), signOptions: { expiresIn: '7d' } }), StreamModule, TorrentsModule, CoversModule, MetadataModule, NotificationsModule],
   controllers: [VodController],
-  providers: [VodService, VodLiveService, EpisodeInfoService, VodSegmentsService, VodAdultService],
+  providers: [VodService, VodLiveService, EpisodeInfoService, VodSegmentsService, VodAdultService, VodStallService],
 })
 export class VodModule {}

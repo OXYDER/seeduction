@@ -588,7 +588,10 @@ class VodTitleActivity : AppCompatActivity() {
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(label(if (n != null) (e.name?.let { "$n. $it" } ?: "Épisode $n") else e.label, 15f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
-        if (e.runtime != null || e.overview != null) col.addView(label(listOfNotNull(e.runtime?.let { runtimeText(it) }, e.overview).joinToString("  ·  "), 12f, Color.parseColor("#C3C9DB")).apply { setPadding(0, dp(3), 0, 0); maxLines = if (isTv() || wide()) 3 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) })
+        // Sortie originale et durée sur leur propre ligne, puis le résumé.
+        val released = listOfNotNull(airDateText(e.airDate)?.let { "Diffusé le $it" }, e.runtime?.let { runtimeText(it) }).joinToString("  ·  ")
+        if (released.isNotEmpty()) col.addView(label(released, 12f, Ui.GOLD2, Ui.medium).apply { setPadding(0, dp(3), 0, 0); maxLines = 1 })
+        if (e.overview != null) col.addView(label(e.overview, 12f, Color.parseColor("#C3C9DB")).apply { setPadding(0, dp(3), 0, 0); maxLines = if (isTv() || wide()) 3 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) })
         val quality = e.quality.ifEmpty { e.resolution ?: "" }
         col.addView(label(listOfNotNull(quality.ifEmpty { null }, languagesText(e.audioLanguages, e.language), formatSize(e.size)).joinToString("  ·  "), 12f, Ui.MUTED, Ui.medium).apply { setPadding(0, dp(2), 0, 0); maxLines = 2 })
         val fit = e.fit ?: "good"

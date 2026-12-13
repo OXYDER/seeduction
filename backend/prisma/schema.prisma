@@ -380,6 +380,8 @@ model Torrent {
   likes                TorrentLike[]
   ratings              TorrentRating[]
   reseedRequestedAt    DateTime?
+  /// Dernier avis « ne démarre pas » envoyé depuis Seeduction TV (un seul par jour).
+  stallAlertAt         DateTime?
   // Titres du film / de la série dans plusieurs langues et régions (une ligne par titre), pour retrouver un torrent quel que soit le titre cherché.
   searchTitles         String?            @db.Text
   releaseDate          String?            @db.VarChar(10) // date de SORTIE du contenu (film, épisode, saison, jeu...) : « AAAA-MM-JJ », « AAAA-MM » ou « AAAA » ; jamais la date de mise en ligne

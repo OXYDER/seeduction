@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { VodLiveService } from './vod-live.service';
 import { VodService, type VodViewer } from './vod.service';
 import { VodAdultService } from './vod-adult.service';
+import { VodStallService } from './vod-stall.service';
 
 /** Octets aléatoires (non compressibles) servis pour mesurer la connexion de l'appareil. */
 const SPEEDTEST_BYTES = randomBytes(4 * 1024 * 1024);
@@ -18,7 +19,7 @@ const speedtestAt = new Map<string, number>();
 
 @Controller('vod')
 export class VodController {
-  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService) {}
+  constructor(private vod: VodService, private live: VodLiveService, private segments: VodSegmentsService, private gate: VodAdultService, private stall: VodStallService) {}
 
   // ------------------------------------------------------------------ section XXX (NIP à quatre chiffres)
 
@@ -222,6 +223,14 @@ export class VodController {
   @Get('alternatives')
   alternatives(@Query('torrentId') torrentId: string, @Query('fileIndex') fileIndex: string, @Req() req: any) {
     return this.vod.alternatives(viewerOf(req), torrentId, fileIndex);
+  }
+
+  /** Une vidéo ne démarre pas à cause du partage : l'application le signale, le site avertit l'uploader et demande un reseed (une fois par jour). */
+  @UseGuards(JwtAuthGuard)
+  @Post('stalled')
+  async stalled(@Body() body: { torrentId?: string }, @Req() req: any) {
+    await this.vod.assertAccess(viewerOf(req).accountId);
+    return this.stall.warn(viewerOf(req), body?.torrentId);
   }
 
   /** Fin d'un film : des titres proches de celui qu'on vient de regarder, avec la raison de chacun. */

@@ -443,6 +443,36 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Avertit l'uploader tout seul quand la panne vient du partage : plus personne ne partage, ou le seul partageur est injoignable même par une connexion
+     * directe depuis cet appareil. Le site confirme (un seul partageur, personne n'a réussi récemment) et n'envoie qu'une fois par jour ; `notice` le dit.
+     */
+    private fun warnSharer(info: SessionInfo, trouble: Trouble, notice: TextView) {
+        val token = Prefs(this).vodToken ?: return
+        val torrentId = info.torrentId ?: return
+        val fromSharer = when (trouble.kind) {
+            TroubleKind.NO_SEEDER -> true
+            TroubleKind.UNREACHABLE -> service?.let { s -> s.entry(info.id)?.handle?.let { s.engine.seederUnreachable(it) } } == true
+            else -> false
+        }
+        if (!fromSharer) return
+        lifecycleScope.launch {
+            val state = try {
+                VodApi.stalled(token, torrentId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Journal.log("avis à l'uploader : " + e.message); return@launch
+            }
+            notice.text = when (state) {
+                "sent" -> "L'uploader a été averti et un reseed est demandé."
+                "already" -> "L'uploader a déjà été averti aujourd'hui."
+                else -> return@launch
+            }
+            notice.visibility = View.VISIBLE
+        }
+    }
+
     private fun showTrouble(info: SessionInfo, trouble: Trouble) {
         if (isFinishing || isDestroyed) return
         val dialog = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
@@ -453,6 +483,9 @@ class PlayerActivity : AppCompatActivity() {
         }
         box.addView(TextView(this).apply { text = trouble.title; textSize = 20f; setTextColor(Ui.TEXT); typeface = Ui.black })
         box.addView(TextView(this).apply { text = trouble.detail; textSize = 13.5f; setTextColor(Ui.MUTED); setPadding(0, dp(6), 0, dp(18)) })
+        val notice = TextView(this).apply { textSize = 12.5f; setTextColor(Ui.GOLD2); setPadding(0, 0, 0, dp(14)); visibility = View.GONE }
+        box.addView(notice)
+        warnSharer(info, trouble, notice)
         val buttons = mutableListOf<View>()
         // Le profil qui regarde par un lien du site n'a pas de catalogue : pas de changement de version.
         trouble.offer?.takeIf { Prefs(this).vodToken != null }?.let { offer ->

@@ -418,6 +418,14 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
 
     /** Résultat du dernier essai de connexion directe (hors libtorrent) aux partageurs connus : dit si le réseau les atteint. */
     private val probes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Quand le dernier essai direct n'a joint AUCUN partageur connu (heure de l'essai). */
+    private val probeFailed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Aucun partageur connecté, et un essai direct récent n'en a joint aucun : c'est de leur côté que ça bloque. */
+    fun seederUnreachable(h: TorrentHandle): Boolean = try {
+        h.status().numPeers() == 0 && System.currentTimeMillis() - (probeFailed[h.infoHash().toHex()] ?: 0L) < 10 * 60_000L
+    } catch (_: Throwable) { false }
+
     private val probing: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     private fun probe(hash: String) {
@@ -433,6 +441,7 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
                     } catch (e: Exception) { e.javaClass.simpleName }
                     "#" + (i + 1) + " " + r
                 }
+                if (out.any { it.endsWith(" ok") }) probeFailed.remove(hash) else probeFailed[hash] = System.currentTimeMillis()
                 probes[hash] = "test direct : " + out.joinToString(" ")
                 Journal.log(probes[hash]!!)
             } finally { probing.remove(hash) }

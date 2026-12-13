@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.18.24",
+    "date": "2026-12-13",
+    "notes": [
+      "Quand une vidéo ne démarre pas parce que le partage ne répond pas, l'uploader est averti automatiquement et ceux qui ont déjà téléchargé ce torrent reçoivent une demande de reseed. Un seul envoi par torrent et par jour, et ton nom n'est pas transmis.",
+      "Liste des épisodes : la date de diffusion originale est affichée sous le titre de chaque épisode.",
+      "Films et Séries : un bouton « Tous », à gauche de « Catégories », ramène d'un appui à la liste complète."
+    ]
+  },
+  {
     "version": "1.18.23",
     "date": "2026-12-13",
     "notes": [

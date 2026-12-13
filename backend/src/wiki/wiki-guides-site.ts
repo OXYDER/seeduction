@@ -686,6 +686,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `\n` +
         `[b]Quand la lecture bloque[/b] (version 1.15.0 ou plus)\n` +
         `• Si la vidéo n’avance plus alors qu’il en manque une partie, l’application cherche pourquoi et le dit en mots simples : [b]connexion Internet coupée[/b], [b]Seeduction ne répond pas[/b], [b]version retirée[/b], [b]plus personne ne la partage[/b], [b]ta connexion est trop lente[/b] pour cette qualité, ou [b]les partageurs ne répondent pas[/b] (cela peut venir d’eux ou de ton réseau).\n` +
+        `• Quand la panne vient du partage (plus personne, ou un seul partageur que ton appareil n’arrive pas à joindre), [b]l’uploader est averti automatiquement[/b] et ceux qui ont déjà téléchargé le torrent reçoivent une demande de reseed (version 1.18.24 ou plus). Un seul envoi par torrent et par jour ; ton nom n’est pas transmis.\n` +
         `• Quand une autre version du même film ou épisode existe, un bouton propose de [b]continuer au même moment[/b] (ta langue d’abord, ou une version plus légère si ta connexion est lente). La qualité et la taille peuvent différer ; sur une version longue ou montée autrement, la position est approximative et l’application le dit. Rien ne change sans que tu le choisisses.\n` +
         `• La position suit aussi quand tu reviens plus tard : une version que personne ne partage plus laisse sa place à la plus proche, au même moment.\n` +
         `• [b]Sans le site[/b] : un film ou un épisode complet sur l’appareil se lit quand même, sans seeders. Si Seeduction ne répond pas, l’accueil montre [b]Disponible sur cet appareil[/b] (pas sur un profil enfant, ni la section XXX ; un compte famille doit d’abord avoir choisi son profil, ce qui demande le site). Une version retirée du site est supprimée de l’appareil, avec un message.\n` +
@@ -748,6 +749,8 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Un seul téléchargement à la fois[/b]\n` +
         `Quand tu quittes un film ou un épisode avant la fin, son téléchargement [b]s'arrête[/b] : le suivant a toute ta bande passante, et rien d'autre n'est téléchargé que ce que tu regardes. Ce qui est déjà arrivé reste sur l'appareil et reprend si tu le relis. Un fichier regardé en entier ou déjà terminé reste partagé comme d'habitude.\n` +
         `\n` +
+        `Dans la liste des épisodes, chaque épisode affiche sa [b]date de diffusion originale[/b] quand elle est connue (version 1.18.24 ou plus).\n\n` +
+        `Dans les onglets [b]Films[/b] et [b]Séries[/b], le bouton [b]Tous[/b], à gauche de « Catégories », ramène d’un appui à la liste complète (version 1.18.24 ou plus).\n\n` +
         `[b]⚜️ Québec Only[/b]\n` +
         `Dans les onglets [b]Films[/b] et [b]Séries[/b], le bouton [b]⚜️ Québec Only[/b] n'affiche que les productions d'ici (version 1.18.22 ou plus). Touche-le de nouveau pour revoir tout le catalogue.\n` +
         `\n` +

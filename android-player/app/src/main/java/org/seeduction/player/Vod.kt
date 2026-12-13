@@ -80,7 +80,7 @@ class VodEpisode(
     val options: List<VodOption> = emptyList(),
     val quality: String = "", val audioLanguages: List<String> = emptyList(), val fit: String? = null, val startSeconds: Int? = null,
     /** Fiche de l'épisode (TMDB, TVmaze ou TheTVDB) : vrai titre, résumé, image d'aperçu, durée en minutes. */
-    val name: String? = null, val overview: String? = null, val still: String? = null, val runtime: Int? = null, val remainingMin: Int? = null,
+    val name: String? = null, val overview: String? = null, val still: String? = null, val runtime: Int? = null, val remainingMin: Int? = null, val airDate: String? = null,
 )
 
 class VodPerson(val id: String, val name: String, val photo: String?, val character: String?)
@@ -348,7 +348,7 @@ object VodApi {
                 VodEpisode(e.intOrNull("season"), e.intOrNull("episode"), e.optString("label"), e.getString("torrentId"), e.optInt("fileIndex"), e.optLong("size"), e.optInt("seeders"), e.optString("health"), e.str("resolution"), e.str("language"), e.intOrNull("percent"),
                     options = optionsOf(e.optJSONArray("options")),
                     quality = e.optString("quality"), audioLanguages = strList(e.optJSONArray("audioLanguages")), fit = e.str("fit"), startSeconds = e.intOrNull("startSeconds"),
-                    name = e.str("name"), overview = e.str("overview"), still = e.str("still"), runtime = e.intOrNull("runtime"), remainingMin = e.intOrNull("remainingMin"))
+                    name = e.str("name"), overview = e.str("overview"), still = e.str("still"), runtime = e.intOrNull("runtime"), remainingMin = e.intOrNull("remainingMin"), airDate = e.str("airDate"))
             },
             saga = sg?.let { VodSaga(it.optString("id"), it.optString("name"), itemsOf(it.optJSONArray("items"))) },
             similar = itemsOf(o.optJSONArray("similar")),
@@ -471,6 +471,11 @@ object VodApi {
         val o = call("/alternatives?torrentId=" + SiteApi.enc(torrentId) + "&fileIndex=" + fileIndex, token, timeoutMs = 12000)
         fun alternative(key: String) = o.optJSONObject(key)?.let { Alternative(it.getString("torrentId"), it.optInt("fileIndex"), it.optLong("size"), it.optInt("seeders"), it.optString("quality"), it.str("language")) }
         Alternatives(o.optBoolean("removed"), o.optInt("seeders", -1), o.optDouble("bitrateMbps", 0.0).toFloat(), alternative("best"), alternative("lighter"))
+    }
+
+    /** Une vidéo ne démarre pas à cause du partage : le site avertit l'uploader et demande un reseed. « sent », « already » (fait aujourd'hui) ou « no ». */
+    suspend fun stalled(token: String, torrentId: String): String = withContext(Dispatchers.IO) {
+        call("/stalled", token, "POST", JSONObject().put("torrentId", torrentId).toString()).optString("state", "no")
     }
 
     /** Fin d'un film : quelques titres proches de celui qu'on vient de regarder, avec leur raison. Liste vide quand rien ne ressemble vraiment. */
