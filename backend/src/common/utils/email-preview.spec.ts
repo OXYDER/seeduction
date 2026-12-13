@@ -43,8 +43,6 @@ export const samples: [string, string, t.Mail][] = [
   ['Équipe', 'Suspension', t.banned({ name, reason: 'Non-respect répété des règles.', contactUrl })],
   ['Équipe', 'Réponse à un billet', t.supportReply({ name, number: 128, subject: 'Lecture qui coupe', status: 'Répondu', preview: 'Peux-tu essayer avec la dernière version de Seeduction TV ?', url })],
   ['Équipe', 'Alerte générale (administrateurs seulement)', t.lockdown({ by: 'OXYDE' })],
-  ['Événements', 'Freeleech, 3 jours avant (Seeduction TV ouverte)', t.eventSoon({ name, event: 'Freeleech des Fêtes', start: '18 décembre 2026 à 18 h 00', end: '21 décembre 2026 à 23 h 59', tv: true, url, tvUrl: 'https://seeduction.example/wiki/guide-installer-sdtv', unsubscribeUrl: off })],
-  ['Événements', 'Freeleech, 3 jours avant (sans Seeduction TV)', t.eventSoon({ name, event: 'Freeleech de la relâche', start: '1 mars 2027 à 0 h 00', end: '3 mars 2027 à 23 h 59', tv: false, url, tvUrl: url, unsubscribeUrl: off })],
   ['Facultatifs', 'Jour 1', t.welcomeDay1({ name, url, unsubscribeUrl: off })],
   ['Facultatifs', 'Jour 7 — bien parti', week({ ...star, ratio: 1.3, seedingNow: 4, uploadsApproved: 0, badges: 1, points: 300, messages: 1, twoFactor: false, completed: 3 })],
   ['Facultatifs', 'Jour 7 — n’a encore rien fait', week({ ...middle, ratio: null, upload: 0, download: 0, seedDays: 0, seedingNow: 0, toComplete: 0, completed: 0, watched: 0, avatar: false })],

@@ -79,7 +79,7 @@ export function FreeleechAdmin() {
   const [endsAt, setEndsAt] = useState('');
   const [text, setText] = useState('');
   const [announce, setAnnounce] = useState(true);
-  const [sendMail, setSendMail] = useState(true);
+  const [notifyStart, setNotifyStart] = useState(true);
   const [editorKey, setEditorKey] = useState(0);
 
   // Calendrier
@@ -99,7 +99,7 @@ export function FreeleechAdmin() {
   }
 
   function resetForm() {
-    setEditingId(null); setTitle(''); setText(''); setStartsAt(''); setEndsAt(''); setAnnounce(true); setSendMail(true); setEditorKey((k) => k + 1);
+    setEditingId(null); setTitle(''); setText(''); setStartsAt(''); setEndsAt(''); setAnnounce(true); setNotifyStart(true); setEditorKey((k) => k + 1);
   }
 
   function prefillDay(day: Date) {
@@ -117,7 +117,7 @@ export function FreeleechAdmin() {
   async function saveEvent() {
     setError(''); setMessage('');
     if (!title.trim() || !startsAt || !endsAt) { setError('Titre, début et fin requis'); return; }
-    const body = { title, message: text, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), sendMail };
+    const body = { title, message: text, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), notifyStart };
     try {
       if (editingId) await api.patch(`/bonus/events/${editingId}`, body);
       else await api.post('/bonus/events', { ...body, announce });
@@ -133,7 +133,7 @@ export function FreeleechAdmin() {
   }
 
   function editEvent(ev: any) {
-    setEditingId(ev.id); setTitle(ev.title); setText(ev.message ?? ''); setStartsAt(toLocalInput(new Date(ev.startsAt))); setEndsAt(toLocalInput(new Date(ev.endsAt))); setSendMail(ev.sendMail !== false);
+    setEditingId(ev.id); setTitle(ev.title); setText(ev.message ?? ''); setStartsAt(toLocalInput(new Date(ev.startsAt))); setEndsAt(toLocalInput(new Date(ev.endsAt))); setNotifyStart(ev.notifyStart !== false);
     setEditorKey((k) => k + 1);
   }
 
@@ -245,8 +245,8 @@ export function FreeleechAdmin() {
             </label>
           )}
           <label className="row muted" style={{ gap: 6 }}>
-            <input type="checkbox" style={{ width: 'auto' }} checked={sendMail} onChange={(e) => setSendMail(e.target.checked)} />
-            📧 Courriel aux membres 3 jours avant, et notification le jour même
+            <input type="checkbox" style={{ width: 'auto' }} checked={notifyStart} onChange={(e) => setNotifyStart(e.target.checked)} />
+            🔔 Notification aux membres le jour même (sur le site)
           </label>
           {error && <div className="muted" style={{ color: 'var(--danger)' }}>{error}</div>}
           {message && <div className="muted" style={{ color: 'var(--success)' }}>{message}</div>}

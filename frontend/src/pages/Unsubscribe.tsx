@@ -11,11 +11,11 @@ export default function Unsubscribe() {
     <div className="auth-form-side" style={{ minHeight: '100vh' }}>
       <div className="panel ornate" style={{ maxWidth: 420, width: '100%' }}>
         {state === 'bad' ? <p className="muted">Page introuvable.</p> : state === 'done' ? (
-          <p style={{ color: 'var(--success)' }}>✓ C’est fait : tu ne recevras plus les conseils, les bilans ni les annonces d’événements. Les messages importants sur ton compte continuent d’arriver.</p>
+          <p style={{ color: 'var(--success)' }}>✓ C’est fait : tu ne recevras plus les conseils ni les bilans. Les messages importants sur ton compte continuent d’arriver.</p>
         ) : (
           <div className="grid">
             <h2>Me désabonner</h2>
-            <p className="muted">Ne plus recevoir les conseils de démarrage, le bilan mensuel ni les annonces d’événements.</p>
+            <p className="muted">Ne plus recevoir les conseils de démarrage ni le bilan mensuel.</p>
             <button type="button" onClick={() => api.post('/mail-link/unsubscribe', { userId, key }).then(() => setState('done')).catch(() => setState('bad'))}>Me désabonner</button>
           </div>
         )}

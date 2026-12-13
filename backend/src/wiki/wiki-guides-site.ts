@@ -54,7 +54,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Ensuite[/b] : seul un administrateur peut réactiver le compte.\n` +
         `Le ratio, l’envoi, la réception et les points venus d’un don ne changent pas.\n\n` +
         `[b]Les courriels de Seeduction[/b]\n` +
-        `Les messages importants (sécurité, nouvelle connexion, avertissement, ratio, partage à reprendre, inactivité, réponse de l’équipe) sont toujours envoyés, sans répétition inutile. Les conseils de démarrage, le [b]bilan mensuel[/b] et les annonces de [b]freeleech et d’événements[/b] (un courriel trois jours avant, puis une notification le jour même, sauf si l’équipe les retire pour un événement) sont facultatifs : [url=/profile?tab=account]Profil > Compte > Courriels[/url], ou « Me désabonner » au bas du courriel.\n\n` +
+        `Les messages importants (sécurité, nouvelle connexion, avertissement, ratio, partage à reprendre, inactivité, réponse de l’équipe) sont toujours envoyés, sans répétition inutile. Les conseils de démarrage et le [b]bilan mensuel[/b] sont facultatifs, envoyés seulement aux membres actifs dans les 30 derniers jours : [url=/profile?tab=account]Profil > Compte > Courriels[/url], ou « Me désabonner » au bas du courriel.\n\n` +
         `[b]Écrire à l’équipe sans pouvoir se connecter[/b]\n` +
         `Certains courriels ont un bouton « Contacter l’équipe ». Son lien est personnel, sert une seule fois et expire après 30 jours : ne le partage pas.`,
     },

@@ -136,7 +136,7 @@ export class EconomyController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER')
   @Post('events')
-  async createEvent(@Body() body: { title: string; message?: string; startsAt: string; endsAt: string; announce?: boolean; sendMail?: boolean }, @Request() req: any) {
+  async createEvent(@Body() body: { title: string; message?: string; startsAt: string; endsAt: string; announce?: boolean; notifyStart?: boolean }, @Request() req: any) {
     const event = await this.economy.createEvent(req.user.userId, body);
     await this.audit.log(req.user.userId, 'FREELEECH_EVENT_CREATE', { title: event.title, startsAt: event.startsAt, endsAt: event.endsAt });
     return event;
@@ -145,7 +145,7 @@ export class EconomyController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER')
   @Patch('events/:id')
-  async updateEvent(@Param('id') id: string, @Body() body: { title?: string; message?: string | null; startsAt?: string; endsAt?: string; sendMail?: boolean }, @Request() req: any) {
+  async updateEvent(@Param('id') id: string, @Body() body: { title?: string; message?: string | null; startsAt?: string; endsAt?: string; notifyStart?: boolean }, @Request() req: any) {
     const event = await this.economy.updateEvent(id, body);
     await this.audit.log(req.user.userId, 'FREELEECH_EVENT_EDIT', { title: event.title });
     return event;

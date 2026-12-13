@@ -1409,8 +1409,8 @@ model FreeleechEvent {
   endsAt      DateTime
   createdById String?
   createdAt   DateTime @default(now())
-  // Courriel 3 jours avant et notification le jour même : coché par défaut, l'équipe peut le retirer
-  sendMail        Boolean   @default(true)
+  // Notification sur le site le jour même : cochée par défaut, l'équipe peut la retirer (colonne d'origine gardée)
+  notifyStart     Boolean   @default(true) @map("sendMail")
   startNotifiedAt DateTime?
 
   @@index([startsAt, endsAt])
@@ -2986,7 +2986,7 @@ model MemberMail {
   exemptAt       DateTime?
   exemptBy       String?   @db.VarChar(60)
   exemptNote     String?   @db.VarChar(200)
-  // Annonces des freeleechs et événements
+  // Plus utilisés (il n'y a pas de courriel d'annonce) : gardés pour que la mise à jour de la base n'ait rien à effacer
   events         Boolean   @default(true)
   eventMailId    String?
   eventMailAt    DateTime?
