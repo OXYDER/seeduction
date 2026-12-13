@@ -46,7 +46,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Les avertissements[/b]\n` +
         `Sans visite, tu reçois un courriel après [b]30[/b], [b]60[/b] et [b]83[/b] jours. Au bout de [b]90[/b] jours, le compte est désactivé : rien n’est supprimé, mais il ne fonctionne plus. Si les courriels n’ont pas pu partir, le compte n’est pas désactivé.\n\n` +
         `[b]Tu partages encore ?[/b]\n` +
-        `Tant que tu partages, ton compte reste actif, même sans connexion. L’équipe, les membres fondateurs et les donateurs actifs ne sont pas concernés.\n\n` +
+        `Tant que tu partages, ton compte reste actif, même sans connexion. L’équipe, les membres fondateurs et les donateurs actifs ne sont pas concernés. L’équipe peut aussi [b]protéger un compte[/b] pour une raison valable (compte de service, absence prévue) : écris-lui avant de partir.\n\n` +
         `[b]Revenir après une désactivation[/b]\n` +
         `Connecte-toi avec ton mot de passe habituel : un courriel t’est envoyé.\n` +
         `• [b]1re fois[/b] : un lien à confirmer, le compte revient 48 heures plus tard, avec 25 % de points bonus en moins.\n` +

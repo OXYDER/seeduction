@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Request, UseGuards } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -13,6 +13,13 @@ export class InactivityController {
 
   @Get()
   overview() { return this.members.overview(); }
+
+  /** « Ne jamais désactiver ce compte » (par pseudo), avec la raison. */
+  @Post('protect')
+  protect(@Body() body: { username?: string; note?: string }, @Request() req: any) { return this.members.protect(req.user.username, body?.username, body?.note); }
+
+  @Delete(':userId/protect')
+  unprotect(@Param('userId') userId: string, @Request() req: any) { return this.members.unprotect(req.user.username, userId); }
 
   @Post(':userId/approve')
   approve(@Param('userId') userId: string) { return this.members.approve(userId); }

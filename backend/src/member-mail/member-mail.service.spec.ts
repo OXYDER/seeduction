@@ -3,10 +3,10 @@ import { MemberMailService } from './member-mail.service';
 const DAY = 86_400_000;
 
 /** Une base en mémoire, juste ce que la tâche d'inactivité lit et écrit. */
-function setup(o: { sendOk?: boolean; seeding?: boolean } = {}) {
+function setup(o: { sendOk?: boolean; seeding?: boolean; exempt?: boolean } = {}) {
   const now = new Date('2027-06-01T15:00:00Z');
   const user = { id: 'u1', username: 'Camille', email: 'camille@example.org', lastVisitAt: new Date(now.getTime() - 120 * DAY), createdAt: new Date(now.getTime() - 400 * DAY), status: 'ACTIVE' };
-  let row: any = null;
+  let row: any = o.exempt ? { userId: 'u1', disableCount: 0, exemptAt: now } : null;
   const sent: string[] = [];
   const apply = (data: any) => { row = { userId: 'u1', disableCount: 0, ...row, ...data }; };
   const prisma: any = {
@@ -36,6 +36,13 @@ describe('Tâche d’inactivité', () => {
     expect(s.user.status).toBe('DISABLED');
     expect(s.sent).toEqual(['On ne t’a pas vu depuis un mois', 'Ton compte sera désactivé dans un mois', 'Dernier rappel : il te reste une semaine', 'Ton compte est désactivé']);
     expect(s.row()).toMatchObject({ disableCount: 1, warn1At: null });
+  });
+
+  it('ne touche jamais un compte protégé par l\'équipe', async () => {
+    const s = setup({ exempt: true });
+    await s.runDays(0, 200);
+    expect(s.user.status).toBe('ACTIVE');
+    expect(s.sent).toEqual([]);
   });
 
   it('ne désactive personne quand les courriels ne partent pas', async () => {

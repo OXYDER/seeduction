@@ -118,6 +118,7 @@ export class MemberMailService {
 
     for (const u of users) {
       const row = rows.get(u.id);
+      if (row?.exemptAt) continue; // protégé par l'équipe : ni courriel, ni désactivation
       const since = new Date(Math.max((u.lastVisitAt ?? u.createdAt).getTime(), start.getTime()));
       if (now.getTime() - since.getTime() < INACTIVITY.first * DAY - 3_600_000 || !reachable(u.email)) continue;
 
@@ -421,14 +422,21 @@ export class MemberMailService {
   // ------------------------------------------------------------------ équipe
 
   async overview() {
-    const [rows, warned] = await Promise.all([
+    const [rows, coming, shielded] = await Promise.all([
       this.prisma.memberMail.findMany({ where: { disabledAt: { not: null } }, orderBy: [{ requestAt: 'desc' }, { disabledAt: 'desc' }], take: 500 }),
-      this.prisma.memberMail.count({ where: { disabledAt: null, warn1At: { not: null } } }),
+      // les comptes avertis, la désactivation la plus proche d'abord : l'équipe les voit venir
+      this.prisma.memberMail.findMany({ where: { disabledAt: null, warn1At: { not: null }, exemptAt: null }, orderBy: { deadline: 'asc' }, take: 200 }),
+      this.prisma.memberMail.findMany({ where: { exemptAt: { not: null } }, orderBy: { exemptAt: 'desc' }, take: 500 }),
     ]);
+    const others = new Map((await this.prisma.user.findMany({ where: { id: { in: [...coming, ...shielded].map((r) => r.userId) }, deletedAt: null }, select: { id: true, username: true, status: true, lastVisitAt: true } })).map((u) => [u.id, u]));
     const users = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.userId) }, deletedAt: null, status: 'DISABLED' }, select: { id: true, username: true, bonusPoints: true } })).map((u) => [u.id, u]));
     return {
       sending: this.mail.enabled,
-      warned,
+      warned: coming.length,
+      upcoming: coming.filter((r) => others.get(r.userId)?.status === 'ACTIVE').map((r) => ({
+        userId: r.userId, username: others.get(r.userId)!.username, lastVisitAt: others.get(r.userId)!.lastVisitAt, deadline: r.deadline, warnings: [r.warn1At, r.warn2At, r.warn3At].filter(Boolean).length,
+      })),
+      protected: shielded.filter((r) => others.has(r.userId)).map((r) => ({ userId: r.userId, username: others.get(r.userId)!.username, by: r.exemptBy, note: r.exemptNote, at: r.exemptAt })),
       accounts: rows.filter((r) => users.has(r.userId)).map((r) => ({
         userId: r.userId, username: users.get(r.userId)!.username, points: Math.floor(users.get(r.userId)!.bonusPoints),
         disabledAt: r.disabledAt, times: r.disableCount, reactivateAt: r.reactivateAt, request: r.requestText, requestAt: r.requestAt, refusedAt: r.refusedAt,
@@ -449,6 +457,27 @@ export class MemberMailService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, email: true } });
     await this.save(userId, { requestText: null, requestAt: null, refusedAt: new Date() });
     if (user) await this.send(user.email, t.reactivationRefused({ name: user.username, reason: String(reason ?? '').trim().slice(0, 500) || null, contactUrl: await this.contactUrl(user) }));
+    return { done: true };
+  }
+
+  /** Protège un compte contre la désactivation pour inactivité. S'il l'est déjà, il est réactivé aussitôt, sans retrait de points. */
+  async protect(by: string, username: unknown, note: unknown) {
+    const name = String(username ?? '').trim();
+    const found = name ? await this.prisma.user.findFirst({ where: { username: { equals: name, mode: 'insensitive' }, deletedAt: null }, select: { id: true, parentId: true } }) : null;
+    if (!found) throw new BadRequestException('Aucun compte avec ce pseudo');
+    const userId = found.parentId ?? found.id;
+    const data = { exemptAt: new Date(), exemptBy: by.slice(0, 60), exemptNote: String(note ?? '').trim().slice(0, 200) || null };
+    await this.save(userId, data);
+    const reactivated = await this.reactivate(userId, 0);
+    if (!reactivated) await this.save(userId, { ...EMPTY_CYCLE });
+    await this.audit.log(userId, 'INACTIVITY_PROTECTED', { by, note: data.exemptNote });
+    return { done: true, reactivated };
+  }
+
+  /** Retire la protection : le compte reprend la règle ordinaire, avec ses trois avertissements avant toute désactivation. */
+  async unprotect(by: string, userId: string) {
+    await this.save(userId, { exemptAt: null, exemptBy: null, exemptNote: null, ...EMPTY_CYCLE });
+    await this.audit.log(userId, 'INACTIVITY_UNPROTECTED', { by });
     return { done: true };
   }
 

@@ -2979,6 +2979,10 @@ model MemberMail {
   requestText    String?
   requestAt      DateTime?
   refusedAt      DateTime?
+  // Compte protégé : jamais averti ni désactivé pour inactivité (compte de service, absence prévue...)
+  exemptAt       DateTime?
+  exemptBy       String?   @db.VarChar(60)
+  exemptNote     String?   @db.VarChar(200)
   updatedAt      DateTime  @updatedAt
 
   @@index([reactivateAt])
