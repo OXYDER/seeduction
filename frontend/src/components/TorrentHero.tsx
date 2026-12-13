@@ -57,7 +57,7 @@ export default function TorrentHero({ torrent }: { torrent: any }) {
     statusFr(info.status),
     info.esrb,
     ...((info.countries ?? []) as string[]).map(countryFr),
-    ...((info.languages ?? []) as string[]).map(languageFr),
+    info.languages?.length ? `Langues de l'œuvre : ${(info.languages as string[]).map(languageFr).join(', ')}` : null, // celles de l'histoire, pas les pistes du fichier
   ].filter(Boolean) as string[];
 
   const backdrop = info.backdrop as string | undefined;

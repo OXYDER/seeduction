@@ -9,7 +9,8 @@ import { parseTorrentFile, rewriteTorrentForUser, sanitizeTorrentForUpload } fro
 import { MetadataService } from '../metadata/metadata.service';
 import { parseCoverage } from '../common/utils/coverage';
 import { languageAtoms, normalizeLanguage, storedValuesFor } from '../common/utils/language';
-import { quebecWhere, type QuebecMode } from '../common/utils/quebec';
+import { dubbedWhere, quebecCandidateWhere, quebecVerdict } from '../common/utils/quebec';
+import { audioLanguageNames } from '../common/utils/language-names';
 import { torznabTopOf } from '../torznab/torznab-core';
 import { extractInstallNotes } from '../common/utils/install-notes';
 import { audioOf } from '../importer/audio-codec';
@@ -46,7 +47,9 @@ export interface TorrentFilters {
     /** Ajoutés dans les dernières 24h / 7 jours / 30 jours (Accueil : Derniers torrents / Les plus populaires). */
     period?: 'day' | 'week' | 'month';
     /** Section « Québec Only » : films, séries et émissions du Québec (production) et/ou en version québécoise (VFQ), repérés d'après l'origine, la langue et la fiche. */
-    quebec?: QuebecMode;
+    quebec?: boolean;
+    /** Filtre « Doublage québécois » : version VFQ d'une œuvre d'ailleurs. */
+    dubbing?: boolean;
   }
 
 /** Inclusions communes à toutes les listes de torrents (Parcourir, favoris, collections, recommandations...). */
@@ -392,6 +395,64 @@ export class TorrentsService implements OnModuleInit {
     return ids;
   }
 
+  private quebecCache?: { at: number; ids: Promise<string[]> };
+  private originBusy = false;
+  private originFailed = new Map<string, number>();
+
+  /** Les torrents produits au Québec (films, séries, émissions), gardés une minute. */
+  private quebecProductionIds(): Promise<string[]> {
+    if (this.quebecCache && Date.now() - this.quebecCache.at < 60_000) return this.quebecCache.ids;
+    const ids = this.loadQuebecProductionIds();
+    this.quebecCache = { at: Date.now(), ids };
+    ids.catch(() => { this.quebecCache = undefined; });
+    return ids;
+  }
+
+  private async loadQuebecProductionIds(): Promise<string[]> {
+    const media = await this.mediaCategoryIds();
+    const rows = await this.prisma.torrent.findMany({ where: { AND: [quebecCandidateWhere(), { categoryId: { in: media } }] } as any, select: { id: true, origin: true, metadata: true, updatedAt: true } });
+    const ids: string[] = [];
+    const pending: typeof rows = [];
+    for (const r of rows) {
+      const verdict = quebecVerdict(r);
+      if (verdict === 'yes') ids.push(r.id);
+      else if (verdict === 'unknown') pending.push(r);
+    }
+    if (pending.length) void this.fillFicheOrigins(pending).catch(() => undefined);
+    return ids;
+  }
+
+  /** Les anciennes fiches ne disent pas la langue originale : on la demande à TMDB en arrière-plan, sans toucher à la date de modification. */
+  private async fillFicheOrigins(rows: { id: string; metadata: unknown; updatedAt: Date }[]) {
+    if (this.originBusy) return;
+    this.originBusy = true;
+    try {
+      const fiches = new Map<string, { type: 'movie' | 'tv'; id: string; rows: typeof rows }>();
+      for (const row of rows) {
+        const m = row.metadata as { kind?: string; tmdbId?: number | string } | null;
+        if (!m?.tmdbId) continue;
+        const type = m.kind === 'tv' ? 'tv' : 'movie';
+        const key = `${type}:${m.tmdbId}`;
+        if (Date.now() - (this.originFailed.get(key) ?? 0) < 3_600_000) continue;
+        const fiche = fiches.get(key) ?? { type, id: String(m.tmdbId), rows: [] };
+        fiche.rows.push(row);
+        fiches.set(key, fiche);
+      }
+      let filled = 0;
+      for (const [key, fiche] of [...fiches].slice(0, 100)) {
+        const origin = await this.metadata.tmdbOrigin(fiche.type, fiche.id).catch(() => null);
+        if (!origin) { this.originFailed.set(key, Date.now()); continue; }
+        for (const row of fiche.rows) {
+          await this.prisma.torrent.update({ where: { id: row.id }, data: { metadata: { ...(row.metadata as object), ...origin }, updatedAt: row.updatedAt } });
+          filled++;
+        }
+      }
+      if (filled) this.quebecCache = undefined;
+    } finally {
+      this.originBusy = false;
+    }
+  }
+
   async buildWhere(params: TorrentFilters) {
     const where: any = { status: params.state === 'dead' ? 'DEAD' : 'APPROVED' };
     if (params.state === 'noseeders') where.seeders = 0;
@@ -406,10 +467,9 @@ export class TorrentsService implements OnModuleInit {
       });
       where.categoryId = { in: ids.map((c) => c.id) };
     }
-    if (params.quebec) {
-      const media = await this.mediaCategoryIds();
-      where.AND = [...(where.AND ?? []), { categoryId: { in: media } }, quebecWhere(params.quebec)];
-    }
+    if (params.quebec) where.AND = [...(where.AND ?? []), { id: { in: await this.quebecProductionIds() } }];
+    // Doublage québécois : une version VFQ, hors productions d'ici (elles ne sont pas doublées).
+    if (params.dubbing) where.AND = [...(where.AND ?? []), dubbedWhere(), { id: { notIn: await this.quebecProductionIds() } }];
     if (params.search) {
       // Cherche dans le nom du torrent ET dans les titres du film / de la série en plusieurs langues (avec ou sans accents).
       const plain = params.search.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -493,6 +553,8 @@ export class TorrentsService implements OnModuleInit {
     out.genre = [...counts].map(([value, count]) => ({ value, count })).sort((x, y) => y.count - x.count);
     const hdrWhere = await this.buildWhere({ ...params, hdr: undefined });
     out.hdr = [{ value: 'HDR', count: await this.prisma.torrent.count({ where: { ...hdrWhere, hdr: true } }) }].filter((x) => x.count > 0);
+    const dubbed = await this.prisma.torrent.count({ where: await this.buildWhere({ ...params, dubbing: true }) });
+    out.doublage = dubbed > 0 ? [{ value: 'qc', count: dubbed }] : [];
     return { ...out, attrs: await this.attrFacets(params) };
   }
 
@@ -797,6 +859,13 @@ export class TorrentsService implements OnModuleInit {
       director: entities.find((e) => e.role === 'DIRECTOR')?.entity.name ?? null,
       cast: entities.filter((e) => e.role === 'ACTOR').slice(0, 4).map((e) => e.entity.name),
     };
+  }
+
+  /** Pistes audio en toutes lettres (« Français (Québec) », « Anglais ») : l'étiquette de langue, précisée par le MediaInfo / NFO. */
+  async audioTracks(torrentId: string, language: string | null, legacyNfo?: string | null): Promise<string[]> {
+    if (!language) return []; // sans étiquette, le NFO seul tairait la piste française : mieux vaut ne rien dire
+    const file = await this.prisma.torrentNfo.findUnique({ where: { torrentId }, select: { content: true } });
+    return audioLanguageNames(language, file?.content ?? legacyNfo);
   }
 
   /** NFO d'un torrent (même visibilité que la fiche). */

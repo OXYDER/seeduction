@@ -59,7 +59,7 @@ export class TorrentsController {
       year: query.year ? Number(query.year) : undefined,
       language: query.language,
       origin: normalizeOrigin(query.origin),
-      quebec: normalizeQuebec(query.quebec),
+      quebec: normalizeQuebec(query.quebec), dubbing: query.doublage === 'qc' || undefined,
       resolution: query.resolution,
       codec: query.codec,
       hdr: query.hdr === 'true' ? true : undefined,
@@ -99,7 +99,7 @@ export class TorrentsController {
       year: query.year ? Number(query.year) : undefined,
       language: query.language,
       origin: normalizeOrigin(query.origin),
-      quebec: normalizeQuebec(query.quebec),
+      quebec: normalizeQuebec(query.quebec), dubbing: query.doublage === 'qc' || undefined,
       freeleechOnly: query.freeleech === 'true' || query.freeleech === '1' ? true : undefined, // rubrique Freeleech de Découvrir : seulement les torrents marqués freeleech
       resolution: query.resolution,
       codec: query.codec,
@@ -248,7 +248,7 @@ export class TorrentsController {
     const t = await this.torrentsService.findOne(id, req.user);
     // « C'est le mien » : ouvre la modification complète à l'envoyeur (compte famille : le compte, pas le profil).
     const isMine = !!req.user && (t.uploaderId === req.user.userId || t.uploaderId === accountOf(req));
-    return { ...t, isMine };
+    return { ...t, isMine, audioLanguages: await this.torrentsService.audioTracks(t.id, t.language, t.nfo) };
   }
 
   @UseGuards(JwtAuthGuard)

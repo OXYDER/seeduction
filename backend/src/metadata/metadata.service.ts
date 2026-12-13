@@ -555,6 +555,8 @@ export class MetadataService {
         kind: type,
         minAge: minAgeFromTmdb(type, r), // cote d'âge (section Enfants de Seeduction TV)
         originalTitle: original || null,
+        originalLanguage: String(r.original_language ?? ''), // section Québec Only : tourné à l'origine en français ?
+        originCountries: Array.isArray(r.origin_country) ? r.origin_country.map(String) : [],
         tagline: r.tagline || null,
         releaseDate: date || null,
         runtime,
@@ -584,6 +586,14 @@ export class MetadataService {
         .slice(0, 8).map((b) => img(b.file_path, 'w1280')).filter((u): u is string => !!u),
       searchTitles,
     };
+  }
+
+  /** Langue et pays d'origine d'une fiche TMDB (rattrapage des anciennes fiches). null : fiche introuvable ou TMDB non configuré. */
+  async tmdbOrigin(type: 'movie' | 'tv', tmdbId: string): Promise<{ originalLanguage: string; originCountries: string[] } | null> {
+    if (!this.tmdbKey || !/^\d+$/.test(tmdbId)) return null;
+    const r = await this.fetchJson(`${TMDB_API}/${type}/${tmdbId}?api_key=${this.tmdbKey}`, 'TMDB');
+    if (!r || r.success === false) return null;
+    return { originalLanguage: String(r.original_language ?? ''), originCountries: Array.isArray(r.origin_country) ? r.origin_country.map(String) : [] };
   }
 
   /**
