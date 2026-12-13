@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.22",
+    "date": "2026-12-13",
+    "notes": [
+      "Films et Séries : nouveau bouton « ⚜️ Québec Only » pour n'afficher que les productions d'ici. Les catégories et le tri fonctionnent aussi dans cette liste. Touche-le de nouveau pour revoir tout le catalogue."
+    ]
+  },
+  {
     "version": "1.18.21",
     "date": "2026-12-08",
     "notes": [

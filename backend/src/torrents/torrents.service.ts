@@ -400,7 +400,7 @@ export class TorrentsService implements OnModuleInit {
   private originFailed = new Map<string, number>();
 
   /** Les torrents produits au Québec (films, séries, émissions), gardés une minute. */
-  private quebecProductionIds(): Promise<string[]> {
+  quebecProductionIds(): Promise<string[]> {
     if (this.quebecCache && Date.now() - this.quebecCache.at < 60_000) return this.quebecCache.ids;
     const ids = this.loadQuebecProductionIds();
     this.quebecCache = { at: Date.now(), ids };

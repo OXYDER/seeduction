@@ -312,8 +312,9 @@ object VodApi {
         Pair(itemsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
     }
 
-    suspend fun genres(token: String, kind: String?): List<VodGenre> = withContext(Dispatchers.IO) {
-        val arr = call("/genres" + (if (kind != null) "?kind=" + SiteApi.enc(kind) else ""), token).optJSONArray("genres") ?: JSONArray()
+    suspend fun genres(token: String, kind: String?, quebec: Boolean = false): List<VodGenre> = withContext(Dispatchers.IO) {
+        val qs = listOfNotNull(kind?.let { "kind=" + SiteApi.enc(it) }, if (quebec) "quebec=1" else null).joinToString("&")
+        val arr = call("/genres" + (if (qs.isEmpty()) "" else "?$qs"), token).optJSONArray("genres") ?: JSONArray()
         (0 until arr.length()).map { VodGenre(arr.getJSONObject(it).optString("name"), arr.getJSONObject(it).optInt("n")) }
     }
 

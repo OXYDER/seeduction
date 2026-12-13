@@ -748,6 +748,9 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Un seul téléchargement à la fois[/b]\n` +
         `Quand tu quittes un film ou un épisode avant la fin, son téléchargement [b]s'arrête[/b] : le suivant a toute ta bande passante, et rien d'autre n'est téléchargé que ce que tu regardes. Ce qui est déjà arrivé reste sur l'appareil et reprend si tu le relis. Un fichier regardé en entier ou déjà terminé reste partagé comme d'habitude.\n` +
         `\n` +
+        `[b]⚜️ Québec Only[/b]\n` +
+        `Dans les onglets [b]Films[/b] et [b]Séries[/b], le bouton [b]⚜️ Québec Only[/b] n'affiche que les productions d'ici (version 1.18.22 ou plus). Touche-le de nouveau pour revoir tout le catalogue.\n` +
+        `\n` +
         `[b]Images des épisodes[/b]\n` +
         `Chaque épisode affiche son image d'aperçu, son vrai titre, sa durée et son résumé. Ces fiches viennent de TMDB, puis de TVmaze (et de TheTVDB si configurée) quand TMDB n'a rien ; les images sont copiées sur Seeduction.\n` +        `\n` +
         `[b]Ma télécommande sur le site : appareils et statistiques[/b]\n` +

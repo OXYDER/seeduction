@@ -180,8 +180,8 @@ export class VodController {
 
   @UseGuards(JwtAuthGuard)
   @Get('genres')
-  genres(@Query('kind') kind: string, @Req() req: any) {
-    return this.vod.genres(viewerOf(req), kind);
+  genres(@Query('kind') kind: string, @Query('quebec') quebec: string | undefined, @Req() req: any) {
+    return this.vod.genres(viewerOf(req), kind, quebec);
   }
 
   @UseGuards(JwtAuthGuard)

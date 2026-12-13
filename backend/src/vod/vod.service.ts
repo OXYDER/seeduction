@@ -1,3 +1,5 @@
+import { TorrentsService } from '../torrents/torrents.service';
+import { normalizeQuebec } from '../common/utils/quebec';
 import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { MetadataService } from '../metadata/metadata.service';
 import { SettingsService } from '../settings/settings.service';
@@ -172,6 +174,7 @@ export class VodService {
     private metadata: MetadataService,
     private gate: VodAdultService,
     private settings: SettingsService,
+    private torrents: TorrentsService,
   ) {}
 
   private genreMemo = createMemo(60_000, 12);
@@ -473,18 +476,20 @@ export class VodService {
   }
 
   /** Les genres unifiés et leur nombre de contenus (calcul gardé une minute : le menu et la liste d'un genre s'en servent). */
-  private genreIndex(scope: Scope, kinds: Kind[]): Promise<GenreCount[]> {
-    return this.genreMemo.get(`${scope.xxx}:${!!scope.kids}:${kinds.join(',')}`, async () => countGenres(await this.prisma.$queryRaw<{ grp: string; genres: string[] | null }[]>(Prisma.sql`
-      SELECT z.grp, z.genres FROM (${this.baseSql(scope, kinds)}) z WHERE cardinality(z.genres) > 0`)));
+  private genreIndex(scope: Scope, kinds: Kind[], quebecIds?: string[]): Promise<GenreCount[]> {
+    const only = quebecIds ? [Prisma.sql`t.id = ANY(${quebecIds}::text[])`] : [];
+    return this.genreMemo.get(`${scope.xxx}:${!!scope.kids}:${kinds.join(',')}${quebecIds ? ':qc' : ''}`, async () => countGenres(await this.prisma.$queryRaw<{ grp: string; genres: string[] | null }[]>(Prisma.sql`
+      SELECT z.grp, z.genres FROM (${this.baseSql(scope, kinds, only)}) z WHERE cardinality(z.genres) > 0`)));
   }
 
   /** Les genres disponibles (au moins un seeder), avec le nombre de contenus. */
-  async genres(viewer: VodViewer, kind?: string) {
+  async genres(viewer: VodViewer, kind?: string, quebec?: string) {
     await this.assertAccess(viewer.accountId);
     const { kids, type } = kidsKind(kind);
     const scope = kind === 'xxx' ? await this.xxxScope(viewer) : await this.scopeFor(viewer, kids);
     const kinds: Kind[] = type === 'film' ? ['FILM'] : type === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
-    return { genres: (await this.genreIndex(scope, kinds)).slice(0, 60).map(({ name, n }) => ({ name, n })) };
+    const only = normalizeQuebec(quebec) && kind !== 'xxx' ? await this.torrents.quebecProductionIds() : undefined;
+    return { genres: (await this.genreIndex(scope, kinds, only)).slice(0, 60).map(({ name, n }) => ({ name, n })) };
   }
 
   private async sagaItems(scope: Scope, limit = 40): Promise<VodItem[]> {
@@ -510,7 +515,7 @@ export class VodService {
   }
 
   /** Liste paginée pour « Tout voir », les onglets Films / Séries, les genres, A–Z et la recherche. */
-  async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; page?: string | number; size?: string | number }) {
+  async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; quebec?: string; page?: string | number; size?: string | number }) {
     await this.assertAccess(viewer.accountId);
     const { kids, type } = kidsKind(q.kind);
     const scope = q.kind === 'xxx' ? await this.xxxScope(viewer) : await this.scopeFor(viewer, kids);
@@ -519,8 +524,10 @@ export class VodService {
     const page = Math.max(1, Math.floor(Number(q.page) || 1));
     const term = String(q.q ?? '').trim().slice(0, 80);
     if (q.q !== undefined && term.length < 2) return { items: [] as VodItem[], page, hasMore: false };
+    // « Québec Only » : les productions d'ici, les mêmes que sur le site.
+    const only = normalizeQuebec(q.quebec) && q.kind !== 'xxx' ? await this.torrents.quebecProductionIds() : undefined;
     const { items } = await this.cardsOf(scope, {
-      kinds, sort: q.sort, genre: q.genre ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
+      ids: only, kinds, sort: q.sort, genre: q.genre ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
       limit: size + 1, offset: (page - 1) * size,
     });
     const shown = items.slice(0, size);

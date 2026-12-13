@@ -396,8 +396,10 @@ private fun screenTitle(act: VodHomeActivity, text: String): TextView = ShimmerT
 class BrowseScreen(private val act: VodHomeActivity, private val kind: String, private val title: String) : VodScreen {
     private var genre: String? = null
     private var sort = "new"
+    /** « Québec Only » : seulement les productions d'ici. */
+    private var quebec = false
     private val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(if (act.isTv()) 48 else 16), act.dp(4), act.dp(16), act.dp(6)); clipChildren = false; clipToPadding = false }
-    private val grid = PagedGrid(act) { page -> VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to genre, "sort" to sort), page) }
+    private val grid = PagedGrid(act) { page -> VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to genre, "sort" to sort, "quebec" to if (quebec) "1" else null), page) }
     private var started = false
     private var picking: Job? = null
     override val view: View = LinearLayout(act).apply {
@@ -417,10 +419,21 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
         chips.addView(act.chip(genre ?: "Catégories", genre != null, true) { pickGenre() })
         chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
         chips.addView(act.chip(SORTS.first { it.first == sort }.second, false, true) { pickSort() })
+        chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
+        chips.addView(act.chip("⚜️ Québec Only", quebec) { toggleQuebec() })
         if (kind == "film") {
             chips.addView(View(act), LinearLayout.LayoutParams(act.dp(8), 1))
             chips.addView(act.chip("Sagas", false) { act.startActivity(Intent(act, VodListActivity::class.java).putExtra(VodListActivity.EXTRA_TITLE, "Sagas").putExtra(VodListActivity.EXTRA_SAGAS, true)) })
         }
+    }
+
+    private fun toggleQuebec() {
+        quebec = !quebec
+        genre = null // les catégories ne sont pas les mêmes d'une liste à l'autre
+        drawChips()
+        // La rangée vient d'être redessinée : à la télécommande, le curseur reste sur le bouton (4e de la rangée).
+        if (act.isTv()) chips.getChildAt(4)?.requestFocus()
+        grid.reset()
     }
 
     private fun pickSort() {
@@ -432,7 +445,7 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
         if (picking?.isActive == true) return
         picking = act.lifecycleScope.launch {
             try {
-                val gs = VodApi.genres(token, kind)
+                val gs = VodApi.genres(token, kind, quebec)
                 val entries = listOf(PickEntry("Toutes les catégories")) + gs.map { PickEntry(it.name, it.count) }
                 act.pickPanel("Catégories", entries, gs.indexOfFirst { it.name == genre } + 1) { i -> genre = if (i == 0) null else gs[i - 1].name; drawChips(); grid.reset() }
             } catch (e: CancellationException) {
