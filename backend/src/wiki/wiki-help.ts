@@ -5,6 +5,7 @@
  * Ajouter un article : l'écrire dans un des fichiers de contenu, puis le placer dans un groupe de HELP_THEMES avec sa ligne dans
  * HELP_SUMMARIES (wiki-help.spec.ts le vérifie).
  */
+import { addSubheads } from './wiki-subheads';
 import type { WikiSeedArticle, WikiSeedCategory } from './wiki-seed';
 
 export interface HelpTheme {
@@ -321,8 +322,8 @@ export function organise(sources: WikiSeedCategory[], fresh: WikiSeedArticle[], 
     articles: t.groups.flatMap((g) => g.slugs).map((slug) => {
       const a = bySlug.get(slug);
       if (!a) throw new Error(`Centre d'aide : article « ${slug} » introuvable (thème ${t.slug})`);
-      return { ...a, title: TITLES[slug] ?? a.title, content: relink(a.content), isFaq: popular.has(slug) || !!a.isFaq, supersedes: supersedes.get(slug) };
+      return { ...a, title: TITLES[slug] ?? a.title, content: relink(addSubheads(slug, a.content)), isFaq: popular.has(slug) || !!a.isFaq, supersedes: supersedes.get(slug) };
     }),
   }));
-  return [...themes, { ...staff, articles: staff.articles.map((a) => ({ ...a, content: relink(a.content) })) }];
+  return [...themes, { ...staff, articles: staff.articles.map((a) => ({ ...a, content: relink(addSubheads(a.slug, a.content)) })) }];
 }

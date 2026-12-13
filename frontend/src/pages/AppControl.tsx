@@ -15,7 +15,7 @@ export default function AppControl() {
   if (!st) return <div className="panel"><p className="muted">Chargement…</p></div>;
   if (!st.eligible) {
     return (
-      <div className="grid page-narrow" style={{ gap: 16 }}>
+      <div className="grid page-narrow ctl-page" style={{ gap: 16 }}>
         <h1>🎛️ Mon espace Seeduction TV</h1>
         <AppPromoBanner promo={st.promo} />
         <p className="muted">{st.rule}</p>
@@ -23,7 +23,7 @@ export default function AppControl() {
     );
   }
   return (
-    <div className="grid page-narrow" style={{ gap: 16 }}>
+    <div className="grid page-narrow ctl-page" style={{ gap: 16 }}>
       <div>
         <h1 style={{ marginBottom: 4 }}>🎛️ Mon espace Seeduction TV</h1>
         <p className="muted" style={{ margin: 0 }}>Tes appareils, ce qui joue en direct (tu peux le piloter d'ici), tes statistiques et tes notes. <Link to="/application">Installer l'application →</Link></p>

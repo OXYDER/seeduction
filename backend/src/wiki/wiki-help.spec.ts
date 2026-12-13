@@ -3,6 +3,7 @@ import { join } from 'path';
 import { HELP_ALIASES, HELP_ASKS, HELP_POPULAR, HELP_SUMMARIES, HELP_THEMES, SPLITS, cutSections } from './wiki-help';
 import { WIKI_SEED } from './wiki-seed';
 import { WikiIndex, oneTypo } from './wiki-search';
+import { SUBHEADS } from './wiki-subheads';
 
 const members = WIKI_SEED.filter((c) => c.slug !== 'guides-staff');
 const all = members.flatMap((c) => c.articles);
@@ -98,5 +99,28 @@ describe('recherche sur le contenu réel', () => {
     expect(oneTypo('ratio', 'radio')).toBe(true);
     expect(oneTypo('ratio', 'ratios2')).toBe(false);
     expect(top('freleech')).toContain('freeleech');
+  });
+});
+
+describe('lisibilité de l\'aide', () => {
+  const articles = WIKI_SEED.flatMap((c) => c.articles);
+
+  it('place chaque intertitre prévu, sans créer de nouvelle section', () => {
+    for (const [slug, list] of Object.entries(SUBHEADS)) {
+      const article = articles.find((a) => a.slug === slug);
+      expect([slug, !!article]).toEqual([slug, true]);
+      for (const [start, heading] of list) {
+        expect([slug, start, article!.content.includes(`[b]${heading}[/b]\n`)]).toEqual([slug, start, true]);
+        expect([slug, cutSections(article!.content).sections.some((s) => s.title === heading)]).toEqual([slug, false]);
+      }
+    }
+  });
+
+  const frontend = join(__dirname, '../../../frontend/src/lib/sentences.ts');
+  (existsSync(frontend) ? it : it.skip)('découpe en courts paragraphes sans changer le texte', () => {
+    const { reflow, splitSentences, BREAK, HEAD_OPEN, HEAD_CLOSE } = require('../../../frontend/src/lib/sentences');
+    expect(splitSentences('Un. Deux (voir ci-bas. Vraiment) trois. « Quatre. Cinq » six. 1. Sept')).toHaveLength(3);
+    const flat = (t: string) => t.split(BREAK).join(' ').split(HEAD_OPEN).join('').split(HEAD_CLOSE).join('').replace(/\[\/?b\]/g, '').replace(/\s+/g, ' ').trim();
+    for (const a of articles) expect([a.slug, flat(reflow(a.content))]).toEqual([a.slug, flat(a.content)]);
   });
 });

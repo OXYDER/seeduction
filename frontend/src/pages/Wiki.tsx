@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { bbcodeToHtml } from '../lib/bbcode';
 import { plainText, readingMinutes, splitWiki, type WikiSection } from '../lib/wikiSections';
+import { wikiBodyHtml } from '../lib/wikiFormat';
 import { useCrumbTitle } from '../store/crumbs';
 import { flushUsage, track } from '../lib/usage';
 import Loading from '../components/Loading';
@@ -195,6 +195,17 @@ function bestSection(sections: WikiSection[], query: string): string | null {
   return best;
 }
 
+function useWide(query: string): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const change = () => setWide(m.matches);
+    m.addEventListener('change', change);
+    return () => m.removeEventListener('change', change);
+  }, [query]);
+  return wide;
+}
+
 function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -204,6 +215,7 @@ function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [sideOpen, setSideOpen] = useState(false);
+  const wide = useWide('(min-width: 1500px)');
 
   useEffect(() => {
     setArticle(null); setError(''); setSideOpen(false);
@@ -253,9 +265,24 @@ function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
     setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
   const allOpen = parts.sections.length > 0 && open.size === parts.sections.length;
+  // Titres déjà numérotés (« 1. Lire la fiche ») : la liste n'ajoute pas ses propres numéros.
+  const numbered = parts.sections.some((s) => /^\d+[.)]/.test(plainText(s.title)));
+  const toc = parts.sections.length > 1 && (
+    <nav className="wiki-toc" aria-label="Sur cette page">
+      <div className="wiki-toc-head">
+        <strong>Sur cette page</strong>
+        <button type="button" className="secondary" onClick={() => setOpen(allOpen ? new Set() : new Set(parts.sections.map((s) => s.id)))}>{allOpen ? 'Tout replier' : 'Tout déplier'}</button>
+      </div>
+      <ol className={numbered ? 'plain' : undefined}>
+        {parts.sections.map((s) => <li key={s.id}><button type="button" onClick={() => jump(s.id)}>{plainText(s.title)}</button></li>)}
+      </ol>
+    </nav>
+  );
+  // Grand écran : le sommaire a sa colonne à droite et reste visible pendant la lecture.
+  const aside = wide && !!theme && parts.sections.length > 1;
 
   return (
-    <div className="help-article">
+    <div className={aside ? 'help-article has-toc' : 'help-article'}>
       {theme && (
         <aside className={`panel help-side${sideOpen ? ' open' : ''}`}>
           <Link to={`/wiki?theme=${theme.slug}`} className="help-side-title">{theme.icon} {theme.name}</Link>
@@ -279,19 +306,9 @@ function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
             <span>⏱️ ≈ {readingMinutes(article.content)} min de lecture</span>
             <Link to="/wiki">Autre question ?</Link>
           </div>
-          {parts.intro && <div className="bbcode-content" dangerouslySetInnerHTML={{ __html: bbcodeToHtml(withSite(parts.intro)) }} />}
+          {parts.intro && <div className="bbcode-content" dangerouslySetInnerHTML={{ __html: wikiBodyHtml(withSite(parts.intro)) }} />}
 
-          {parts.sections.length > 1 && (
-            <nav className="wiki-toc" aria-label="Sur cette page">
-              <div className="wiki-toc-head">
-                <strong>Sur cette page</strong>
-                <button type="button" className="secondary" onClick={() => setOpen(allOpen ? new Set() : new Set(parts.sections.map((s) => s.id)))}>{allOpen ? 'Tout replier' : 'Tout déplier'}</button>
-              </div>
-              <ol>
-                {parts.sections.map((s) => <li key={s.id}><button type="button" onClick={() => jump(s.id)}>{plainText(s.title)}</button></li>)}
-              </ol>
-            </nav>
-          )}
+          {!aside && toc}
         </div>
 
         {parts.sections.map((s) => {
@@ -302,7 +319,7 @@ function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
                 <span className="wiki-chevron" aria-hidden>{isOpen ? '▾' : '▸'}</span>
                 <h2>{plainText(s.title)}</h2>
               </button>
-              {isOpen && s.body && <div className="bbcode-content wiki-body" dangerouslySetInnerHTML={{ __html: bbcodeToHtml(withSite(s.body)) }} />}
+              {isOpen && s.body && <div className="bbcode-content wiki-body" dangerouslySetInnerHTML={{ __html: wikiBodyHtml(withSite(s.body)) }} />}
             </section>
           );
         })}
@@ -317,6 +334,7 @@ function ArticleView({ slug, themes }: { slug: string; themes: Theme[] }) {
         )}
         <Feedback key={article.slug} slug={article.slug} />
       </div>
+      {aside && <aside className="panel help-toc">{toc}</aside>}
     </div>
   );
 }
