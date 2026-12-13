@@ -275,7 +275,7 @@ object VodApi {
     /** La section XXX est-elle activée dans le compte (sur le site) ? */
     suspend fun adultEnabled(token: String): Boolean = withContext(Dispatchers.IO) { call("/adult", token).optBoolean("enabled") }
 
-    /** Le NIP contre un laissez-passer ; le second élément dit si le NIP est encore « 0000 ». */
+    /** Le NIP contre un laissez-passer ; le second élément dit si le NIP est encore celui de départ. */
     suspend fun adultUnlock(token: String, pin: String): Pair<String, Boolean> = withContext(Dispatchers.IO) {
         val o = call("/adult/unlock", token, "POST", JSONObject().put("pin", pin).toString())
         Pair(o.getString("pass"), o.optBoolean("defaultPin"))

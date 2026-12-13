@@ -122,7 +122,7 @@ export class VodAdultService {
       await this.attempt(userId, u, async () => !!account && bcrypt.compare(password, account.passwordHash), 'Mot de passe incorrect.');
     } else {
       const current = body?.currentPin;
-      if (!isAdultPin(current)) throw new BadRequestException('Entre ton NIP actuel (0000 si tu ne l\'as jamais changé).');
+      if (!isAdultPin(current)) throw new BadRequestException('Entre ton NIP actuel. Jamais changé ? Vois le Wiki (guide de Seeduction TV).');
       await this.attempt(userId, u, () => VodAdultService.matches(u.adultPinHash, current), 'NIP actuel incorrect.');
     }
     await this.prisma.user.update({ where: { id: userId }, data: { adultPinHash: newPin === DEFAULT_ADULT_PIN ? null : await bcrypt.hash(newPin, 10), adultPinFailures: 0, adultPinLockedUntil: null } });

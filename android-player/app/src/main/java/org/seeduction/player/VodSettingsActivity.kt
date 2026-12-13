@@ -256,7 +256,7 @@ class VodSettingsActivity : AppCompatActivity() {
         if (prefs.adultEnabled && prefs.vodToken != null) {
             col.addView(section("Section XXX"))
             col.addView(card(
-                action("NIP de la section XXX", "Quatre chiffres demandés pour ouvrir la section (0000 au départ). Oublié ? Change-le sur le site : Profil > Compte.") { changeAdultPin() },
+                action("NIP de la section XXX", "Quatre chiffres demandés pour ouvrir la section. Première fois ? Vois le Wiki du site. Oublié ? Change-le sur le site : Profil > Compte.") { changeAdultPin() },
             ))
         }
 

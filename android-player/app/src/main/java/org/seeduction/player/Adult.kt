@@ -161,11 +161,11 @@ fun AppCompatActivity.pinPad(title: String, hint: String, onCancel: () -> Unit =
 /** Demande le NIP puis ouvre la section XXX. `onOpen` n'est appelé que si le site l'accepte. */
 fun AppCompatActivity.askAdultPin(onCancel: () -> Unit = {}, onOpen: () -> Unit) {
     val token = Prefs(this).vodToken ?: return
-    pinPad("Section XXX", "Entre ton NIP à quatre chiffres (0000 au départ).", onCancel, onOpen) { pin ->
+    pinPad("Section XXX", "Entre ton NIP à quatre chiffres. Première fois ? Vois le Wiki du site.", onCancel, onOpen) { pin ->
         try {
             val (pass, isDefault) = VodApi.adultUnlock(token, pin)
             AdultGate.open(pass)
-            if (isDefault) Toast.makeText(this, "Ton NIP est encore 0000 : change-le dans les Paramètres.", Toast.LENGTH_LONG).show()
+            if (isDefault) Toast.makeText(this, "Tu utilises encore le NIP de départ : change-le dans les Paramètres.", Toast.LENGTH_LONG).show()
             null
         } catch (e: CancellationException) {
             throw e
@@ -193,7 +193,7 @@ fun AppCompatActivity.changeAdultPin() {
         }
     }
     fun choose() = pinPad("Nouveau NIP", "Quatre chiffres que toi seul connais.", onDone = { confirm() }) { pin -> next = pin; null }
-    pinPad("NIP actuel", "0000 si tu ne l'as jamais changé. Oublié ? Change-le sur le site (Profil > Compte).", onDone = { choose() }) { pin ->
+    pinPad("NIP actuel", "Jamais changé ? Vois le Wiki du site. Oublié ? Change-le sur le site (Profil > Compte).", onDone = { choose() }) { pin ->
         try {
             val (pass, _) = VodApi.adultUnlock(token, pin)
             AdultGate.open(pass)
