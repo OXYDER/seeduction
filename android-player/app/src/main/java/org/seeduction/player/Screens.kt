@@ -275,7 +275,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         }
         var firstRail: View? = null
         rails.forEachIndexed { i, rail ->
-            val v = act.railView(rail, captions = xxx, onFocus = focus)
+            val v = act.railView(rail, captions = xxx, onFocus = focus, onListsChanged = { loadedAt = 0; onShow() })
             if (i == 0) firstRail = v
             col.addView(v)
             if (first && i < 3) v.riseIn(90L * i + 60, 30)
@@ -470,10 +470,16 @@ class BrowseScreen(private val act: VodHomeActivity, private val kind: String, p
 
     init { drawChips() }
 
-    private fun newGrid(): PagedGrid = PagedGrid(act) { page ->
+    private fun query(): Map<String, String?> {
         val letter = letters.selected
-        VodApi.browse(Prefs(act).vodToken ?: "", mapOf("kind" to kind, "genre" to (fete?.let { "fete:$it" } ?: genre), "sort" to if (letter != null) "name" else sort, "letter" to letter, "quebec" to if (quebec) "1" else null), page)
+        return mapOf("kind" to kind, "genre" to (fete?.let { "fete:$it" } ?: genre), "sort" to if (letter != null) "name" else sort, "letter" to letter, "quebec" to if (quebec) "1" else null)
     }
+
+    // Trié par nom : la bande à droite remplace la rangée de lettres du haut (qui, elle, filtre).
+    private fun newGrid(): PagedGrid = PagedGrid(act,
+        index = { if (sort == "name" && letters.selected == null) VodApi.letters(Prefs(act).vodToken ?: "", query()) else null },
+        onStrip = { shown -> letters.view.visibility = if (shown) View.GONE else View.VISIBLE },
+    ) { page -> VodApi.browse(Prefs(act).vodToken ?: "", query(), page) }
 
     private fun toggleSize() {
         Prefs(act).bigPosters = !Prefs(act).bigPosters

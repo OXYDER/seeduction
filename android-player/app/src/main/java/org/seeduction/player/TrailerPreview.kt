@@ -68,7 +68,7 @@ object TrailerPreview {
         stop()
         val act = activity ?: return
         val prefs = Prefs(act)
-        if (!prefs.trailerPreview || item.adult || item.type == "saga" || !act.isTv()) return
+        if (!prefs.trailerPreview || item.adult || item.type == "saga" || item.id.isEmpty() || !act.isTv()) return
         val token = prefs.vodToken ?: return
         shownFor = item.id
         val t0 = SystemClock.elapsedRealtime()

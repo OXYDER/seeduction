@@ -3,6 +3,7 @@ package org.seeduction.player
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -44,13 +45,20 @@ class VodListActivity : AppCompatActivity() {
         // La recherche se limite aux films ou aux séries au choix (la section Enfants garde sa protection).
         val kidsSearch = kind?.startsWith("enfants") == true
         var wanted = kind
+        // Une liste complète (« Voir tout ») : on peut sauter à une lettre. Pas pour une saga, une personne ni la recherche.
+        val whole = !search && !sagas && sagaId == null && personId == null
+        var letterRow: View? = null
+        fun filters() = mapOf("kind" to wanted, "genre" to genre, "sort" to sort, "letter" to letter, "studio" to studio)
 
-        val list = PagedGrid(this, onLocked = { unlockThenReload() }, showKind = search && !xxx) { page ->
+        val list = PagedGrid(this, onLocked = { unlockThenReload() }, showKind = search && !xxx,
+            index = { if (whole && sort == "name" && letter == null) VodApi.letters(token, filters()) else null },
+            onStrip = { shown -> letterRow?.visibility = if (shown) View.GONE else View.VISIBLE },
+        ) { page ->
             when {
                 personId != null -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.person(token, personId).items, false)
                 sagaId != null -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.saga(token, sagaId).items, false)
                 sagas -> if (page > 1) Pair(emptyList(), false) else Pair(VodApi.sagas(token), false)
-                else -> VodApi.browse(token, mapOf("kind" to wanted, "genre" to genre, "sort" to sort, "letter" to letter, "studio" to studio, "q" to query.ifEmpty { null }), page)
+                else -> VodApi.browse(token, filters() + ("q" to query.ifEmpty { null }), page)
             }
         }
         grid = list
@@ -60,8 +68,7 @@ class VodListActivity : AppCompatActivity() {
         bar.addView(backArrow.apply { setPadding(dp(10), dp(10), dp(10), dp(10)); layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)); isClickable = true; setOnClickListener { finish() }; contentDescription = "Retour"; tvFocus(24f) })
         bar.addView(ShimmerText(this).apply { text = title; textSize = 21f; typeface = Ui.black; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         col.addView(bar)
-        // Une liste complète (« Voir tout ») : on peut sauter à une lettre. Pas pour une saga, une personne ni la recherche.
-        if (!search && !sagas && sagaId == null && personId == null) col.addView(LetterBar(this, dp(if (isTv()) 48 else 16), letter) { letter = it; list.reset() }.view)
+        if (whole) col.addView(LetterBar(this, dp(if (isTv()) 48 else 16), letter) { letter = it; list.reset() }.view.also { letterRow = it })
         if (search) {
             val field = EditText(this).apply {
                 hint = "Rechercher…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 16f; setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS

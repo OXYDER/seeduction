@@ -64,6 +64,7 @@ object AdultGate {
 class SeeductionApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Images.init(cacheDir)
         AdultGate.watch(this)
         ProfileGate.watch(this)
     }

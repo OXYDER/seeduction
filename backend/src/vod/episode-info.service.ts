@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { CoversService } from '../covers/covers.service';
 import { stripHtml } from '../metadata/extra-providers';
+import { TranslateService } from '../metadata/translate.service';
 import { mergeEpisodes, missingImages, parseTmdbSeason, parseTvdbEpisodes, parseTvmazeEpisodes, type EpisodeData } from '../common/utils/episode-info';
 
 const TMDB_API = (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').replace(/\/$/, '');
@@ -30,7 +31,12 @@ export class EpisodeInfoService {
   private inflight = new Map<string, Promise<void>>();
   private tvmazeCache = new Map<number, { at: number; eps: EpisodeData[] }>();
 
-  constructor(private prisma: PrismaService, private covers: CoversService) {}
+  private synopses = new Map<string, { at: number; text: string | null }>();
+  private toTranslate = new Map<string, string>(); // fiche d'épisode → résumé à traduire
+  private translating: Promise<void> | null = null;
+  private translatePausedUntil = 0;
+
+  constructor(private prisma: PrismaService, private covers: CoversService, private translate: TranslateService) {}
 
   /**
    * Les fiches d'épisodes des saisons demandées (clé « saison:épisode »). Ce qui manque est cherché chez les fournisseurs, mais on n'attend que `waitMs` :
@@ -42,8 +48,55 @@ export class EpisodeInfoService {
     // Quatre saisons à la fois : une longue série ne lance pas des dizaines de téléchargements d'un coup.
     const work = (async () => { for (let i = 0; i < wanted.length; i += 4) await Promise.allSettled(wanted.slice(i, i + 4).map((s) => this.ensureSeason(ref, s))); })();
     await Promise.race([work, new Promise((r) => setTimeout(r, waitMs))]);
-    const rows = await this.prisma.episodeInfo.findMany({ where: { source: ref.source, externalId: ref.externalId, season: { in: wanted }, episode: { gt: 0 } } });
+    const read = () => this.prisma.episodeInfo.findMany({ where: { source: ref.source, externalId: ref.externalId, season: { in: wanted }, episode: { gt: 0 } } });
+    let rows = await read();
+    // Des résumés encore en anglais (fiches sans français chez les fournisseurs) : traduits, sans faire attendre plus de 2,5 s (la suite se termine en arrière-plan).
+    if (rows.some((r) => this.foreign(r.overview))) {
+      await Promise.race([this.translateLater(rows), new Promise((r) => setTimeout(r, 2500))]);
+      rows = await read();
+    }
     return new Map(rows.map((r) => [`${r.season}:${r.episode}`, { season: r.season, episode: r.episode, title: r.title, overview: r.overview, image: r.image, airDate: r.airDate, runtime: r.runtime }]));
+  }
+
+  private foreign(text: string | null | undefined): text is string {
+    return !!text && text.trim().length >= 40 && this.translate.detect(text) !== 'fr';
+  }
+
+  /** Une traduction à la fois ; au premier échec (quota du jour épuisé), on attend une heure avant de redemander. */
+  private translateLater(rows: { id: string; overview: string | null }[]): Promise<void> {
+    if (Date.now() < this.translatePausedUntil) return Promise.resolve();
+    for (const r of rows) if (this.foreign(r.overview)) this.toTranslate.set(r.id, r.overview);
+    this.translating ??= (async () => {
+      for (const [id, text] of this.toTranslate) {
+        const done = await this.translate.toFrench(text);
+        if (!done) { this.translatePausedUntil = Date.now() + 3_600_000; this.toTranslate.clear(); return; }
+        await this.prisma.episodeInfo.update({ where: { id }, data: { overview: done.text } });
+        this.toTranslate.delete(id);
+      }
+    })().catch((e) => this.logger.warn(`Traduction des résumés : ${e?.message ?? e}`)).finally(() => { this.translating = null; });
+    return this.translating;
+  }
+
+  /** Le résumé d'une série ou d'un film quand la fiche enregistrée n'en a pas : français de France, puis du Québec, puis l'anglais traduit. Gardé un jour en mémoire. */
+  async showOverview(ref: ShowRef, kind: 'tv' | 'movie'): Promise<string | null> {
+    const key = `${kind}|${ref.source}|${ref.externalId}`;
+    const hit = this.synopses.get(key);
+    if (hit && Date.now() - hit.at < DAY) return hit.text;
+    let text: string | null = null;
+    if (ref.externalId.startsWith('tvm:')) {
+      const id = Number(ref.externalId.slice(4));
+      if (id > 0) text = stripHtml((await this.json(`https://api.tvmaze.com/shows/${id}`))?.summary ?? '') || null;
+    } else if (this.tmdbKey && /^\d+$/.test(ref.externalId)) {
+      for (const language of ['fr-FR', 'fr-CA', 'en-US']) {
+        const found = await this.json(`${TMDB_API}/${kind}/${ref.externalId}?language=${language}&api_key=${this.tmdbKey}`);
+        text = String(found?.overview ?? '').trim() || null;
+        if (text) break;
+      }
+    }
+    if (this.foreign(text)) text = (await this.translate.toFrench(text))?.text ?? text;
+    this.synopses.set(key, { at: Date.now(), text });
+    if (this.synopses.size > 500) this.synopses.delete(this.synopses.keys().next().value as string);
+    return text;
   }
 
   private ensureSeason(ref: ShowRef, season: number): Promise<void> {
@@ -102,6 +155,9 @@ export class EpisodeInfoService {
     }
     // copie des images sur Seeduction (trois à la fois), puis enregistrement
     const providerOf = (e: EpisodeData) => sources.find((s) => s.eps.some((x) => x.episode === e.episode && x.imageUrl && x.imageUrl === e.imageUrl))?.name ?? sources[0]?.name ?? null;
+    // Un résumé déjà en français (ou déjà traduit) n'est jamais remplacé par de l'anglais, ni effacé.
+    const known = new Map((await this.prisma.episodeInfo.findMany({ where: { source: ref.source, externalId: ref.externalId, season }, select: { episode: true, overview: true } })).map((r) => [r.episode, r.overview]));
+    const overviewOf = (e: EpisodeData) => { const old = known.get(e.episode); return old && (!e.overview || (this.foreign(e.overview) && !this.foreign(old))) ? old : e.overview; };
     for (let i = 0; i < eps.length; i += 3) {
       const part = eps.slice(i, i + 3);
       const saved = await Promise.all(part.map(async (e) => {
@@ -109,7 +165,7 @@ export class EpisodeInfoService {
         try { return await this.covers.saveFromUrl(e.imageUrl); } catch { return null; }
       }));
       await Promise.all(part.map((e, k) => {
-        const data = { title: e.title, overview: e.overview, image: saved[k], airDate: e.airDate, runtime: e.runtime, provider: providerOf(e) };
+        const data = { title: e.title, overview: overviewOf(e), image: saved[k], airDate: e.airDate, runtime: e.runtime, provider: providerOf(e) };
         return this.prisma.episodeInfo.upsert({
           where: { source_externalId_season_episode: { source: ref.source, externalId: ref.externalId, season, episode: e.episode } },
           create: { source: ref.source, externalId: ref.externalId, season, episode: e.episode, ...data },
@@ -131,7 +187,10 @@ export class EpisodeInfoService {
 
   private async tmdbSeason(tmdbId: string, season: number): Promise<EpisodeData[]> {
     if (!this.tmdbKey || !/^\d+$/.test(tmdbId)) return [];
-    return parseTmdbSeason(await this.json(`${TMDB_API}/tv/${tmdbId}/season/${season}?language=fr-FR&api_key=${this.tmdbKey}`), season, TMDB_IMG);
+    const read = async (language: string) => parseTmdbSeason(await this.json(`${TMDB_API}/tv/${tmdbId}/season/${season}?language=${language}&api_key=${this.tmdbKey}`), season, TMDB_IMG);
+    const france = await read('fr-FR');
+    // Des résumés manquent en français de France : certains n'existent qu'en français du Québec (sinon un autre fournisseur les donnerait en anglais).
+    return france.some((e) => !e.overview) ? mergeEpisodes(france, await read('fr-CA')) : france;
   }
 
   /** L'identifiant TMDB d'une série qui n'a qu'une fiche TVmaze : par l'IMDb, sinon par le titre. */

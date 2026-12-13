@@ -9,6 +9,6 @@ import { CoversModule } from '../covers/covers.module';
   imports: [CoversModule],
   controllers: [MetadataController],
   providers: [MetadataService, TranslateService, WatchService],
-  exports: [MetadataService, WatchService],
+  exports: [MetadataService, WatchService, TranslateService],
 })
 export class MetadataModule {}

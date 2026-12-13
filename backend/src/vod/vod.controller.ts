@@ -296,6 +296,13 @@ export class VodController {
     return this.vod.rate(viewerOf(req), body?.torrentId, body?.score);
   }
 
+  /** « Marquer comme vu » : sort le titre de « Continuer à regarder » (pour une série, l'épisode suivant prend sa place). `seen: false` efface la progression. */
+  @UseGuards(JwtAuthGuard)
+  @Post('seen')
+  seen(@Body() body: { torrentId?: string; fileIndex?: number; seen?: boolean }, @Req() req: any) {
+    return this.vod.setSeen(viewerOf(req), body?.torrentId, body?.fileIndex, body?.seen !== false);
+  }
+
   /** « As-tu aimé cet épisode ? » : un pouce (like true ou false ; absent pour le retirer). */
   @UseGuards(JwtAuthGuard)
   @Post('episode-vote')

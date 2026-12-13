@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.22.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Trié par nom, les listes de films et de séries ont une bande A–Z à droite : la lettre suit le défilement, et en choisir une y saute.",
+      "À la télé, la date de diffusion et le résumé d'un épisode s'affichent tout seuls dès que la télécommande arrive dessus.",
+      "Le haut d'une fiche réunit maintenant tout : la description complète, la fiche technique et « Où regarder », en plus condensé.",
+      "Les affiches sont gardées sur l'appareil : elles ne disparaissent plus pour se recharger pendant qu'on fait défiler.",
+      "Appui long (OK maintenu ou le doigt) sur une affiche ou un épisode : lecture, fiche, bande-annonce, marquer comme vu ou non vu, ma liste, retirer de « Continuer à regarder »."
+    ]
+  },
+  {
     "version": "1.21.0",
     "date": "2026-12-13",
     "notes": [

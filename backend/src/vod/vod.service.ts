@@ -28,6 +28,7 @@ import { cleanGenres, countGenres, genreKey, canonicalGenres, type GenreCount } 
 import { createMemo } from '../common/utils/memo';
 import { loadPerms } from '../common/utils/family-perms';
 import { ageLabel, isKidRelease, KID_AGE_LIMIT, KID_BANNED_WRITINGS, KID_GENRE_WRITINGS } from '../common/utils/kids';
+import { letterIndex } from '../common/utils/letter-index';
 import { vodPlays } from '../common/utils/vod-plays';
 
 /** Qui regarde : le profil actif (famille) et le compte (ratio, positions de lecture, droits). */
@@ -79,7 +80,7 @@ const letterSql = (e: Prisma.Sql) => Prisma.sql`translate(upper(left(${e}, 1)), 
 const ORDERS: Record<string, Prisma.Sql> = {
   new: Prisma.sql`x.newest DESC`,
   seeders: Prisma.sql`x.seeders DESC, x.newest DESC`,
-  name: Prisma.sql`x.sname ASC`,
+  name: Prisma.sql`x.sname ASC, x.id ASC`, // l'id départage : la bande A–Z compte sur le même ordre d'une page à l'autre
   year: Prisma.sql`x.year DESC NULLS LAST, x.seeders DESC`,
   year_asc: Prisma.sql`x.year ASC NULLS LAST, x.name ASC`,
   rating: Prisma.sql`x.rating DESC NULLS LAST, x.seeders DESC`,
@@ -89,6 +90,7 @@ interface CardRow {
   id: string; name: string; cover: string | null; year: number | null; resolution: string | null; seeders: number; createdAt: Date; genres: string[] | null; st: string | null;
   kind: string; mtitle: string | null; overview: string | null; backdrop: string | null; rating: number | null; cid: string | null; cname: string | null; grp: string; versions: number; newest: Date; sname: string;
 }
+type BrowseQuery = { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; quebec?: string; studio?: string; page?: string | number; size?: string | number };
 interface CardOpts { studio?: string; kinds?: Kind[]; sort?: string; genre?: string; q?: string; letter?: string; saga?: string; ids?: string[]; limit?: number; offset?: number }
 
 export interface VodRail {
@@ -466,6 +468,13 @@ export class VodService {
 
   private async cardsOf(scope: Scope, opts: CardOpts): Promise<{ rows: CardRow[]; items: VodItem[] }> {
     const kinds = opts.kinds ?? ['FILM', 'SERIE'];
+    const order = ORDERS[opts.sort ?? 'new'] ?? ORDERS.new;
+    const rows = await this.rows(await this.filteredSql(scope, kinds, opts), order, opts.limit ?? 20, opts.offset ?? 0);
+    return { rows, items: rows.map((r) => this.card(r, scope.xxx)) };
+  }
+
+  /** La liste (une ligne par titre) après tous les filtres : la même pour les pages et pour la bande A–Z. */
+  private async filteredSql(scope: Scope, kinds: Kind[], opts: CardOpts) {
     const base: Prisma.Sql[] = [];
     if (opts.ids) base.push(Prisma.sql`t.id = ANY(${opts.ids}::text[])`);
     if (opts.saga) base.push(Prisma.sql`t.metadata->'collection'->>'id' = ${opts.saga}`);
@@ -482,9 +491,7 @@ export class VodService {
       const like = '%' + opts.q.replace(/[\\%_]/g, (c) => '\\' + c) + '%', dotted = '%' + opts.q.replace(/[\\%_]/g, (c) => '\\' + c).replace(/\s+/g, '.') + '%';
       post.push(Prisma.sql`(h.name ILIKE ${like} OR h.name ILIKE ${dotted} OR h.mtitle ILIKE ${like} OR h.st ILIKE ${like})`);
     }
-    const order = ORDERS[opts.sort ?? 'new'] ?? ORDERS.new;
-    const rows = await this.rows(this.groupedSql(scope, kinds, post, base), order, opts.limit ?? 20, opts.offset ?? 0);
-    return { rows, items: rows.map((r) => this.card(r, scope.xxx)) };
+    return this.groupedSql(scope, kinds, post, base);
   }
 
   /** Les genres unifiés et leur nombre de contenus (calcul gardé une minute : le menu et la liste d'un genre s'en servent). */
@@ -540,15 +547,37 @@ export class VodService {
   }
 
   /** Liste paginée pour « Tout voir », les onglets Films / Séries, les genres, A–Z et la recherche. */
-  async browse(viewer: VodViewer, q: { kind?: string; genre?: string; sort?: string; letter?: string; q?: string; quebec?: string; studio?: string; page?: string | number; size?: string | number }) {
+  async browse(viewer: VodViewer, q: BrowseQuery) {
+    const page = Math.max(1, Math.floor(Number(q.page) || 1));
+    const size = Math.max(6, Math.min(60, Math.floor(Number(q.size) || 30)));
+    const found = await this.browseFilters(viewer, q);
+    if (!found) return { items: [] as VodItem[], page, hasMore: false };
+    const { items } = await this.cardsOf(found.scope, { ...found.opts, limit: size + 1, offset: (page - 1) * size });
+    const shown = items.slice(0, size);
+    await this.markSeen(viewer, [shown], q.kind === 'xxx');
+    return { items: shown, page, hasMore: items.length > size };
+  }
+
+  /** Trié par nom : combien de titres, et à quelle position commence chaque lettre (la bande à droite de l'application). */
+  async letters(viewer: VodViewer, q: BrowseQuery) {
+    const found = await this.browseFilters(viewer, q);
+    if (!found) return letterIndex([]);
+    const sql = await this.filteredSql(found.scope, found.opts.kinds!, found.opts);
+    const rows = await this.prisma.$queryRaw<{ l: string; start: number; count: number }[]>(Prisma.sql`
+      SELECT y.l, (MIN(y.n) - 1)::int AS start, COUNT(*)::int AS count FROM (
+        SELECT ${letterSql(Prisma.sql`x.sname`)} AS l, ROW_NUMBER() OVER (ORDER BY ${ORDERS.name}) AS n FROM (${sql}) x
+      ) y GROUP BY y.l`);
+    return letterIndex(rows);
+  }
+
+  /** Les filtres d'une liste, tels que demandés par l'application ; `null` : rien à montrer (recherche trop courte, fête finie). */
+  private async browseFilters(viewer: VodViewer, q: BrowseQuery): Promise<{ scope: Scope; opts: CardOpts } | null> {
     await this.assertAccess(viewer.accountId);
     const { kids, type } = kidsKind(q.kind);
     const scope = q.kind === 'xxx' ? await this.xxxScope(viewer) : await this.scopeFor(viewer, kids);
     const kinds: Kind[] = type === 'film' ? ['FILM'] : type === 'serie' ? ['SERIE'] : ['FILM', 'SERIE'];
-    const size = Math.max(6, Math.min(60, Math.floor(Number(q.size) || 30)));
-    const page = Math.max(1, Math.floor(Number(q.page) || 1));
     const term = String(q.q ?? '').trim().slice(0, 80);
-    if (q.q !== undefined && term.length < 2) return { items: [] as VodItem[], page, hasMore: false };
+    if (q.q !== undefined && term.length < 2) return null;
     // « Québec Only » : les productions d'ici, les mêmes que sur le site.
     let only = normalizeQuebec(q.quebec) && q.kind !== 'xxx' ? await this.torrents.quebecProductionIds() : undefined;
     // « fete:noel » à la place d'un genre : tout ce que le catalogue a pour cette fête (rien quand elle est finie)
@@ -557,15 +586,11 @@ export class VodService {
       const ids = (await this.eventPicks.rows()).find((r) => r.key === fete)?.ids ?? [];
       const wanted = only && new Set(only);
       only = wanted ? ids.filter((id) => wanted.has(id)) : ids;
-      if (!only.length) return { items: [] as VodItem[], page, hasMore: false };
+      if (!only.length) return null;
     }
-    const { items } = await this.cardsOf(scope, {
+    return { scope, opts: {
       ids: only, studio: q.kind === 'xxx' && q.studio ? String(q.studio).slice(0, 120) : undefined, kinds, sort: q.sort, genre: q.genre && fete === null ? String(q.genre).slice(0, 40) : undefined, letter: q.letter ? String(q.letter).slice(0, 1) : undefined, q: term || undefined,
-      limit: size + 1, offset: (page - 1) * size,
-    });
-    const shown = items.slice(0, size);
-    await this.markSeen(viewer, [shown], q.kind === 'xxx');
-    return { items: shown, page, hasMore: items.length > size };
+    } };
   }
 
   /** Les fêtes en cours qui ont au moins un titre dans cette liste (films, séries...). */
@@ -615,6 +640,45 @@ export class VodService {
         backdrop: backdropOf(n.torrentId), ...(xxx ? { adult: true } : {}),
       })),
     ];
+  }
+
+  /**
+   * « Marquer comme vu » : la position passe à la fin, pour ce fichier et pour les autres versions du même film ou épisode que le membre avait commencées.
+   * `seen` faux (« non vu », « effacer ma progression », « retirer ») : ces mêmes positions sont effacées.
+   * La date est reculée de quelques secondes : une position toute fraîche passerait pour une lecture en cours.
+   */
+  async setSeen(viewer: VodViewer, torrentId: unknown, fileIndex?: unknown, seen = true) {
+    const t = await this.prisma.torrent.findUnique({
+      where: { id: String(torrentId ?? '') },
+      select: { id: true, status: true, metaSource: true, metaExternalId: true, season: true, episode: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } },
+    });
+    if (!t || t.status !== 'APPROVED') throw new NotFoundException('Titre introuvable');
+    const film = (t.category?.contentKind ?? t.category?.parent?.contentKind) === 'FILM';
+    // Un pack de saisons n'a pas « un » épisode : on ne touche alors que le fichier choisi.
+    const same = t.metaSource && t.metaExternalId && (film || (t.season && t.episode))
+      ? { metaSource: t.metaSource, metaExternalId: t.metaExternalId, ...(film ? {} : { season: t.season, episode: t.episode }) }
+      : { id: t.id };
+    const mine = await this.prisma.playbackPosition.findMany({ where: { userId: viewer.userId, torrent: same }, orderBy: { updatedAt: 'desc' }, select: { torrentId: true, fileIndex: true, durationSeconds: true } });
+    const asked = typeof fileIndex === 'number' && Number.isInteger(fileIndex) && fileIndex >= 0 && fileIndex < 100_000 ? fileIndex : null;
+    const index = asked ?? mine.find((p) => p.torrentId === t.id)?.fileIndex ?? 0;
+    const chosen = { torrentId: t.id, fileIndex: index, durationSeconds: mine.find((p) => p.torrentId === t.id && p.fileIndex === index)?.durationSeconds ?? null };
+    const targets = [...mine.filter((x) => x.torrentId !== t.id), chosen];
+    if (!seen) {
+      await this.prisma.playbackPosition.deleteMany({ where: { userId: viewer.userId, OR: targets.map((p) => ({ torrentId: p.torrentId, fileIndex: p.fileIndex })) } });
+      return { ok: true };
+    }
+    const now = Date.now();
+    // Le fichier choisi en dernier : c'est lui le plus récent, et donc lui qui décide de l'épisode suivant.
+    for (const [i, p] of targets.entries()) {
+      const duration = p.durationSeconds && p.durationSeconds > 0 ? p.durationSeconds : 3600;
+      const data = { positionSeconds: duration, durationSeconds: duration, updatedAt: new Date(now - 30_000 + i) };
+      await this.prisma.playbackPosition.upsert({
+        where: { userId_torrentId_fileIndex: { userId: viewer.userId, torrentId: p.torrentId, fileIndex: p.fileIndex } },
+        create: { userId: viewer.userId, torrentId: p.torrentId, fileIndex: p.fileIndex, ...data },
+        update: data,
+      });
+    }
+    return { ok: true };
   }
 
   /** « Ma liste » : les favoris du membre (les mêmes que sur le site), les derniers ajoutés d'abord. */
@@ -1007,6 +1071,17 @@ export class VodService {
 
     const rating = Number(m.rating);
 
+    // Le résumé : celui de la fiche, sinon celui d'une autre version du même titre, sinon une recherche chez le fournisseur (4 s au plus).
+    let synopsis = typeof m.overview === 'string' ? m.overview.trim() : '';
+    if (!synopsis && !xxx) {
+      const sibs = await this.prisma.torrent.findMany({ where: { id: { in: rows.slice(0, 12).map((r: any) => r.id) } }, select: { metadata: true } }).catch(() => []);
+      synopsis = String(sibs.map((s) => (s.metadata as any)?.overview).find((o) => typeof o === 'string' && o.trim()) ?? '').trim();
+    }
+    if (!synopsis && !xxx && t.metaSource && t.metaExternalId) {
+      const found = this.episodeInfo.showOverview({ source: t.metaSource, externalId: t.metaExternalId }, kind === 'serie' ? 'tv' : 'movie').catch(() => null);
+      synopsis = (await Promise.race([found, new Promise<null>((r) => setTimeout(() => r(null), 4000))])) ?? '';
+    }
+
     // Distribution, équipe et studios de la fiche (les mêmes que sur le site) ; si cette version n'a pas de fiche complète, celle d'une autre version du même contenu.
     const ents = await this.prisma.torrentEntity.findMany({
       where: { torrentId: { in: [t.id, ...rows.slice(0, 8).map((r) => r.id)] }, role: { in: ['ACTOR', 'DIRECTOR', 'WRITER', 'PRODUCER', 'CREATOR', 'STUDIO', 'NETWORK'] } },
@@ -1041,7 +1116,7 @@ export class VodService {
       networks: crew.filter((e) => e.role === 'NETWORK').map((e) => e.entity.name).slice(0, 3),
       community,
       backdrop: typeof m.backdrop === 'string' ? m.backdrop : null,
-      synopsis: typeof m.overview === 'string' && m.overview.trim() ? m.overview.trim() : null,
+      synopsis: synopsis || null,
       rating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 10) / 10 : null,
       runtime: Number(m.runtime) || null,
       ageRating: xxx ? null : ageLabel(m),

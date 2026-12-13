@@ -246,6 +246,9 @@ fun seenBadge(c: Context): View = TextView(c).apply {
 class PosterAdapter(private val widthPx: Int, private val caption: Boolean, private val onFocus: ((VodItem, View) -> Unit)? = null,
                     /** Résultats de recherche : films et séries y sont mélangés, chaque affiche dit ce qu'elle est. */
                     private val showKind: Boolean = false, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<PosterAdapter.Holder>() {
+    /** La rangée d'origine (« continue », « mylist »...) et de quoi la rafraîchir après un choix du menu (appui long). */
+    var rail: String? = null
+    var onChanged: (() -> Unit)? = null
     private val entrance = Entrance()
     private var list: List<VodItem> = emptyList()
     var items: List<VodItem>
@@ -254,6 +257,14 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
 
     /** La page suivante s'ajoute à la suite : rien n'est reconstruit, la sélection reste sur son affiche. */
     fun append(more: List<VodItem>) { val start = list.size; list = list + more; notifyItemRangeInserted(start, more.size) }
+
+    /** Une page arrive à sa place dans une liste déjà dimensionnée : les cases se remplissent sans que la sélection bouge. */
+    fun fill(start: Int, page: List<VodItem>) {
+        if (start >= list.size || page.isEmpty()) return
+        val room = page.take(list.size - start)
+        list = list.toMutableList().also { all -> room.forEachIndexed { i, item -> all[start + i] = item } }
+        notifyItemRangeChanged(start, room.size, Unit)
+    }
 
     class Holder(val box: LinearLayout, val frame: View, val img: ImageView, val fallback: TextView, val pill: TextView, val bar: ProgressBar, val seen: TextView, val sagaTag: TextView, val title: TextView, val info: TextView, val check: View) : RecyclerView.ViewHolder(box)
 
@@ -294,7 +305,7 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
     override fun onBindViewHolder(h: Holder, position: Int) {
         val it = items[position]
         Images.load(h.img, it.cover, widthPx * 2)
-        h.fallback.visibility = if (it.cover == null) View.VISIBLE else View.GONE
+        h.fallback.visibility = if (it.cover == null && it.id.isNotEmpty()) View.VISIBLE else View.GONE
         h.fallback.text = it.title
         val saga = it.type == "saga"
         val kind = if (!showKind || saga) null else when (it.kind) { "serie" -> "SÉRIE"; "film" -> "FILM"; else -> null }
@@ -321,6 +332,7 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
         h.title.text = it.title
         h.info.text = if (saga) (it.subtitle ?: "") else listOfNotNull(it.year?.toString(), it.quality).joinToString(" · ")
         h.box.setOnClickListener { _ -> onClick(it) }
+        h.box.setOnLongClickListener { v -> if (it.id.isNotEmpty()) v.context.host()?.cardMenu(it, rail) { onChanged?.invoke() ?: notifyItemChanged(h.bindingAdapterPosition, Unit) }; true }
         entrance.play(h.box, position)
     }
 
@@ -332,6 +344,9 @@ class PosterAdapter(private val widthPx: Int, private val caption: Boolean, priv
  * (« S1:E3 • 45 min restantes »), puis le titre.
  */
 class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<ResumeAdapter.Holder>() {
+    /** La rangée d'origine (« continue », « mylist »...) et de quoi la rafraîchir après un choix du menu (appui long). */
+    var rail: String? = null
+    var onChanged: (() -> Unit)? = null
     var items: List<VodItem> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
 
@@ -372,13 +387,14 @@ class ResumeAdapter(private val widthPx: Int, private val onFocus: ((VodItem, Vi
         h.title.text = it.title
         h.box.contentDescription = it.title
         h.box.setOnClickListener { _ -> onClick(it) }
+        h.box.setOnLongClickListener { v -> v.context.host()?.cardMenu(it, rail) { onChanged?.invoke() ?: notifyItemChanged(h.bindingAdapterPosition, Unit) }; true }
         if (position < 8) h.box.riseIn(45L * position, 14)
     }
 }
 
 /** Rangée horizontale d'affiches avec son titre et « Voir tout ». */
 /** `onFocus` : la grande image de l'accueil télé suit l'affiche choisie (le second élément est la rangée, pour l'amener en haut). */
-fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus: ((VodItem, View) -> Unit)? = null): View {
+fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus: ((VodItem, View) -> Unit)? = null, onListsChanged: (() -> Unit)? = null): View {
     val c = this
     val tv = c.isTv()
     val side = if (tv) c.dp(48) else c.dp(16)
@@ -393,6 +409,9 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
         head.addView(more)
     }
     col.addView(head)
+    // « Continuer à regarder » et « Ma liste » changent quand on agit sur une carte : l'accueil se recharge. Ailleurs, seule la carte se redessine.
+    val refresh = if (rail.id == "continue" || rail.id == "mylist") onListsChanged else null
+    if (rail.id == "continue") col.addView(c.label(if (tv) "Maintiens OK sur une carte : marquer comme vu, ajouter à ma liste..." else "Maintiens le doigt sur une carte : marquer comme vu, ajouter à ma liste...", 10.5f, Ui.MUTED).apply { setPadding(side, c.dp(2), side, 0) })
     val w = maxOf((c.screenW() * railPosterShare(c.wide(), big)).toInt(), c.dp(80))
     val wideCard = maxOf((c.screenW() * railCardShare(c.wide(), big)).toInt(), c.dp(150))
     val focus: ((VodItem, View) -> Unit)? = if (onFocus == null) null else { item, _ -> onFocus(item, col) }
@@ -400,9 +419,9 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
         clipChildren = false
         layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
         val wideCards = rail.style != "top10" && (rail.id == "continue" || rail.id == "featured")
-        val cards: RecyclerView.Adapter<*> = if (rail.style == "top10") TopAdapter(w, focus) { openItem(it) }.also { a -> a.items = rail.items }
-            else if (wideCards) ResumeAdapter(wideCard, focus) { openItem(it) }.also { a -> a.items = rail.items }
-            else PosterAdapter(w, captions, focus) { openItem(it) }.also { a -> a.items = rail.items }
+        val cards: RecyclerView.Adapter<*> = if (rail.style == "top10") TopAdapter(w, focus) { openItem(it) }.also { a -> a.rail = rail.id; a.items = rail.items }
+            else if (wideCards) ResumeAdapter(wideCard, focus) { openItem(it) }.also { a -> a.rail = rail.id; a.onChanged = refresh; a.items = rail.items }
+            else PosterAdapter(w, captions, focus) { openItem(it) }.also { a -> a.rail = rail.id; a.onChanged = refresh; a.items = rail.items }
         adapter = if (tv && rail.more != null) androidx.recyclerview.widget.ConcatAdapter(cards, MoreAdapter(w, if (wideCards) (wideCard * 0.5625f).toInt() else (w * 1.5f).toInt()) { openMore(rail.title, rail.more) }) else cards
         setPadding(side, c.dp(if (big) 14 else 9), c.dp(14), c.dp(if (big) 14 else 9)); clipToPadding = false
         addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.right = c.dp(if (tv) 12 else 8) } })
@@ -416,12 +435,19 @@ fun AppCompatActivity.railView(rail: VodRail, captions: Boolean = false, onFocus
  * Un changement de filtre annule le chargement en cours sans rien afficher : seul le dernier chargement compte.
  */
 class PagedGrid(private val act: AppCompatActivity, private val emptyText: String = "Rien à montrer ici pour l'instant : le catalogue ne propose que les titres qui ont au moins un seeder.",
-                private val onLocked: (() -> Unit)? = null, private val showKind: Boolean = false, private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
+                private val onLocked: (() -> Unit)? = null, private val showKind: Boolean = false,
+                /** Liste triée par nom : la position de chaque lettre (null : autre tri, ou site pas à jour) — la bande A–Z apparaît alors à droite. */
+                private val index: (suspend () -> VodLetters?)? = null, private val onStrip: ((Boolean) -> Unit)? = null,
+                private val loader: suspend (Int) -> Pair<List<VodItem>, Boolean>) {
     private val tv = act.isTv()
     private val cols = posterColumns((act.screenW() / act.resources.displayMetrics.density).toInt(), tv, Prefs(act).bigPosters)
     private val gap = act.dp(if (Prefs(act).bigPosters) 5 else 4)
     private val cell = (act.screenW() - act.dp(if (tv) 96 else 22)) / cols
-    private val adapter = PosterAdapter(cell - gap * 2, true, showKind = showKind) { act.openItem(it) }
+    private val adapter = PosterAdapter(cell - gap * 2, true, showKind = showKind, onFocus = { _, v -> followView(v) }) { if (it.id.isNotEmpty()) act.openItem(it) }
+    private val strip = LetterStrip(act) { jump(it) }
+    /** Avec la bande : la liste entière existe dès le départ (cases vides), et chaque page arrive quand on la regarde. */
+    private var sparse = false
+    private val asked = mutableSetOf<Int>()
     private var page = 0
     private var more = true
     private var loading = false
@@ -430,6 +456,7 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
     private val message = act.label("", 14f, Ui.MUTED).apply { gravity = Gravity.CENTER; setPadding(act.dp(24), act.dp(40), act.dp(24), 0); visibility = View.GONE }
     private val loaderBox = FrameLayout(act)
     val recycler: RecyclerView = PosterGrid(act, cols).apply {
+        beside = { strip.entry() }
         // Une rangée d'avance en haut et en bas : la case voisine existe toujours quand la flèche l'appelle.
         val lm = object : GridLayoutManager(act, cols) {
             override fun calculateExtraLayoutSpace(state: RecyclerView.State, extra: IntArray) { extra[0] = act.screenH() / 2; extra[1] = act.screenH() / 2 }
@@ -440,29 +467,92 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
         setPadding(act.dp(if (tv) 43 else 11), act.dp(14), act.dp(if (tv) 43 else 11), act.dp(14)); clipToPadding = false
         addItemDecoration(object : RecyclerView.ItemDecoration() { override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) { outRect.set(gap, gap, gap, act.dp(if (Prefs(act).bigPosters) 10 else 6)) } })
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0 && lm.findLastVisibleItemPosition() >= this@PagedGrid.adapter.itemCount - cols * 2) next() }
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (sparse) { visible(); return }
+                if (dy > 0 && lm.findLastVisibleItemPosition() >= this@PagedGrid.adapter.itemCount - cols * 2) next()
+            }
         })
     }
     val view: View = FrameLayout(act).apply {
         addView(recycler, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(strip.view, FrameLayout.LayoutParams(act.dp(if (tv) 26 else 22), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { setMargins(0, act.dp(4), act.dp(if (tv) 12 else 1), act.dp(4)) })
         addView(message, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(loaderBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     /** Repart de la première page (changement de filtre ou de tri). */
-    fun reset() { clear(); next() }
+    fun reset() {
+        clear()
+        val letters = index ?: run { next(); return }
+        loading = true
+        val mine = generation
+        loaderBox.addView(act.seedLoader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        job = act.lifecycleScope.launch {
+            // Toute erreur ici (site plus ancien, accès expiré...) retombe sur le chargement habituel, qui sait la dire.
+            val found = try { letters() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (mine != generation) return@launch
+            loaderBox.removeAllViews(); loading = false
+            if (found == null || found.total == 0 || found.letters.isEmpty()) { next(); return@launch }
+            sparse = true; more = false
+            adapter.items = List(found.total) { blankItem() }
+            strip.set(found.letters); onStrip?.invoke(true)
+            recycler.setPadding(recycler.paddingLeft, recycler.paddingTop, act.dp(if (tv) 46 else 24), recycler.paddingBottom)
+            fetch(1, mine)
+        }
+    }
+
+    private fun blankItem() = VodItem("", "", null, null, null, null, 0, null, null, null, null, 0)
+
+    /** Charge les pages des cases à l'écran (et une rangée de chaque côté). */
+    private fun visible() {
+        val lm = recycler.layoutManager as GridLayoutManager
+        val first = lm.findFirstVisibleItemPosition()
+        val last = lm.findLastVisibleItemPosition()
+        if (first < 0) return
+        for (p in pagesFor(first - cols, last + cols, adapter.itemCount)) fetch(p, generation)
+        // à la télécommande, la lettre suit la case choisie ; au doigt, le haut de l'écran (et la dernière lettre tout en bas)
+        if (recycler.focusedChild == null) strip.follow(if (last == adapter.itemCount - 1) last else maxOf(lm.findFirstCompletelyVisibleItemPosition(), first))
+    }
+
+    private fun followView(v: View) { if (sparse) recycler.getChildAdapterPosition(v).let { if (it >= 0) strip.follow(it) } }
+
+    private fun fetch(p: Int, mine: Int) {
+        if (!asked.add(p)) return
+        act.lifecycleScope.launch {
+            try {
+                val (items, _) = loader(p)
+                if (mine == generation) adapter.fill((p - 1) * 60, items)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: VodAuthException) {
+                act.sessionLost(e)
+            } catch (e: Exception) {
+                Journal.log("liste, page $p : " + e.message)
+                if (mine == generation) asked.remove(p) // on la redemandera au prochain défilement
+            }
+        }
+    }
+
+    private fun jump(position: Int) {
+        val lm = recycler.layoutManager as GridLayoutManager
+        recycler.stopScroll()
+        lm.scrollToPositionWithOffset(position, 0)
+        recycler.post { visible(); if (tv) lm.findViewByPosition(position)?.requestFocus() }
+    }
 
     /** Vide la grille sans rien charger (recherche effacée, section reverrouillée). */
     fun clear() {
         generation++
         job?.cancel(); page = 0; more = true; loading = false
         adapter.items = emptyList(); message.visibility = View.GONE; message.setOnClickListener(null); loaderBox.removeAllViews()
+        sparse = false; asked.clear(); strip.hide(); onStrip?.invoke(false)
+        recycler.setPadding(recycler.paddingLeft, recycler.paddingTop, recycler.paddingLeft, recycler.paddingBottom)
     }
 
     val isEmpty: Boolean get() = adapter.itemCount == 0 && !loading
 
     /** Un titre au hasard parmi ceux chargés, de préférence pas encore vu. */
-    fun surprise(): VodItem? = adapter.items.filter { !it.seen }.ifEmpty { adapter.items }.randomOrNull()
+    fun surprise(): VodItem? = adapter.items.filter { it.id.isNotEmpty() }.let { loaded -> loaded.filter { !it.seen }.ifEmpty { loaded } }.randomOrNull()
 
     /** De combien de pixels la grille est défilée, et retour immédiat au début (la liste peut compter des centaines de titres : pas d'animation). */
     fun offset(): Int = recycler.computeVerticalScrollOffset()
@@ -509,6 +599,9 @@ class PagedGrid(private val act: AppCompatActivity, private val emptyText: Strin
 
 /** Palmarès : un gros chiffre derrière chaque affiche, façon « Top 10 ». */
 class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View) -> Unit)? = null, private val onClick: (VodItem) -> Unit) : RecyclerView.Adapter<TopAdapter.Holder>() {
+    /** La rangée d'origine (« continue », « mylist »...) et de quoi la rafraîchir après un choix du menu (appui long). */
+    var rail: String? = null
+    var onChanged: (() -> Unit)? = null
     var items: List<VodItem> = emptyList()
         set(v) { field = v; notifyDataSetChanged() }
 
@@ -548,6 +641,7 @@ class TopAdapter(private val posterW: Int, private val onFocus: ((VodItem, View)
         Images.load(h.img, it.cover, posterW * 2)
         h.root.contentDescription = it.title
         h.root.setOnClickListener { _ -> onClick(it) }
+        h.root.setOnLongClickListener { v -> v.context.host()?.cardMenu(it, rail) { onChanged?.invoke() ?: notifyItemChanged(h.bindingAdapterPosition, Unit) }; true }
     }
 }
 

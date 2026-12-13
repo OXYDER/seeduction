@@ -76,13 +76,16 @@ class RailView(context: Context) : RecyclerView(context) {
 
 /** La grille d'affiches : chaque flèche va à la case voisine, et on reste sur place au bord. */
 class PosterGrid(context: Context, private val columns: Int) : RecyclerView(context) {
+    /** La bande A–Z à droite de la grille, quand il y en a une. */
+    var beside: (() -> View?)? = null
+
     override fun focusSearch(focused: View, direction: Int): View? {
         val item = findContainingItemView(focused) ?: return super.focusSearch(focused, direction)
         val position = getChildAdapterPosition(item)
         val count = adapter?.itemCount ?: 0
         if (position == NO_POSITION || count == 0) return focused
         val target = gridNeighbor(position, direction, columns, count) ?: return super.focusSearch(focused, direction)
-        if (target == position) return focused
+        if (target == position) return (if (direction == View.FOCUS_RIGHT) beside?.invoke() else null) ?: focused
         val lm = layoutManager as GridLayoutManager
         lm.findViewByPosition(target)?.let { return it }
         // La rangée n'est pas encore dessinée : on y défile, puis on la sélectionne.

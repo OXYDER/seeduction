@@ -36,7 +36,6 @@ class VodTitleActivity : AppCompatActivity() {
     private var season: Int? = null
     private var busy = false
     private var autoplayDone = false
-    private var expanded = false
     private val requested = mutableSetOf<String>()
     /** Épisodes dont le résumé est ouvert (bouton ⓘ) : conservés quand la fiche se redessine. */
     private val openEpisodes = mutableSetOf<String>()
@@ -179,6 +178,26 @@ class VodTitleActivity : AppCompatActivity() {
     }
 
     /** Un épisode : si plusieurs releases existent (4K, 1080p, 720p…), on propose le choix avant de lire ; un épisode déjà commencé reprend là où il en était. */
+    /** Appui long sur un épisode : en plus de la lecture et du « vu », le choix de la version et la suite de la série à partir d'ici. */
+    private fun episodeMenu(e: VodEpisode) {
+        val more = mutableListOf<Pair<String, () -> Unit>>()
+        if (e.options.size > 1) more.add("Choisir la version (${e.options.size})" to {
+            chooseQuality(epSub(e), e.options, minutesOf(e), always = true) { o -> if (o != null) warnThenPlay(o, e.options, minutesOf(e)) { play(it.torrentId, it.fileIndex, "", epSub(e)) } }
+        })
+        if ((data?.episodes?.size ?: 0) > 1) more.add("Lire à la suite à partir d'ici" to { playEpisode(e, if (season != null) "season" else "all") })
+        playedMenu(epSub(e), e.torrentId, e.fileIndex, e.percent, more) { playEpisode(e) }
+    }
+
+    /** Appui long sur un épisode ou une version : lire, marquer comme vu, ou effacer la progression. `more` : les choix propres à l'élément. */
+    private fun playedMenu(name: String, torrentId: String, fileIndex: Int, percent: Int?, more: List<Pair<String, () -> Unit>> = emptyList(), start: () -> Unit) {
+        val token = Prefs(this).vodToken ?: return
+        val actions = mutableListOf<Pair<String, () -> Unit>>((if (percent != null && percent in 1..91) "Reprendre" else "Lecture") to start)
+        actions.addAll(more)
+        if (percent == null || percent < 92) actions.add("Marquer comme vu" to { siteAction("Marqué comme vu", { load() }) { VodApi.markSeen(token, torrentId, fileIndex) } })
+        if (percent != null && percent > 0) actions.add((if (percent >= 92) "Marquer comme non vu" else "Effacer ma progression") to { siteAction("C'est fait", { load() }) { VodApi.markSeen(token, torrentId, fileIndex, false) } })
+        actionMenu(name, actions)
+    }
+
     private fun playEpisode(e: VodEpisode, scope: String = "") {
         val started = e.options.firstOrNull { it.percent != null && it.percent in 1..98 }
         if (started != null) { play(started.torrentId, started.fileIndex, scope, epSub(e)); return }
@@ -241,13 +260,13 @@ class VodTitleActivity : AppCompatActivity() {
     /**
      * Écran de choix de la qualité : toutes les releases du même contenu, la plus belle d'abord, avec les langues en toutes lettres, la taille, le détail technique et ce que permettent
      * le torrent et ta connexion (délai de démarrage estimé). La recommandée (la plus belle qui démarre vite et se lit sans coupure) et la plus rapide sont marquées.
-     * Une seule release, ou le réglage « Toujours la recommandée » : on lit tout de suite.
+     * Une seule release, ou le réglage « Toujours la recommandée » : on lit tout de suite (sauf quand on demande à choisir : `always`).
      */
-    private fun chooseQuality(sub: String, options: List<VodOption>, minutes: Int?, onPick: (VodOption?) -> Unit) {
+    private fun chooseQuality(sub: String, options: List<VodOption>, minutes: Int?, always: Boolean = false, onPick: (VodOption?) -> Unit) {
         if (options.size <= 1) { onPick(options.firstOrNull()); return }
         val rec = recommendedOf(options) ?: options.first()
         val prefs = Prefs(this)
-        if (!prefs.askQuality) { onPick(rec); return }
+        if (!always && !prefs.askQuality) { onPick(rec); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(8)); setBackgroundColor(Ui.SURFACE) }
         lateinit var dialog: androidx.appcompat.app.AlertDialog
         root.addView(label("Choisir la qualité", 19f, Ui.TEXT, Ui.black))
@@ -351,21 +370,14 @@ class VodTitleActivity : AppCompatActivity() {
             t.released?.takeIf { it.length >= 10 }?.let { "Sortie" to it.substring(8, 10).trimStart('0') + "/" + it.substring(5, 7) + "/" + it.substring(0, 4) },
         )
         if (rows.isEmpty()) return null
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(section("Fiche"))
-        val cols = if (roomy()) 3 else 2
-        for (line in rows.chunked(cols)) {
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(1), side(), dp(1)) }
-            for ((k, v) in line) {
-                r.addView(label("", 12f, Ui.TEXT).apply {
-                    text = android.text.SpannableString("$k  $v").apply { setSpan(android.text.style.ForegroundColorSpan(Ui.MUTED), 0, k.length, 0) }
-                    maxLines = 3; setPadding(0, 0, dp(10), 0)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            }
-            repeat(cols - line.size) { r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
-            box.addView(r)
+        val text = android.text.SpannableStringBuilder()
+        for ((k, v) in rows) {
+            if (text.isNotEmpty()) text.append("   ·   ")
+            val from = text.length
+            text.append(k).setSpan(android.text.style.ForegroundColorSpan(Ui.MUTED), from, text.length, 0)
+            text.append(" ").append(v)
         }
-        return box
+        return label("", 11f, Ui.TEXT).apply { this.text = text; maxLines = 4; setPadding(0, dp(5), 0, 0); setShadowLayer(8f, 0f, 1f, Color.BLACK) }
     }
 
     // ------------------------------------------------------------------ où regarder
@@ -393,26 +405,27 @@ class VodTitleActivity : AppCompatActivity() {
         val groups = if (watch.any { it.title == WATCH_ORIGIN } || t.networks.isEmpty()) watch
             else listOf(VodWatchGroup(WATCH_ORIGIN, t.networks.map { VodWatchPlace(it, null, null, "Chaîne d'origine") })) + watch
         if (groups.isEmpty()) return
-        box.addView(section(if (groups.any { it.title.startsWith("Au Canada") }) "Où regarder au Canada" else "Où regarder"))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(side(), dp(3), side(), dp(3)); clipChildren = false; clipToPadding = false }
+        val title = if (groups.any { it.title.startsWith("Au Canada") }) "OÙ REGARDER AU CANADA" else "OÙ REGARDER"
+        box.addView(label(title, 9.5f, Ui.GOLD2, Ui.bold).apply { letterSpacing = 0.2f; setPadding(0, dp(6), 0, 0) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(3), dp(3), dp(3), dp(3)); clipChildren = false; clipToPadding = false }
         for (p in mergeWatch(groups)) row.addView(watchTile(p), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { rightMargin = dp(6) })
         box.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false; clipChildren = false })
     }
 
     private fun watchTile(p: VodWatchPlace): View {
         val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(7), dp(4), dp(10), dp(4))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(2), dp(8), dp(2))
             background = sharpGlass(Color.parseColor("#8A97B8"), 4f, 0.10f, false); isFocusable = true; tvFocus(4f, 1.05f)
         }
         if (p.logo != null) {
             val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE) }
             Images.load(logo, p.logo, dp(72))
-            tile.addView(logo, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(7) })
+            tile.addView(logo, LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(6) })
         }
         tile.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label(p.name, 12f, Ui.TEXT, Ui.bold))
-            addView(label(p.hint, 10f, Ui.MUTED))
+            addView(label(p.name, 11f, Ui.TEXT, Ui.bold))
+            addView(label(p.hint, 9f, Ui.MUTED))
         })
         p.url?.let { url -> tile.isClickable = true; tile.setOnClickListener { openLink(p.name, url) } }
         return tile
@@ -560,10 +573,10 @@ class VodTitleActivity : AppCompatActivity() {
         facts.addView(starRow(t), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (big) leftMargin = dp(16) else topMargin = dp(3) })
         cta.addView(facts)
         t.synopsis?.let { syn ->
-            val tvSyn = label(syn, 12.5f, Color.parseColor("#D5DAE8")).apply { setLineSpacing(0f, 1.15f); setPadding(0, dp(5), 0, 0); maxLines = if (expanded) 40 else 2; ellipsize = android.text.TextUtils.TruncateAt.END; isClickable = true; tvFocus(6f, 1.01f); setShadowLayer(8f, 0f, 1f, Color.BLACK) }
-            tvSyn.setOnClickListener { expanded = !expanded; tvSyn.maxLines = if (expanded) 40 else 2 }
-            cta.addView(tvSyn)
+            cta.addView(label(syn, 12f, Color.parseColor("#D5DAE8")).apply { setLineSpacing(0f, 1.08f); setPadding(0, dp(5), 0, 0); setShadowLayer(8f, 0f, 1f, Color.BLACK) })
         }
+        infoRows(t)?.let { cta.addView(it) }
+        if (!t.adult) cta.addView(whereToWatch(t), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         if (big) {
             // le décor sur toute la largeur, la pochette et le texte par-dessus, à gauche ; la bannière n'est pas plus haute que son contenu (ou presque la moitié de l'écran)
@@ -581,7 +594,7 @@ class VodTitleActivity : AppCompatActivity() {
                 val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 Images.load(img, backdrop, w * 2); img.kenBurns()
                 frame.addView(img, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                frame.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Fx.alpha(Ui.BG, 0.97f), Fx.alpha(Ui.BG, 0.72f), Color.TRANSPARENT)) }, FrameLayout.LayoutParams(w * 4 / 5, ViewGroup.LayoutParams.MATCH_PARENT))
+                frame.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Fx.alpha(Ui.BG, 0.97f), Fx.alpha(Ui.BG, 0.86f), Fx.alpha(Ui.BG, 0.35f))) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 frame.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Ui.BG, Color.TRANSPARENT)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, screenH() / 5, Gravity.BOTTOM))
                 hero.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
@@ -591,7 +604,7 @@ class VodTitleActivity : AppCompatActivity() {
             headTexts(col, t, 24f)
             bannerProgress(col)
             col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-            row.addView(col, LinearLayout.LayoutParams(if (backdrop != null) (w * 0.55f).toInt() else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (backdrop != null) 0f else 1f))
+            row.addView(col, LinearLayout.LayoutParams(if (backdrop != null) (w * 0.70f).toInt() else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (backdrop != null) 0f else 1f))
             hero.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (!isTv()) hero.addView(backButton())
             content.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -627,8 +640,6 @@ class VodTitleActivity : AppCompatActivity() {
         else if (t.clips.isNotEmpty()) { renderClips(t); if (t.versions.size > 1) renderVersions(t) }
         else renderVersions(t)
 
-        if (!t.adult) content.addView(whereToWatch(t))
-        infoRows(t)?.let { content.addView(it) }
         castRail(t)?.let { content.addView(it) }
 
         t.saga?.let { content.addView(railView(VodRail("saga", "Dans la saga « ${it.name} »", it.items, null))) }
@@ -684,6 +695,7 @@ class VodTitleActivity : AppCompatActivity() {
                 setPadding(dp(10), dp(5), dp(8), dp(5))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(side(), dp(2), side(), dp(2)) }
                 isClickable = true; isFocusable = true; setOnClickListener { warnThenPlay(o, options, minutesOf(null)) { play(it.torrentId, it.fileIndex) } }; tvFocus(8f, 1.015f)
+                setOnLongClickListener { playedMenu(t.title, o.torrentId, o.fileIndex, o.percent) { warnThenPlay(o, options, minutesOf(null)) { play(it.torrentId, it.fileIndex) } }; true }
             }
             box.addView(label(o.quality.ifEmpty { "?" }, 15f, if (isRec) Ui.GOLD else Ui.TEXT, Ui.black), LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT))
             val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -717,7 +729,8 @@ class VodTitleActivity : AppCompatActivity() {
 
     /**
      * Une carte d'épisode, basse : image numérotée (progression, « déjà vu »), titre, durée · qualité · langues · taille, ce que permet la connexion.
-     * Toucher la carte lance l'épisode ; ⓘ ouvre la date de diffusion et le résumé dessous.
+     * Toucher la carte lance l'épisode. La date de diffusion et le résumé : à la télé ils s'ouvrent tout seuls quand la télécommande arrive sur la carte ;
+     * sur téléphone et tablette, c'est le bouton ⓘ.
      */
     private fun episodeCell(e: VodEpisode): View {
         val n = e.episode
@@ -727,9 +740,11 @@ class VodTitleActivity : AppCompatActivity() {
             background = roundRect(if (started) Color.parseColor("#14151C") else Ui.SURFACE, dpf(8f), if (started) Ui.GOLD else Ui.LINE, 1)
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
+        var onCardFocus: (Boolean) -> Unit = {}
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(5), dp(5), dp(5))
-            isClickable = true; isFocusable = true; setOnClickListener { playEpisode(e) }; tvFocus(8f, 1.015f)
+            isClickable = true; isFocusable = true; setOnClickListener { playEpisode(e) }; tvFocus(8f, 1.015f) { onCardFocus(it) }
+            setOnLongClickListener { episodeMenu(e); true }
         }
         val tw = dp(if (roomy()) 100 else 92)
         val th = (tw * 0.5625f).toInt()
@@ -762,7 +777,15 @@ class VodTitleActivity : AppCompatActivity() {
         cell.addView(top)
 
         val more = listOfNotNull(airDateText(e.airDate)?.let { "Diffusé le $it" }, e.overview).joinToString("\n")
-        if (more.isNotEmpty()) {
+        if (more.isNotEmpty() && isTv()) {
+            val details = label(more, 11.5f, Color.parseColor("#C3C9DB")).apply { setPadding(dp(8), 0, dp(8), dp(7)); setLineSpacing(0f, 1.1f); visibility = View.GONE }
+            onCardFocus = { has ->
+                details.visibility = if (has) View.VISIBLE else View.GONE
+                // la carte vient de grandir : on fait défiler pour que le résumé soit à l'écran
+                if (has) cell.post { cell.requestRectangleOnScreen(android.graphics.Rect(0, 0, cell.width, cell.height), false) }
+            }
+            cell.addView(details)
+        } else if (more.isNotEmpty()) {
             val key = "${e.torrentId}:${e.fileIndex}"
             val details = label(more, 11.5f, Color.parseColor("#C3C9DB")).apply { setPadding(dp(8), 0, dp(8), dp(7)); setLineSpacing(0f, 1.1f); visibility = if (key in openEpisodes) View.VISIBLE else View.GONE }
             val info = icon(R.drawable.ic_info, 20, Ui.MUTED).apply {
@@ -828,6 +851,8 @@ class VodTitleActivity : AppCompatActivity() {
         if (shown.size > 1) bar.addView(chip(if (season != null) "Lire la saison" else "Tout lire", true) { playAll(t, if (season != null) "season" else "all") },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         content.addView(bar)
+        // Plusieurs versions : toucher l'épisode les propose ; l'appui long le permet aussi quand il est déjà commencé.
+        if (shown.any { it.options.size > 1 }) content.addView(label(if (isTv()) "Plusieurs versions ? Maintiens OK sur l'épisode pour choisir, ou le marquer comme vu." else "Plusieurs versions ? Maintiens le doigt sur l'épisode pour choisir, ou le marquer comme vu.", 10.5f, Ui.MUTED).apply { setPadding(side(), 0, side(), dp(2)) })
 
         val cells = mutableListOf<View>()
         var prev = 0

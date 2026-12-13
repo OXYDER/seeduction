@@ -24,6 +24,9 @@ import java.util.concurrent.Executors
 /** La session du catalogue a expiré ou n'est plus autorisée : l'écran repasse à l'association par code. */
 class VodAuthException(message: String) : Exception(message)
 
+/** Voir VodApi.letters. */
+class VodLetters(val total: Int, val letters: List<Pair<String, Int>>)
+
 class VodItem(
     val id: String, val title: String, val subtitle: String?, val year: Int?, val kind: String?, val cover: String?,
     val seeders: Int, val health: String?, val quality: String?, val percent: Int?, val playTorrentId: String?, val playFileIndex: Int,
@@ -36,7 +39,7 @@ class VodItem(
     /** « Et maintenant ? » : ce qui apparente ce titre à celui qu'on vient de regarder (« Même saga que… »). */
     val reason: String? = null,
     /** Déjà vu jusqu'au bout par ce profil : un crochet sur l'affiche. */
-    val seen: Boolean = false,
+    var seen: Boolean = false,
 )
 
 /** « Tout voir » d'une rangée : les critères de la liste complète. */
@@ -316,6 +319,15 @@ object VodApi {
         call("/mylist", token, "POST", JSONObject().put("torrentId", torrentId).put("on", on).toString()).optBoolean("inList")
     }
 
+    /** « Marquer comme vu » (`seen` faux : efface la progression). `fileIndex` nul quand la carte ne désigne pas un fichier précis. */
+    suspend fun markSeen(token: String, torrentId: String, fileIndex: Int?, seen: Boolean = true) {
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("torrentId", torrentId).put("seen", seen)
+            if (fileIndex != null) body.put("fileIndex", fileIndex)
+            call("/seen", token, "POST", body.toString())
+        }
+    }
+
     private fun homeOf(o: JSONObject): VodHome {
         val arr = o.optJSONArray("rails") ?: JSONArray()
         val hs = itemsOf(o.optJSONArray("heroes"))
@@ -335,6 +347,14 @@ object VodApi {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page&size=60"
         val o = call("/browse?$qs", token)
         Pair(itemsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
+    }
+
+    /** Liste triée par nom : le nombre de titres et la première position de chaque lettre. */
+    suspend fun letters(token: String, params: Map<String, String?>): VodLetters = withContext(Dispatchers.IO) {
+        val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) }
+        val o = call("/letters?$qs", token)
+        val arr = o.optJSONArray("letters") ?: JSONArray()
+        VodLetters(o.optInt("total"), (0 until arr.length()).map { arr.getJSONObject(it) }.map { it.optString("letter") to it.optInt("start") })
     }
 
     /** Les fêtes en cours qui ont des titres dans cette liste ; rien hors des fêtes. */
@@ -619,7 +639,7 @@ object ConnectionSpeed {
 
 /** Chargement d'affiches : téléchargées en arrière-plan, réduites, gardées en mémoire (pas de bibliothèque d'images : l'APK reste léger). */
 object Images {
-    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt().coerceAtLeast(4 * 1024 * 1024)) {
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt().coerceAtLeast(4 * 1024 * 1024)) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val pool = Executors.newFixedThreadPool(4)
@@ -627,6 +647,10 @@ object Images {
     private val placeholder = ColorDrawable(Color.parseColor("#1B2342"))
 
     private const val MAX_IMAGE_BYTES = 4L * 1024 * 1024
+
+    /** Les images sont aussi gardées sur l'appareil : la mémoire vive n'en retient que quelques écrans, le reste se relit sans redemander au site. */
+    @Volatile private var disk: ImageDisk? = null
+    fun init(cacheDir: java.io.File) { if (disk == null) disk = ImageDisk(java.io.File(cacheDir, "affiches")) }
 
     /** Lit au plus `max` octets : une image plus grosse est ignorée (null) au lieu de remplir la mémoire. */
     private fun readCapped(input: java.io.InputStream, max: Long): ByteArray? {
@@ -671,21 +695,25 @@ object Images {
     private fun fetchOnce(full: String, maxWidth: Int): Bitmap? {
         // Adresses sécurisées seulement, image de taille raisonnable, jamais de plantage : sans affiche, la carte reste simplement vide.
         if (!full.startsWith("https://", true)) return null
+        disk?.read(full)?.let { stored -> decode(stored, maxWidth)?.let { return it }; disk?.remove(full) }
         val c = URL(full).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "Seeduction-Android/" + Config.APP_VERSION)
         return try {
             val bytes = if (c.responseCode in 200..299 && c.contentLengthLong <= MAX_IMAGE_BYTES) c.inputStream.use { readCapped(it, MAX_IMAGE_BYTES) } else null
-            if (bytes == null) null else {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8000 || bounds.outHeight > 8000) return null
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            }
+            bytes?.let { read -> decode(read, maxWidth)?.also { disk?.write(full, read) } }
         } catch (_: OutOfMemoryError) { null } finally { c.disconnect() }
     }
+
+    private fun decode(bytes: ByteArray, maxWidth: Int): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8000 || bounds.outHeight > 8000) null else {
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    } catch (_: OutOfMemoryError) { null }
 
     /** Charge une image en avance (affiches qui défilent) : elle s'affichera sans attente. */
     fun prefetch(url: String?, maxWidth: Int = 400) {
