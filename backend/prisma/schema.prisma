@@ -3065,3 +3065,76 @@ model RadioFavorite {
   @@id([userId, stationId])
 }
 
+/// Seeduction TV, Balados : le répertoire gardé sur le site (québécois, favoris des membres et ajouts de l'équipe ; le reste du monde se cherche au besoin).
+/// `locked` : champs corrigés à la main, jamais écrasés par une mise à jour. L'identifiant est l'empreinte de l'adresse du flux.
+model Podcast {
+  id            String    @id @db.VarChar(40)
+  piId          Int? // numéro chez Podcast Index
+  feedUrl       String    @db.VarChar(600)
+  title         String    @db.VarChar(200)
+  search        String    @db.VarChar(600) // texte de recherche sans accents
+  author        String?   @db.VarChar(150)
+  description   String?   @db.VarChar(2000)
+  image         String?   @db.VarChar(600)
+  link          String?   @db.VarChar(400)
+  language      String?   @db.VarChar(12)
+  categories    String[]
+  video         Boolean   @default(false)
+  explicit      Boolean   @default(false)
+  quebec        Boolean   @default(false)
+  quebecWhy     String?   @db.VarChar(12) // producteur | indice | hebergeur | equipe
+  episodeCount  Int       @default(0)
+  lastEpisodeAt DateTime?
+  trusted       Boolean   @default(false) // approuvé par l'équipe : son flux est lu directement, quel que soit l'hébergeur
+  manual        Boolean   @default(false)
+  hidden        Boolean   @default(false)
+  offline       Boolean   @default(false)
+  failures      Int       @default(0)
+  locked        String[]
+  etag          String?   @db.VarChar(200)
+  lastModified  String?   @db.VarChar(60)
+  checkedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([piId])
+  @@index([quebec, lastEpisodeAt])
+  @@index([lastEpisodeAt])
+}
+
+model PodcastEpisode {
+  id          String   @id @db.VarChar(40)
+  podcastId   String   @db.VarChar(40)
+  title       String   @db.VarChar(300)
+  description String?  @db.VarChar(1000)
+  url         String   @db.VarChar(1000) // le fichier audio ou vidéo, chez l'éditeur
+  video       Boolean  @default(false)
+  image       String?  @db.VarChar(600)
+  duration    Int? // secondes
+  publishedAt DateTime
+
+  @@index([podcastId, publishedAt])
+}
+
+model PodcastFavorite {
+  userId    String
+  podcastId String   @db.VarChar(40)
+  createdAt DateTime @default(now())
+
+  @@id([userId, podcastId])
+}
+
+/// Où chaque profil est rendu dans un épisode.
+model PodcastProgress {
+  userId    String
+  episodeId String   @db.VarChar(40)
+  podcastId String   @db.VarChar(40)
+  position  Int      @default(0)
+  duration  Int?
+  done      Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, episodeId])
+  @@index([userId, updatedAt])
+}
+

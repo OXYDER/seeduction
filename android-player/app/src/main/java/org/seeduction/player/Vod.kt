@@ -390,6 +390,74 @@ object VodApi {
         withContext(Dispatchers.IO) { call("/radio/favorites/" + SiteApi.enc(id), token, if (on) "PUT" else "DELETE") }
     }
 
+    // ---- les balados
+
+    private fun textOf(o: JSONObject, k: String): String? = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
+    /** Les pochettes viennent des éditeurs : en https et vers une adresse publique seulement. */
+    private fun coverOf(o: JSONObject, k: String = "image"): String? = textOf(o, k)?.takeIf { it.startsWith("https://", true) && playableStream(it) }
+    private fun stringsOf(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+    private fun <T> objectsOf(a: JSONArray?, make: (JSONObject) -> T?): List<T> = (0 until (a?.length() ?: 0)).mapNotNull { i -> a!!.optJSONObject(i)?.let(make) }
+
+    private fun showOf(o: JSONObject): PodcastShow? {
+        return PodcastShow(
+            id = textOf(o, "id") ?: return null, title = textOf(o, "title") ?: return null, author = textOf(o, "author"), image = coverOf(o),
+            categories = stringsOf(o.optJSONArray("categories")), video = o.optBoolean("video"), episodeCount = o.optInt("episodeCount"), lastEpisodeAt = textOf(o, "lastEpisodeAt"),
+        )
+    }
+
+    private fun episodeOf(o: JSONObject, showId: String, showTitle: String, showImage: String?): PodcastEpisode? {
+        val url = textOf(o, "url")?.takeIf { playableStream(it) } ?: return null
+        return PodcastEpisode(
+            id = textOf(o, "id") ?: return null, showId = showId, showTitle = showTitle, image = coverOf(o) ?: showImage, title = textOf(o, "title") ?: return null,
+            description = textOf(o, "description"), url = url, video = o.optBoolean("video"), duration = if (o.isNull("duration")) null else o.optInt("duration").takeIf { it > 0 },
+            date = textOf(o, "publishedAt") ?: "", position = o.optInt("position"), done = o.optBoolean("done"),
+        )
+    }
+
+    suspend fun podcastHome(token: String): PodcastHome = withContext(Dispatchers.IO) {
+        val o = call("/podcasts", token)
+        PodcastHome(o.optInt("total"), o.optInt("quebec"), stringsOf(o.optJSONArray("favorites")), stringsOf(o.optJSONArray("categories")), o.optBoolean("search"))
+    }
+
+    suspend fun podcasts(token: String, params: Map<String, String?>, page: Int): Pair<List<PodcastShow>, Boolean> = withContext(Dispatchers.IO) {
+        val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page"
+        val o = call("/podcasts/list?$qs", token)
+        Pair(objectsOf(o.optJSONArray("items"), ::showOf), o.optBoolean("hasMore"))
+    }
+
+    suspend fun podcastsInProgress(token: String): List<PodcastEpisode> = withContext(Dispatchers.IO) {
+        objectsOf(call("/podcasts/progress", token).optJSONArray("items")) { e ->
+            val show = e.optJSONObject("show") ?: return@objectsOf null
+            episodeOf(e, show.optString("id"), show.optString("title"), coverOf(show))
+        }
+    }
+
+    suspend fun podcastFind(token: String, q: String): List<PodcastFound> = withContext(Dispatchers.IO) {
+        objectsOf(call("/podcasts/find?q=" + SiteApi.enc(q), token, timeoutMs = 40000).optJSONArray("items")) { o ->
+            PodcastFound(o.optInt("piId"), textOf(o, "title") ?: return@objectsOf null, textOf(o, "author"), coverOf(o), o.optInt("episodeCount"))
+        }
+    }
+
+    suspend fun podcastOpen(token: String, piId: Int): String = withContext(Dispatchers.IO) {
+        call("/podcasts/open", token, "POST", JSONObject().put("piId", piId).toString()).getString("id")
+    }
+
+    suspend fun podcastShow(token: String, id: String, page: Int): PodcastPage = withContext(Dispatchers.IO) {
+        // La première lecture d'un balado peut prendre un moment : le site va chercher ses épisodes.
+        val o = call("/podcasts/show/" + SiteApi.enc(id) + "?page=$page", token, timeoutMs = 45000)
+        val s = o.getJSONObject("show")
+        val show = showOf(s) ?: throw SiteException("Balado illisible.")
+        PodcastPage(show, textOf(s, "description"), o.optBoolean("favorite"), objectsOf(o.optJSONArray("episodes")) { episodeOf(it, show.id, show.title, show.image) }, o.optBoolean("hasMore"))
+    }
+
+    suspend fun podcastFavorite(token: String, id: String, on: Boolean) {
+        withContext(Dispatchers.IO) { call("/podcasts/favorites/" + SiteApi.enc(id), token, if (on) "PUT" else "DELETE") }
+    }
+
+    suspend fun podcastProgress(token: String, episode: String, position: Int, duration: Int, done: Boolean) {
+        withContext(Dispatchers.IO) { call("/podcasts/episodes/" + SiteApi.enc(episode) + "/progress", token, "PUT", JSONObject().put("position", position).put("duration", duration).put("done", done).toString()) }
+    }
+
     /** Liste triée par nom : le nombre de titres et la première position de chaque lettre. */
     suspend fun letters(token: String, params: Map<String, String?>): VodLetters = withContext(Dispatchers.IO) {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) }

@@ -1,0 +1,288 @@
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { PrismaService } from '../common/prisma.service';
+import { safeUrl } from '../radio/radio-clean';
+import { assertPublicHost } from '../importer/net-guard';
+import { SettingsService } from '../settings/settings.service';
+import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, knownHost, parseFeed, podcastId, quebecOf, showOf, showSearch } from './podcast-clean';
+import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
+
+/** Épisodes gardés par balado. */
+export const MAX_EPISODES = 300;
+/** Après autant d'échecs de suite, le balado est mis de côté (et revient dès qu'il répond). */
+export const MAX_FAILURES = 5;
+const MAX_FEED_BYTES = 25 * 1024 * 1024;
+const HEADERS = { 'User-Agent': 'podcast-directory-sync/1.0', Accept: 'application/rss+xml, application/xml, text/xml' };
+
+/** Le lien du balado ne répond pas, ou ne donne plus un flux : c'est lui qui compte un échec. */
+class DeadLink extends Error {}
+/** Flux chez un hébergeur inconnu : le serveur ne s'y connecte pas. */
+class UnknownHost extends Error {}
+
+export interface PodcastSyncResult { startedAt: string; finishedAt: string; job: string; added: number; episodes: number; offline: number; checked: number; error: string | null }
+export type PodcastJob = { kind: 'discover' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
+
+type Counters = { added: number; episodes: number; offline: number; checked: number };
+
+/** Podcast Index dit que le lien ne répond plus. */
+const broken = (feed: any): boolean => Number(feed.dead) === 1 || Number(feed.lastHttpStatus) >= 400;
+
+@Injectable()
+export class PodcastSyncService {
+  private readonly log = new Logger('Balados');
+  running: { job: string; step: string; startedAt: string } | null = null;
+  onDone: () => void = () => {};
+
+  constructor(private prisma: PrismaService, private settings: SettingsService, private index: PodcastIndexService) {}
+
+  /** Chaque nuit à 3 h 30 : les nouveaux épisodes et les liens. Le lundi, on cherche aussi les nouveaux balados et on vérifie tout. */
+  @Cron('30 3 * * *', { timeZone: 'America/Toronto' })
+  async nightly(): Promise<void> {
+    if (this.running) return;
+    const monday = new Date().toLocaleDateString('en-US', { timeZone: 'America/Toronto', weekday: 'long' }) === 'Monday';
+    // Sans clé, pas de découverte ; les balados ajoutés par leur adresse se mettent quand même à jour.
+    if (monday && (await this.index.configured())) await this.run({ kind: 'discover' });
+    await this.run({ kind: 'refresh', all: monday });
+  }
+
+  last(): Promise<PodcastSyncResult | null> {
+    return this.settings.get<PodcastSyncResult>('podcastSync');
+  }
+
+  async request(job: PodcastJob): Promise<{ running: boolean; result: PodcastSyncResult | null }> {
+    if (this.running) throw new BadRequestException(`Une mise à jour est déjà en cours (${this.running.job}).`);
+    const work = this.run(job);
+    if (job.kind === 'one') return { running: false, result: await work };
+    void work;
+    return { running: true, result: null };
+  }
+
+  async run(job: PodcastJob): Promise<PodcastSyncResult> {
+    const startedAt = new Date().toISOString();
+    const name = job.kind === 'discover' ? 'recherche de balados québécois' : job.kind === 'one' ? 'un balado' : 'nouveaux épisodes';
+    this.running = { job: name, step: 'Préparation', startedAt };
+    const done: Counters = { added: 0, episodes: 0, offline: 0, checked: 0 };
+    let error: string | null = null;
+    try {
+      if (job.kind === 'discover') await this.discover(done);
+      else if (job.kind === 'one') await this.one(job.value, done);
+      else await this.refreshMany(!!job.all, done);
+    } catch (e: any) {
+      error = String(e?.message ?? e).slice(0, 300);
+      this.log.warn(`${name} : ${error}`);
+    }
+    const result: PodcastSyncResult = { startedAt, finishedAt: new Date().toISOString(), job: name, ...done, error };
+    try { await this.settings.set('podcastSync', result); } catch (e: any) { this.log.warn(e?.message); }
+    this.running = null;
+    this.onDone();
+    return result;
+  }
+
+  private step(step: string) {
+    if (this.running) this.running.step = step;
+  }
+
+  // ------------------------------------------------------------------ découverte
+
+  /** Ajoute une fiche si elle n'est pas déjà là (même adresse ou même numéro Podcast Index). Renvoie son identifiant. */
+  async store(show: Show, over: { quebecWhy?: string | null; trusted?: boolean; manual?: boolean } = {}): Promise<{ id: string; added: boolean }> {
+    const id = podcastId(show.feedUrl);
+    const known = await this.prisma.podcast.findFirst({ where: { OR: [{ id }, ...(show.piId ? [{ piId: show.piId }] : [])] }, select: { id: true } });
+    if (known) return { id: known.id, added: false };
+    const why = over.quebecWhy !== undefined ? over.quebecWhy : quebecOf(show);
+    await this.prisma.podcast.create({
+      data: { ...show, id, quebec: !!why, quebecWhy: why, trusted: !!over.trusted, manual: !!over.manual, locked: [], search: showSearch(show) },
+    });
+    return { id, added: true };
+  }
+
+  private async discover(done: Counters): Promise<void> {
+    let failed = 0;
+    for (const [i, q] of QC_SEARCHES.entries()) {
+      this.step(`Recherche ${i + 1} sur ${QC_SEARCHES.length} : « ${q} »`);
+      let found: any[];
+      try { found = (await this.index.get('/search/byterm', { q, max: 1000, fulltext: 'true' })).feeds ?? []; }
+      catch (e) { if (++failed > 2) throw e; continue; }
+      for (const raw of found) {
+        const show = showOf(raw);
+        // Seuls ceux qui paraissent d'ici entrent au répertoire ; le reste du monde se cherche au besoin.
+        if (show && quebecOf(show) && (await this.store(show)).added) done.added++;
+      }
+    }
+    // Les nouveaux venus : ils n'ont pas encore d'épisodes.
+    const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null }, select: { id: true } });
+    await this.refreshIds(fresh.map((p) => p.id), done);
+  }
+
+  // ------------------------------------------------------------------ épisodes et liens
+
+  private async refreshMany(all: boolean, done: Counters): Promise<void> {
+    const favorites = [...new Set((await this.prisma.podcastFavorite.findMany({ select: { podcastId: true } })).map((f) => f.podcastId))];
+    // Chaque nuit : les favoris, les nouveaux et, parmi les balados d'ici ou ajoutés à la main, ceux qui publient. Les autres se rafraîchissent quand on les ouvre.
+    // Le lundi : tous, y compris ceux qui dorment ou sont en panne.
+    const where = all ? { hidden: false }
+      : { hidden: false, OR: [{ checkedAt: null }, { id: { in: favorites } }, { OR: [{ quebec: true }, { manual: true }], lastEpisodeAt: { gt: new Date(Date.now() - 90 * 86_400_000) } }] };
+    const rows = await this.prisma.podcast.findMany({ where, select: { id: true } });
+    await this.refreshIds(rows.map((r) => r.id), done);
+    if (all) await this.checkIndexOnly(done);
+  }
+
+  private async refreshIds(ids: string[], done: Counters): Promise<void> {
+    let next = 0;
+    let indexFailures = 0;
+    const worker = async () => {
+      while (next < ids.length && indexFailures < 5) {
+        const i = next++;
+        this.step(`Balado ${i + 1} sur ${ids.length}`);
+        try { await this.refresh(ids[i], done); indexFailures = 0; }
+        catch (e: any) { if (e instanceof PodcastIndexError) indexFailures++; else this.log.warn(`${ids[i]} : ${e?.message}`); }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (indexFailures >= 5) throw new PodcastIndexError('Podcast Index ne répond plus : mise à jour interrompue.');
+  }
+
+  private async one(id: string, done: Counters): Promise<void> {
+    await this.refresh(id, done, true);
+  }
+
+  /** Télécharge un flux chez l'éditeur ; null s'il n'a pas changé depuis la dernière fois. Chaque adresse (redirections comprises) est vérifiée. */
+  async download(address: string, trusted: boolean, etag?: string | null, lastModified?: string | null): Promise<{ xml: string; etag: string | null; lastModified: string | null } | null> {
+    let url = address;
+    for (let hop = 0; hop <= 5; hop++) {
+      if (!trusted && !knownHost(url)) throw new UnknownHost();
+      let r: Response;
+      try {
+        await assertPublicHost(new URL(url).hostname);
+        r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000), headers: { ...HEADERS, ...(etag ? { 'If-None-Match': etag } : {}), ...(lastModified ? { 'If-Modified-Since': lastModified } : {}) } });
+      } catch (e: any) { throw new DeadLink(e?.message); }
+      if (r.status === 304) return null;
+      const location = r.headers.get('location');
+      if (r.status >= 300 && r.status < 400 && location) { url = new URL(location, url).toString(); continue; }
+      if (!r.ok || !r.body) throw new DeadLink(`réponse ${r.status}`);
+      const parts: Buffer[] = [];
+      let total = 0;
+      try {
+        for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+          total += chunk.length;
+          if (total > MAX_FEED_BYTES) throw new Error('flux trop gros');
+          parts.push(Buffer.from(chunk));
+        }
+      } catch (e: any) { throw new DeadLink(e?.message); }
+      const bytes = Buffer.concat(parts);
+      const latin = /^<\?xml[^>]*encoding=["'](iso-8859-1|windows-1252)["']/i.test(bytes.toString('latin1', 0, 200));
+      return { xml: bytes.toString(latin ? 'latin1' : 'utf8'), etag: r.headers.get('etag')?.slice(0, 200) ?? null, lastModified: r.headers.get('last-modified')?.slice(0, 60) ?? null };
+    }
+    throw new DeadLink('trop de redirections');
+  }
+
+  private async fromIndex(piId: number): Promise<Episode[]> {
+    const items: any[] = (await this.index.get('/episodes/byfeedid', { id: piId, max: 100, fulltext: 'true' })).items ?? [];
+    return items.map((e) => episodeOf({
+      guid: e.guid, title: e.title, description: e.description, url: e.enclosureUrl, type: e.enclosureType, image: e.image || e.feedImage, duration: e.duration, date: Number(e.datePublished) * 1000,
+    })).filter((e): e is Episode => !!e);
+  }
+
+  /**
+   * Met un balado à jour : son flux s'il est chez un hébergeur connu (ou approuvé), sinon par Podcast Index.
+   * `force` : relire même si l'éditeur dit que rien n'a changé.
+   */
+  async refresh(id: string, done: Counters, force = false): Promise<void> {
+    const p = await this.prisma.podcast.findUnique({ where: { id } });
+    if (!p) return;
+    let feed: Feed | null = null;
+    let episodes: Episode[] | null = null;
+    let tags: { etag: string | null; lastModified: string | null } | null = null;
+    let dead = false;
+    let viaIndex = false; // flux non lu par le serveur : l'état de son lien vient de la vérification du lundi
+    let moved: string | null = null;
+    try {
+      const got = await this.download(p.feedUrl, p.trusted || p.manual, force ? null : p.etag, force ? null : p.lastModified);
+      if (got) {
+        feed = parseFeed(got.xml, MAX_EPISODES);
+        if (!feed) throw new DeadLink('ce n’est plus un flux de balado');
+        episodes = feed.episodes;
+        tags = { etag: got.etag, lastModified: got.lastModified };
+      }
+    } catch (e) {
+      if (!(e instanceof DeadLink) && !(e instanceof UnknownHost)) throw e;
+      if (e instanceof UnknownHost) {
+        viaIndex = true;
+        if (p.piId) episodes = await this.fromIndex(p.piId);
+      } else {
+        dead = true;
+        // Le flux a peut-être déménagé, ou nous seuls ne l'atteignons pas : Podcast Index tranche.
+        const info = p.piId ? (await this.index.get('/podcasts/byfeedid', { id: p.piId })).feed : null;
+        if (info && !Array.isArray(info)) {
+          const url = safeUrl(info.url);
+          if (url && url !== p.feedUrl && !p.locked.includes('feedUrl')) moved = url;
+          else if (!broken(info)) {
+            const found = await this.fromIndex(p.piId!);
+            if (found.length) { episodes = found; dead = false; }
+          }
+        }
+      }
+    }
+    done.checked++;
+    if (dead) {
+      const failures = p.failures + 1;
+      const offline = failures >= MAX_FAILURES;
+      if (offline && !p.offline) done.offline++;
+      const next = moved ? { feedUrl: moved, etag: null, lastModified: null } : {};
+      await this.prisma.podcast.update({ where: { id }, data: { failures, offline, checkedAt: new Date(), ...next } });
+      return;
+    }
+    if (episodes) done.episodes += await this.saveEpisodes(id, episodes);
+    const stats = await this.prisma.podcastEpisode.aggregate({ where: { podcastId: id }, _count: { _all: true }, _max: { publishedAt: true } });
+    const data: any = {
+      checkedAt: new Date(), ...(viaIndex ? {} : { failures: 0, offline: false }), episodeCount: stats._count._all, lastEpisodeAt: stats._max.publishedAt,
+      video: !!(await this.prisma.podcastEpisode.findFirst({ where: { podcastId: id, video: true }, select: { id: true } })),
+    };
+    if (tags) Object.assign(data, tags);
+    if (feed) {
+      // La fiche du flux complète la nôtre, sans toucher à ce qui a été corrigé à la main.
+      const fresh: any = { title: feed.title, author: feed.author, description: feed.description, image: feed.image, link: feed.link, language: feed.language, categories: feed.categories, explicit: feed.explicit };
+      for (const [k, v] of Object.entries(fresh)) {
+        if (!p.locked.includes(k) && v != null && !(Array.isArray(v) && !v.length)) data[k] = v;
+      }
+      data.search = showSearch({ ...p, ...data });
+      if (!p.quebecWhy && !p.locked.includes('quebec')) {
+        const why = quebecOf({ ...p, ...data });
+        if (why) Object.assign(data, { quebec: true, quebecWhy: why });
+      }
+    }
+    await this.prisma.podcast.update({ where: { id }, data });
+  }
+
+  /** N'écrit que les épisodes nouveaux ou changés (disque du NAS). Renvoie le nombre d'ajouts. */
+  private async saveEpisodes(podcast: string, episodes: Episode[]): Promise<number> {
+    const known = new Map((await this.prisma.podcastEpisode.findMany({ where: { podcastId: podcast }, select: { id: true, title: true, url: true, duration: true } })).map((e) => [e.id, e]));
+    const add: any[] = [];
+    for (const { guid, ...e } of episodes) {
+      const id = episodeId(podcast, guid);
+      const old = known.get(id);
+      if (!old) add.push({ ...e, id, podcastId: podcast });
+      else if (old.title !== e.title || old.url !== e.url || (e.duration != null && old.duration !== e.duration)) await this.prisma.podcastEpisode.update({ where: { id }, data: e });
+    }
+    const added = add.length ? (await this.prisma.podcastEpisode.createMany({ data: add, skipDuplicates: true })).count : 0;
+    if (known.size + added > MAX_EPISODES) {
+      const extra = await this.prisma.podcastEpisode.findMany({ where: { podcastId: podcast }, orderBy: { publishedAt: 'desc' }, skip: MAX_EPISODES, select: { id: true } });
+      await this.prisma.podcastEpisode.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
+    }
+    return added;
+  }
+
+  /** Les balados dont le serveur ne lit pas le flux : on demande à Podcast Index si leur lien répond encore. */
+  private async checkIndexOnly(done: Counters): Promise<void> {
+    const rows = await this.prisma.podcast.findMany({ where: { hidden: false, trusted: false, manual: false, piId: { not: null } }, select: { id: true, piId: true, feedUrl: true, offline: true } });
+    const others = rows.filter((r) => !knownHost(r.feedUrl));
+    for (const [i, r] of others.entries()) {
+      this.step(`Vérification des liens ${i + 1} sur ${others.length}`);
+      const feed = (await this.index.get('/podcasts/byfeedid', { id: r.piId! })).feed;
+      const down = !feed || Array.isArray(feed) || broken(feed);
+      if (down === r.offline) continue;
+      if (down) done.offline++;
+      await this.prisma.podcast.update({ where: { id: r.id }, data: { offline: down } });
+    }
+  }
+}

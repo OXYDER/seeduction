@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.26.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Nouveau : les balados, audio et vidéo, ceux du Québec d'abord. Recherche dans le monde entier, favoris et reprise là où tu étais rendu.",
+      "L'onglet Radio devient « Audio » : la radio et les balados au même endroit."
+    ]
+  },
+  {
     "version": "1.25.0",
     "date": "2026-12-13",
     "notes": [

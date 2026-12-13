@@ -89,6 +89,7 @@ class VodHomeActivity : AppCompatActivity() {
         val back = object : OnBackPressedCallback(true) {
             /** Retour : d'abord remonter en haut d'un long défilement, puis revenir à l'Accueil, et à l'Accueil passer en arrière-plan (jamais fermer). */
             override fun handleOnBackPressed() {
+                if (catalogShown() && screens[current]?.onBack() == true) return
                 when (backStep(scrolledFar(), current == "home" || !catalogShown())) {
                     BackStep.TOP -> goToTop()
                     BackStep.HOME -> select("home")
@@ -433,7 +434,7 @@ class VodHomeActivity : AppCompatActivity() {
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
             if (kidsTabVisible()) Triple("kids", "Enfants", R.drawable.ic_kids) else null,
             if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
-            if (!prefs.kids) Triple("radio", "Radio", R.drawable.ic_radio) else null,
+            if (!prefs.kids) Triple("radio", "Audio", R.drawable.ic_radio) else null,
             if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
@@ -500,7 +501,7 @@ class VodHomeActivity : AppCompatActivity() {
             "series" -> BrowseScreen(this, "serie", "Séries")
             "search" -> SearchScreen(this)
             "hockey" -> HockeyScreen(this)
-            "radio" -> RadioScreen(this)
+            "radio" -> AudioScreen(this)
             "kids" -> CatalogScreen(this, kids = true)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)

@@ -619,6 +619,7 @@ const SOURCES: WikiSeedCategory[] = [
           `Plusieurs réglages, tous dans Profil > Compte, te laissent contrôler ce que les autres voient :\n\n` +
           `• [b]Contenu adulte[/b] : masqué par défaut, à activer explicitement pour voir les catégories XXX. Dans [url=/wiki/guide-cinema]Seeduction TV[/url], il a sa propre section, protégée par un NIP à quatre chiffres (0000 au départ, à changer dans Profil > Compte ou dans l'application).\n` +
           `• [b]Radio de Seeduction TV[/b] : le son vient directement de la station, qui voit donc l'adresse IP de ton appareil, comme avec toute radio en ligne. Tes favoris sont propres à chaque profil.\n` +
+          `• [b]Balados de Seeduction TV[/b] : le son ou la vidéo vient directement de l'éditeur, qui voit donc l'adresse IP de ton appareil. Le site garde tes favoris et l'endroit où tu es rendu dans chaque épisode, propres à chaque profil.\n` +
           `• [b]Chat privé[/b] : ouvert à tout le monde par défaut, restreignable à tes amis.\n` +
           `• [b]Statut « Apparaître hors ligne »[/b] : te fait passer pour déconnecté aux yeux des autres.\n` +
           `• [b]« En train de regarder »[/b] : désactivable complètement (et de toute façon jamais montré pour du contenu adulte).

@@ -681,7 +681,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
       keywords: 'radio, radios, stations, fm, am, internet, québec, musique, écouter, favoris, fréquence, indicatif, genres, pays, écran éteint, arrière-plan',
       content:
         `La radio dans Seeduction TV\n` +
-        `L'onglet [b]Radio[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les stations du monde entier, le Québec d'abord. Il faut la version 1.25 de l'application ou plus récente.\n` +
+        `L'onglet [b]Audio[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url], partie [b]Radio[/b], donne les stations du monde entier, le Québec d'abord (dans la version 1.25, l'onglet s'appelle « Radio »). Les [url=/wiki/guide-balados]balados[/url] sont dans le même onglet.\n` +
         `\n` +
         `[b]Trouver une station[/b]\n` +
         `• [b]Le lieu[/b] : Québec, tout le Canada, une province, le monde entier ou un pays.\n` +
@@ -699,6 +699,32 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Une station peut être muette ou mal décrite : dis-le au [url=/support]Support[/url], l'équipe peut la corriger.\n` +
         `• Le son vient [b]directement de la station[/b], qui voit donc l'adresse IP de ton appareil, comme avec n'importe quelle radio en ligne.\n` +
         `• La radio a les mêmes accès que le reste de Seeduction TV. Elle n'est pas offerte sur un profil « enfant seulement ».`,
+    },
+    {
+      title: 'Les balados dans Seeduction TV',
+      slug: 'guide-balados',
+      keywords: 'balado, balados, podcast, podcasts, baladodiffusion, épisode, épisodes, émission, québec, favoris, reprendre, écran éteint, arrière-plan, vidéo, audio',
+      content:
+        `Les balados dans Seeduction TV\n` +
+        `L'onglet [b]Audio[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url], partie [b]Balados[/b], donne les balados audio et vidéo, ceux du Québec d'abord. Il faut la version 1.26 de l'application ou plus récente.\n` +
+        `\n` +
+        `[b]Trouver un balado[/b]\n` +
+        `• [b]Québec, Tous, ★ Favoris, ▶ Reprendre[/b] : les quatre boutons choisissent la liste.\n` +
+        `• [b]Catégorie[/b] (actualités, humour, histoire, sports…) et [b]Audio ou vidéo[/b].\n` +
+        `• [b]Recherche[/b] : un titre, un producteur ou un sujet. S'il n'est pas au répertoire, le bouton « Chercher partout » fouille les balados du monde entier.\n` +
+        `\n` +
+        `[b]Écouter[/b]\n` +
+        `• [b]Un appui[/b] sur un balado montre ses épisodes, les plus récents en haut ; un appui sur un épisode le fait jouer.\n` +
+        `• [b]L'écoute continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (reculer de 15 secondes, pause, avancer de 30, arrêter).\n` +
+        `• [b]Les balados filmés[/b] jouent en plein écran. À la télécommande : OK met en pause, les flèches reculent ou avancent.\n` +
+        `• [b]Reprise[/b] : chaque profil retrouve l'épisode où il l'a laissé. Dans « ▶ Reprendre », un appui long retire un épisode.\n` +
+        `• [b]Favoris[/b] : ouvre un balado et touche « Favori ».\n` +
+        `\n` +
+        `[b]Bon à savoir[/b]\n` +
+        `• Les balados viennent du répertoire ouvert Podcast Index ; les nouveaux épisodes sont relevés chaque nuit.\n` +
+        `• Le repérage des balados québécois n'est pas parfait : s'il en manque un, ou s'il y en a un de trop, dis-le au [url=/support]Support[/url].\n` +
+        `• Le son et la vidéo viennent [b]directement de l'éditeur du balado[/b], qui voit donc l'adresse IP de ton appareil, comme avec n'importe quelle application de balados.\n` +
+        `• Les balados ont les mêmes accès que le reste de Seeduction TV. Ils ne sont pas offerts sur un profil « enfant seulement ».`,
     },
     {
       title: 'Seeduction TV (SDTV) : films et séries sur Android et télé',

@@ -49,6 +49,7 @@
         android:usesCleartextTraffic="true">
 
         <activity android:name=".TrailerActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@style/Theme.Seeduction.Player" />
+        <activity android:name=".PodcastVideoActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode" android:theme="@style/Theme.Seeduction.Player" />
         <activity android:name=".MainActivity" android:exported="false" android:launchMode="singleTask" />
 
         <!-- « Seeduction TV » : catalogue vidéo (donateurs, fondateurs, uploaders). Le lien seeduction://vod/<code> du site associe l'application. -->

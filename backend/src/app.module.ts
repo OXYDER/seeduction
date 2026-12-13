@@ -53,6 +53,7 @@ import { DmModule } from './dm/dm.module';
 import { StreamModule } from './stream/stream.module';
 import { VodModule } from './vod/vod.module';
 import { RadioModule } from './radio/radio.module';
+import { PodcastsModule } from './podcasts/podcasts.module';
 import { WikiModule } from './wiki/wiki.module';
 import { MessengerModule } from './messenger/messenger.module';
 import { FamilyModule } from './family/family.module';
@@ -136,6 +137,7 @@ import { MemberMailModule } from './member-mail/member-mail.module';
     StreamModule,
     VodModule,
     RadioModule,
+    PodcastsModule,
     WikiModule,
     MessengerModule,
     FamilyModule,

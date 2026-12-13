@@ -36,6 +36,8 @@ interface VodScreen {
     /** De combien de pixels l'écran est défilé vers le bas (0 : en haut) ; sert à « remonter en haut » avec Retour, Menu ou la pastille. */
     fun scrollOffset(): Int = 0
     fun scrollToTop() {}
+    /** Retour : vrai si l'écran avait quelque chose à refermer. */
+    fun onBack(): Boolean = false
 }
 
 private fun fill() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

@@ -1,8 +1,6 @@
 package org.seeduction.player
 
-import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.Drawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -14,7 +12,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -31,17 +28,9 @@ private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 private const val FAVORITES = "fav"
 private val BANDS = listOf(null to "Tout", "fm" to "FM", "am" to "AM", "web" to "Internet")
 
-/** Le logo d'une station : sur fond clair dès qu'il arrive (beaucoup sont transparents ou sombres), il couvre alors les initiales. */
-private class LogoView(context: Context) : ImageView(context) {
-    override fun setImageDrawable(drawable: Drawable?) {
-        super.setImageDrawable(drawable)
-        background = if (drawable == null) null else roundRect(Color.parseColor("#E9ECF5"), context.resources.displayMetrics.density * 8f)
-    }
-}
-
 /**
- * L'onglet Radio : le Québec d'abord, puis le reste du Canada et le monde ; filtres FM / AM / Internet et genres, recherche, favoris.
- * Un appui écoute, un appui long met en favori. La barre « à l'écoute » est en haut sur une télé (accessible à la télécommande), en bas au doigt.
+ * La partie Radio de l'onglet Audio : le Québec d'abord, puis le reste du Canada et le monde ; filtres FM / AM / Internet et genres, recherche, favoris.
+ * Un appui écoute, un appui long met en favori.
  */
 class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     private val tv = act.isTv()
@@ -86,22 +75,6 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     private val genreChip = act.chip("Genre", false, withArrow = true) { pickGenre() }
     private val favoriteChip = act.chip("★ Favoris", false) { place = if (place == FAVORITES) "p:QC" else FAVORITES; reload() }
 
-    private val nowLogo = FrameLayout(act)
-    private val nowName = act.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val nowState = act.label("", 11f, Ui.MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val nowStar = act.label("☆", 20f, Ui.GOLD2)
-    private val nowToggle = act.icon(R.drawable.ic_pause, 22, Ui.INK)
-    private val nowBar = LinearLayout(act).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; clipChildren = false; clipToPadding = false
-        background = roundRect(Fx.alpha(Ui.SURFACE, 0.98f), act.dpf(12f), Fx.alpha(Ui.GOLD, 0.45f), act.dp(1))
-        setPadding(act.dp(10), act.dp(7), act.dp(8), act.dp(7))
-        addView(nowLogo, LinearLayout.LayoutParams(act.dp(44), act.dp(44)))
-        addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(act.dp(10), 0, act.dp(8), 0); addView(nowName); addView(nowState) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        addView(button(nowStar, "Favori") { RadioService.station?.let { toggleFavorite(it) } })
-        addView(button(nowToggle, "Pause ou reprendre", gold = true) { RadioService.toggle(act) }, LinearLayout.LayoutParams(act.dp(42), act.dp(42)).apply { marginStart = act.dp(6) })
-        addView(button(act.icon(R.drawable.ic_close, 20, Ui.TEXT), "Arrêter la radio") { RadioService.stop(act) }, LinearLayout.LayoutParams(act.dp(42), act.dp(42)).apply { marginStart = act.dp(6) })
-    }
-
     private val field = EditText(act).apply {
         hint = "Nom, ville, indicatif, fréquence…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 15f; setSingleLine()
         inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -122,9 +95,6 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
     override val view: View = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL; background = AmbientDrawable(); clipChildren = false
-        addView(ShimmerText(act).apply { text = "Radio"; textSize = if (tv) 26f else 25f; typeface = Ui.black },
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(side, act.dp(if (tv) 8 else 14), side, act.dp(6)) })
-        if (tv) addView(nowBar, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(side, 0, side, act.dp(6)) })
         val search = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(12), 0, act.dp(8), 0)
             background = roundRect(Fx.alpha(Ui.SURFACE, 0.9f), act.dpf(12f), Ui.LINE, act.dp(1))
@@ -141,7 +111,6 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
             addView(message, FrameLayout.LayoutParams(MATCH, WRAP))
             addView(veil, FrameLayout.LayoutParams(MATCH, MATCH))
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        if (!tv) addView(nowBar, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(act.dp(8), act.dp(2), act.dp(8), act.dp(6)) })
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) { RadioService.watch(watcher); nowPlaying() }
             override fun onViewDetachedFromWindow(v: View) { RadioService.unwatch(watcher) }
@@ -154,15 +123,6 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     override fun onShow() {
         nowPlaying()
         if (home == null && homeJob?.isActive != true) loadHome()
-    }
-
-    private fun button(child: View, name: String, gold: Boolean = false, click: () -> Unit): View = FrameLayout(act).apply {
-        contentDescription = name; isClickable = true; isFocusable = true
-        background = if (gold) roundRect(Ui.GOLD2, act.dpf(21f)) else roundRect(Fx.alpha(Color.WHITE, 0.07f), act.dpf(21f))
-        addView(child, FrameLayout.LayoutParams(if (child is TextView) WRAP else act.dp(22), if (child is TextView) WRAP else act.dp(22), Gravity.CENTER))
-        layoutParams = LinearLayout.LayoutParams(act.dp(42), act.dp(42))
-        setOnClickListener { click() }
-        tvFocus(21f)
     }
 
     private fun cover(v: View?) {
@@ -297,36 +257,14 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
     // ------------------------------------------------------------------ écoute et favoris
 
-    private fun logo(box: FrameLayout, s: RadioStation, sizeDp: Int) {
-        if (box.childCount == 0) {
-            box.background = roundRect(Color.parseColor("#1B2342"), act.dpf(8f))
-            box.addView(act.label("", if (sizeDp > 46) 15f else 13f, Ui.GOLD2, Ui.black).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH, MATCH))
-            box.addView(LogoView(act).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(act.dp(3), act.dp(3), act.dp(3), act.dp(3)) }, FrameLayout.LayoutParams(MATCH, MATCH))
-        }
-        (box.getChildAt(0) as TextView).text = stationInitials(s.name)
-        // Sans logo (ou s'il ne se charge pas), les initiales restent.
-        Images.load(box.getChildAt(1) as ImageView, s.logo, act.dp(sizeDp) * 2, null)
-    }
-
+    /** Les rangées suivent ce qui joue et les favoris. */
     private fun nowPlaying() {
-        val s = RadioService.station
-        nowBar.visibility = if (s == null) View.GONE else View.VISIBLE
-        if (s != null) {
-            if (nowLogo.tag != s.id) { nowLogo.tag = s.id; logo(nowLogo, s, 44) }
-            nowName.text = s.name
-            nowState.text = when (RadioService.state) {
-                RadioState.LOADING -> "Connexion à la station…"
-                RadioState.ERROR -> "La station ne répond pas. Appuie sur lecture pour réessayer."
-                RadioState.PAUSED -> "En pause"
-                else -> stationLine(s)
-            }
-            nowStar.text = if (s.id in favorites) "★" else "☆"
-            nowToggle.setImageResource(if (RadioService.active) R.drawable.ic_pause else R.drawable.ic_play)
-        }
         if (adapter.itemCount > 0) adapter.notifyItemRangeChanged(0, adapter.itemCount, "etat")
     }
 
-    private fun toggleFavorite(s: RadioStation) {
+    fun isFavorite(s: RadioStation) = s.id in favorites
+
+    fun toggleFavorite(s: RadioStation) {
         val token = Prefs(act).vodToken ?: return
         val on = s.id !in favorites
         if (on) favorites[s.id] = s else favorites.remove(s.id)
@@ -369,7 +307,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
         override fun onBindViewHolder(holder: Row, position: Int) {
             val s = items[position]
-            logo(holder.art, s, 52)
+            artwork(act, holder.art, s.logo, s.name, 52, light = true)
             holder.name.text = s.name
             holder.line.text = stationLine(s)
             holder.box.setOnClickListener { if (RadioService.station?.id == s.id) RadioService.toggle(act) else RadioService.play(act, s) }

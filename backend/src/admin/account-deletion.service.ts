@@ -53,7 +53,7 @@ const ERASE: [table: string, column: string][] = [
 const PERSONAL: [table: string, column: string][] = [
   ['ApiKey', 'userId'], ['Notification', 'userId'], ['PushSubscription', 'userId'], ['SavedSearch', 'userId'], ['TelegramLink', 'userId'], ['UserIp', 'userId'], ['UserTorrentFlow', 'userId'],
   ['Favorite', 'userId'], ['EntityFollow', 'userId'], ['ForumTopicFollow', 'userId'], ['ForumTopicRead', 'userId'], ['Friendship', 'requesterId'], ['DescriptionTemplate', 'ownerId'],
-  ['MemberSeedbox', 'userId'], ['RadioFavorite', 'userId'],
+  ['MemberSeedbox', 'userId'], ['RadioFavorite', 'userId'], ['PodcastFavorite', 'userId'], ['PodcastProgress', 'userId'],
 ];
 
 /**
