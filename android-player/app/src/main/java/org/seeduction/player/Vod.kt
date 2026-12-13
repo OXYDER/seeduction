@@ -680,14 +680,14 @@ object Images {
     fun absolute(url: String): String = if (url.startsWith("http", true)) url else Config.SITE + (if (url.startsWith("/")) url else "/$url")
 
     /**
-     * Les affiches du site existent aussi en miniatures (160, 420 et 840 px) : on demande la plus petite qui reste parfaitement nette
+     * Les affiches du site existent aussi en miniatures (160, 240, 320, 420 et 840 px) : on demande la plus petite qui reste parfaitement nette
      * à l'écran (`maxWidth` vaut deux fois la largeur affichée) : plus rapide à charger, moins de mémoire, même netteté.
      */
     fun sized(url: String, maxWidth: Int): String {
         val full = absolute(url)
         if (!full.startsWith(Config.SITE + "/api/covers/") || full.contains('?')) return full
         val shown = maxWidth / 2
-        val w = intArrayOf(160, 420, 840).firstOrNull { it >= shown } ?: return full
+        val w = intArrayOf(160, 240, 320, 420, 840).firstOrNull { it >= shown } ?: return full
         return "$full?w=$w"
     }
 
@@ -709,10 +709,12 @@ object Images {
         val c = URL(full).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "Seeduction-Android/" + Config.APP_VERSION)
+        var complete = false
         return try {
             val bytes = if (c.responseCode in 200..299 && c.contentLengthLong <= MAX_IMAGE_BYTES) c.inputStream.use { readCapped(it, MAX_IMAGE_BYTES) } else null
+            complete = bytes != null
             bytes?.let { read -> decode(read, maxWidth)?.also { disk?.write(full, read) } }
-        } catch (_: OutOfMemoryError) { null } finally { c.disconnect() }
+        } catch (_: OutOfMemoryError) { null } finally { if (!complete) c.disconnect() } // image lue au complet : la connexion sert à la suivante
     }
 
     private fun decode(bytes: ByteArray, maxWidth: Int): Bitmap? = try {
@@ -742,6 +744,8 @@ object Images {
         val full = sized(url, maxWidth)
         cache.get(full)?.let { view.setImageBitmap(it); return }
         pool.execute {
+            // La carte a défilé hors de l'écran et sert à un autre titre : on passe tout de suite à ce qui est visible.
+            if (view.tag != url) return@execute
             val bmp = fetch(full, maxWidth)
             if (bmp != null) {
                 cache.put(full, bmp)

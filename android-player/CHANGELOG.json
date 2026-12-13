@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.24.1",
+    "date": "2026-12-13",
+    "notes": [
+      "Les pochettes se chargent plus vite : des miniatures à la bonne taille, et les titres à l'écran passent avant ceux qu'on a déjà fait défiler."
+    ]
+  },
+  {
     "version": "1.24.0",
     "date": "2026-12-13",
     "notes": [

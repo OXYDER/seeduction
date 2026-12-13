@@ -8,7 +8,8 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
-export const THUMB_WIDTHS = [160, 420, 840];
+/** 240 et 320 : les affiches d'une télé ou d'une rangée sur téléphone, qui recevaient jusque-là la taille 420. */
+export const THUMB_WIDTHS = [160, 240, 320, 420, 840];
 const THUMB_QUALITY = 78;
 const MAX_RUNNING = 2; // fabrication limitée : une page neuve pleine d'affiches ne doit pas ralentir le reste du site
 

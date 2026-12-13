@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { dropThumbnails, prepareAllThumbnails, purgeThumbnails, queueThumbnails, releaseThumbnails, thumbDir, thumbnailFor, torrentImages } from './thumbnails';
+import { THUMB_WIDTHS, dropThumbnails, prepareAllThumbnails, purgeThumbnails, queueThumbnails, releaseThumbnails, thumbDir, thumbnailFor, torrentImages } from './thumbnails';
 import { createMemo } from '../common/utils/memo';
 
 describe('miniatures des affiches', () => {
@@ -47,7 +47,7 @@ describe('miniatures préparées à l’avance et gardées', () => {
   let covers: string;
   const big = 'bbbbbbbb-0000-0000-0000-000000000000.jpg';
   const small = 'cccccccc-0000-0000-0000-000000000000.webp';
-  const thumbs = async (name: string) => Promise.all([160, 420, 840].map(async (w) => (await fs.readdir(path.join(thumbDir(), String(w))).catch(() => [] as string[])).filter((f) => f.startsWith(name))));
+  const thumbs = async (name: string) => Promise.all(THUMB_WIDTHS.map(async (w) => (await fs.readdir(path.join(thumbDir(), String(w))).catch(() => [] as string[])).filter((f) => f.startsWith(name))));
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'thumbs2-'));
@@ -62,9 +62,9 @@ describe('miniatures préparées à l’avance et gardées', () => {
   });
   afterAll(async () => { delete process.env.THUMB_CACHE_DIR; await fs.rm(dir, { recursive: true, force: true }); });
 
-  it('dès l’enregistrement, les trois tailles sont prêtes', async () => {
+  it('dès l’enregistrement, toutes les tailles sont prêtes', async () => {
     await queueThumbnails(path.join(covers, big), big);
-    expect(await thumbs(big)).toEqual([[`${big}.webp`], [`${big}.webp`], [`${big}.webp`]]);
+    expect(await thumbs(big)).toEqual(THUMB_WIDTHS.map(() => [`${big}.webp`]));
   });
 
   it('le rattrapage ne traite que ce qui manque, et retient les images qui n’ont pas besoin de miniature', async () => {
@@ -81,7 +81,7 @@ describe('miniatures préparées à l’avance et gardées', () => {
     await releaseThumbnails(async () => 0, [url], [url]); // l’image est toujours montrée
     expect((await thumbs(big))[1]).toHaveLength(1);
     await releaseThumbnails(async () => 0, [url]);
-    expect(await thumbs(big)).toEqual([[], [], []]);
+    expect(await thumbs(big)).toEqual(THUMB_WIDTHS.map(() => []));
     // elle se refabrique si on la redemande
     expect(await thumbnailFor(path.join(covers, big), big, 420)).toBeTruthy();
     await dropThumbnails('https://ailleurs.example/x.jpg'); // adresse externe : rien à faire
