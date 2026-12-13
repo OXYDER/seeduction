@@ -5,10 +5,10 @@ import { REPEAT_MS, TrackerService } from './tracker.service';
 const GB = 1_000_000_000;
 
 /** Fausse base : garde les pairs, compte les appels, et rejoue les écritures « ligne par ligne » du filet de sécurité. */
-function fakeDb() {
+function fakeDb(account: Record<string, unknown> = {}) {
   const state = { peers: [] as any[], uploaded: 0n, downloaded: 0n, batches: 0, calls: 0, failBatch: null as any };
   const torrent = { id: 't1', name: 'Film', size: BigInt(4 * GB), createdAt: new Date(0), uploaderId: 'other', freeleech: false, doubleUpload: false, status: 'APPROVED', diedAt: null, revivedByUserId: null, seeders: 1, leechers: 0, zeroSeedersSince: null, updatedAt: new Date() };
-  const user = { id: 'u1', username: 'membre', passkey: 'key', role: 'USER', profileType: 'MAIN', status: 'ACTIVE', uploaded: 0n, downloaded: 0n, minRatio: 0.5, freeleechUntil: null };
+  const user = { id: 'u1', username: 'membre', passkey: 'key', role: 'USER', profileType: 'MAIN', status: 'ACTIVE', uploaded: 0n, downloaded: 0n, minRatio: 0.5, freeleechUntil: null, ...account };
   const call = <T>(v: T) => { state.calls++; return Promise.resolve(v); };
   const prisma: any = {
     user: {
@@ -55,6 +55,16 @@ describe('PeerStore : le tracker garde les pairs en mémoire et écrit par lots'
   beforeEach(() => { now = Date.now(); jest.spyOn(Date, 'now').mockImplementation(() => now); jest.useFakeTimers({ now, doNotFake: ['nextTick', 'setImmediate'] }); });
   afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
   const later = (ms: number) => { now += ms; jest.setSystemTime(now); };
+
+  it('le robot d\'import n\'est jamais refusé, même désactivé, banni ou sans ratio', async () => {
+    for (const status of ['DISABLED', 'BANNED']) {
+      const { prisma } = fakeDb({ profileType: 'BOT', status, minRatio: 100 });
+      await expect(makeTracker(prisma).tracker.announce(announce({ event: 'started' }))).resolves.toBeDefined();
+      await expect(makeTracker(prisma).tracker.announce(announce({ event: 'started', left: GB }))).resolves.toBeDefined();
+    }
+    await expect(makeTracker(fakeDb({ status: 'DISABLED' }).prisma).tracker.announce(announce())).rejects.toThrow('Compte désactivé');
+    await expect(makeTracker(fakeDb({ status: 'BANNED' }).prisma).tracker.announce(announce())).rejects.toThrow('Compte banni');
+  });
 
   it('crédite exactement la différence, en un seul lot', async () => {
     const { state, prisma } = fakeDb();

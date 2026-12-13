@@ -1,5 +1,5 @@
 import { Injectable, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
-import { isShutOut } from '../common/utils/account-state';
+import { isRobot, isShutOut } from '../common/utils/account-state';
 import { vodDownloadIsFree } from '../common/utils/vod-gate';
 import { vodPlays } from '../common/utils/vod-plays';
 import { PrismaService } from '../common/prisma.service';
@@ -245,7 +245,9 @@ export class TrackerService {
       this.unknownPasskeys.set(params.passkey, Date.now());
       throw new ForbiddenException('Passkey invalide');
     }
-    if (user.status === 'BANNED') throw new ForbiddenException('Compte banni');
+    // Le robot d'import n'est jamais refusé : il seede les torrents du site.
+    const robot = isRobot(user);
+    if (!robot && user.status === 'BANNED') throw new ForbiddenException('Compte banni');
     if (isShutOut(user)) throw new ForbiddenException('Compte désactivé'); // le robot (désactivé pour la connexion) continue de seeder
 
     const torrent = await this.prisma.torrent.findUnique({ where: { infoHash: params.infoHash }, select: ANNOUNCE_TORRENT });
@@ -278,7 +280,7 @@ export class TrackerService {
     // Les membres de l'équipe ne sont pas comptabilisés : ni upload ni téléchargement ajoutés à leur compte, donc pas de ratio minimum ni de limite de hit & run pour eux.
     const staffExempt = isStaffRole(user.role);
     const isDownloading = params.left > 0;
-    if (isDownloading && !isFree && !staffExempt) {
+    if (isDownloading && !isFree && !staffExempt && !robot) {
       // Enforcement ratio minimum : bloque le download (pas le seed) si ratio trop bas,
       // sauf pour les nouveaux membres qui n'ont pas encore téléchargé le volume de grâce.
       const graceBytes = BigInt(Math.round(ECONOMY.ratioGraceGb * 1e9));
@@ -291,7 +293,7 @@ export class TrackerService {
       }
     }
     // Trop de « hit & run » non régularisés : plus de nouveaux téléchargements tant que ce n'est pas réglé.
-    if (isDownloading && params.event === 'started' && !staffExempt && !vodFree) {
+    if (isDownloading && params.event === 'started' && !staffExempt && !vodFree && !robot) {
       // Un hit & run « en réparation » (le membre seede de nouveau ce torrent) ne compte pas dans la limite : il ne bloque plus ses téléchargements tant que le seed continue.
       const repairing = (await this.prisma.peer.findMany({ where: { userId: user.id, isSeeder: true, lastAnnounceAt: { gt: new Date(Date.now() - SEED_FRESH_MS) } }, select: { torrentId: true }, distinct: ['torrentId'] })).map((p) => p.torrentId);
       const unresolved = await this.prisma.snatch.count({ where: { userId: user.id, hnr: true, satisfied: false, ...(repairing.length ? { torrentId: { notIn: repairing } } : {}) } });

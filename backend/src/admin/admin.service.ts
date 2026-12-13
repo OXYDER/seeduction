@@ -1,4 +1,5 @@
 import { releaseThumbnails, torrentImages } from '../covers/thumbnails';
+import { isRobot } from '../common/utils/account-state';
 import { AnonymityService } from '../anonymity/anonymity.service';
 import { importingExclusion } from '../common/utils/import-inflight';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -367,6 +368,12 @@ export class AdminService {
     return target;
   }
 
+  /** Le robot d'import seede les torrents du site : ni averti, ni banni, ni supprimé, même par erreur. */
+  private async assertNotRobot(userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { profileType: true } });
+    if (u && isRobot(u)) throw new BadRequestException('C\'est le robot d\'import du site : il ne peut pas être bloqué');
+  }
+
   /** On ne modère que des membres de rang strictement inférieur (sauf le propriétaire, qui peut tout). */
   private assertOutranks(actor: Actor, target: { id: string; role: string }) {
     if (actor.userId === target.id) throw new ForbiddenException('Tu ne peux pas faire ça sur ton propre compte');
@@ -519,6 +526,7 @@ export class AdminService {
   }
 
   async warnUser(actor: Actor, userId: string, reason: string) {
+    await this.assertNotRobot(userId); // avant accountIdOf : le robot est « profil » de lui-même
     userId = await this.accountIdOf(userId);
     this.assertOutranks(actor, await this.loadTarget(userId));
     if (!reason?.trim()) throw new BadRequestException('Motif requis');
@@ -538,6 +546,7 @@ export class AdminService {
     actor = { ...actor, role: fresh.role };
     userId = await this.accountIdOf(userId);
     if (userId === DELETED_USER_ID) throw new BadRequestException('Ce compte système ne peut pas être supprimé');
+    await this.assertNotRobot(userId);
     const target = await this.loadTarget(userId);
     this.assertOutranks(actor, target);
     if (String(body.confirmUsername ?? '').trim() !== target.username) throw new BadRequestException('Pseudo de confirmation incorrect');
@@ -581,6 +590,7 @@ export class AdminService {
   }
 
   async banUser(actor: Actor, userId: string, reason: string, expiresAt?: Date) {
+    await this.assertNotRobot(userId);
     userId = await this.accountIdOf(userId);
     this.assertOutranks(actor, await this.loadTarget(userId));
     if (!reason?.trim()) throw new BadRequestException('Motif requis');
