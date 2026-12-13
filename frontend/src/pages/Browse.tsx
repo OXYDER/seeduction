@@ -403,7 +403,7 @@ export default function Browse() {
         </div>
       )}
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <h1>{quebec ? '🍁 Québec Only' : uploaderId ? (uploaderId === currentUserId ? 'Mes uploads' : 'Torrents de ce membre') : 'Catalogue complet'}</h1>
+        <h1>{quebec ? '⚜️ Québec Only' : uploaderId ? (uploaderId === currentUserId ? 'Mes uploads' : 'Torrents de ce membre') : 'Catalogue complet'}</h1>
         <div className="list-toolbar">
           <div style={{ width: 320, maxWidth: '100%' }}>
             <SearchBox
