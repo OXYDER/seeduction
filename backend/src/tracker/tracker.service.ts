@@ -1,4 +1,5 @@
 import { Injectable, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
+import { isShutOut } from '../common/utils/account-state';
 import { vodDownloadIsFree } from '../common/utils/vod-gate';
 import { vodPlays } from '../common/utils/vod-plays';
 import { PrismaService } from '../common/prisma.service';
@@ -245,7 +246,7 @@ export class TrackerService {
       throw new ForbiddenException('Passkey invalide');
     }
     if (user.status === 'BANNED') throw new ForbiddenException('Compte banni');
-    if (user.status === 'DISABLED') throw new ForbiddenException('Compte désactivé');
+    if (isShutOut(user)) throw new ForbiddenException('Compte désactivé'); // le robot (désactivé pour la connexion) continue de seeder
 
     const torrent = await this.prisma.torrent.findUnique({ where: { infoHash: params.infoHash }, select: ANNOUNCE_TORRENT });
     if (!torrent) throw new NotFoundException('Torrent inconnu de ce tracker');

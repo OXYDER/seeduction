@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { isShutOut } from '../common/utils/account-state';
 import { PrismaService } from '../common/prisma.service';
 import { ApiKeysService } from '../api-keys/api-keys.service';
 import { SettingsService } from '../settings/settings.service';
@@ -42,8 +43,8 @@ export class TorznabService {
     const key = await this.apiKeys.validate(rawKey);
     if (!key) throw new TorznabError(100, 'Clé API invalide ou révoquée');
     if (!key.scopes.includes(scope)) throw new TorznabError(105, `Cette clé n'a pas la portée « ${scope} » : crée une clé avec cette portée dans ton profil`);
-    const user = await this.prisma.user.findUnique({ where: { id: key.userId }, select: { id: true, status: true } });
-    if (!user || user.status === 'BANNED' || user.status === 'DISABLED') throw new TorznabError(101, 'Compte suspendu');
+    const user = await this.prisma.user.findUnique({ where: { id: key.userId }, select: { id: true, status: true, profileType: true } });
+    if (!user || user.status === 'BANNED' || isShutOut(user)) throw new TorznabError(101, 'Compte suspendu');
     const now = Date.now();
     const cur = this.limits.get(key.id);
     if (!cur || cur.reset < now) this.limits.set(key.id, { n: 1, reset: now + 60_000 });
