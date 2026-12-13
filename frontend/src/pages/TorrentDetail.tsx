@@ -1,5 +1,6 @@
 import ReleaseTags from '../components/ReleaseTags';
 import FacetChips from '../components/FacetChips';
+import QuebecBadge from '../components/QuebecBadge';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import UserLink from '../components/UserLink';
@@ -249,6 +250,7 @@ export default function TorrentDetail() {
           <div className="detail-info">
             <div className="hero-kicker">{torrent.category?.name}{torrent.status === 'PENDING' ? ' · en attente de validation' : ''}{torrent.status === 'DEAD' ? ' · ☠️ mort' : ''}</div>
             <h1>{torrent.name} <CopyButton text={torrent.name} title="Copier le nom de la release" /></h1>
+            {torrent.quebecProduction && <QuebecBadge />}
             {torrent.infoHash && <div className="detail-hash" title="Empreinte (info-hash) du torrent"><span className="muted">Hash :</span> <code>{torrent.infoHash}</code> <CopyButton text={torrent.infoHash} title="Copier le hash" /></div>}
             <ReleaseTags torrent={torrent} />
             <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -371,6 +373,7 @@ export default function TorrentDetail() {
             {favorites.enabled && <FavoriteStar active={favorites.ids.has(torrent.id)} onToggle={() => favorites.toggle(torrent.id)} size={26} />}
             {torrent.name}
           </h1>
+          {torrent.quebecProduction && <QuebecBadge />}
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {torrent.doubleUpload && <span className="badge double">DOUBLE UPLOAD</span>}
             {ageBadge}

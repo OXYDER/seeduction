@@ -248,7 +248,8 @@ export class TorrentsController {
     const t = await this.torrentsService.findOne(id, req.user);
     // « C'est le mien » : ouvre la modification complète à l'envoyeur (compte famille : le compte, pas le profil).
     const isMine = !!req.user && (t.uploaderId === req.user.userId || t.uploaderId === accountOf(req));
-    return { ...t, isMine, audioLanguages: await this.torrentsService.audioTracks(t.id, t.language, t.nfo) };
+    const [audioLanguages, quebecProduction] = await Promise.all([this.torrentsService.audioTracks(t.id, t.language, t.nfo), this.torrentsService.isQuebecProduction(t)]);
+    return { ...t, isMine, audioLanguages, quebecProduction };
   }
 
   @UseGuards(JwtAuthGuard)

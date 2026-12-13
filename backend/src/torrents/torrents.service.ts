@@ -453,6 +453,14 @@ export class TorrentsService implements OnModuleInit {
     }
   }
 
+  /** La fiche d'un torrent l'annonce « Production québécoise » : même règle que la section Québec Only. */
+  async isQuebecProduction(t: { id: string; categoryId: string; origin: string | null; metadata: unknown; updatedAt: Date }): Promise<boolean> {
+    if (!(await this.mediaCategoryIds()).includes(t.categoryId)) return false;
+    const verdict = quebecVerdict(t);
+    if (verdict === 'unknown') void this.fillFicheOrigins([t]).catch(() => undefined);
+    return verdict === 'yes';
+  }
+
   async buildWhere(params: TorrentFilters) {
     const where: any = { status: params.state === 'dead' ? 'DEAD' : 'APPROVED' };
     if (params.state === 'noseeders') where.seeders = 0;
