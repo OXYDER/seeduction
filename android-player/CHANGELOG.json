@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.24.0",
+    "date": "2026-12-13",
+    "notes": [
+      "La notification de Seeduction TV n'apparaît plus que lorsqu'il se passe quelque chose : un téléchargement, un envoi ou une lecture. Des partages qui attendent ne l'affichent plus."
+    ]
+  },
+  {
     "version": "1.23.0",
     "date": "2026-12-13",
     "notes": [

@@ -837,6 +837,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Partage et espace de l'appareil[/b]\n` +
         `• Après la lecture, le partage continue en arrière-plan (Wi-Fi seulement par défaut) : arrête-le dans Mes téléchargements si besoin.\n` +
         `• L'application [b]se souvient[/b] de tes fichiers : à sa réouverture, ils sont toujours là et le partage reprend. Une lecture interrompue reste dans la liste, arrêtée.\n` +
+        `• La [b]notification[/b] de Seeduction TV n\'apparaît que pendant un transfert ou une lecture (Android l\'impose pour continuer en arrière-plan). Des partages qui attendent ne l\'affichent pas.\n` +
         `• Le partage [b]ne ralentit pas la lecture[/b] : pendant que tu regardes, les autres partages sont en pause et l'envoi de la vidéo en cours est limité. Ils reprennent ensuite.\n` +
         `• [b]S'il manque de place[/b] pour la vidéo choisie, les fichiers les plus anciens sont supprimés automatiquement (un message l'indique).\n` +
         `• Un titre [b]retiré du site[/b] est supprimé de l'appareil à la prochaine ouverture ; un fichier disparu de l'appareil sort de la liste.\n` +

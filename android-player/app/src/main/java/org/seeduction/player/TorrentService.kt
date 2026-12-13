@@ -63,6 +63,9 @@ class TorrentService : Service(), StreamSource {
     private lateinit var saveDir: File
     private lateinit var server: StreamServer
     private var wake: PowerManager.WakeLock? = null
+    /** La notification est-elle à l'écran (service au premier plan) ? Et depuis quand plus rien ne circule. */
+    @Volatile private var shown = false
+    @Volatile private var lastTraffic = 0L
 
     /** La lecture en cours : l'écran du lecteur est visible, ou un lecteur lit encore le flux (application externe). */
     @Volatile private var playingId: String? = null
@@ -94,6 +97,9 @@ class TorrentService : Service(), StreamSource {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android exige la notification après chaque démarrage « au premier plan » : posée, puis retirée aussitôt s'il n'y a rien à montrer.
+        if (!shown) showForeground("Préparation du partage…")
+        if (!ShareNotice.wanted(playbackActive(), false, System.currentTimeMillis(), lastTraffic)) hideNotice()
         if (intent?.action == ACTION_PREWARM) {
             val tid = intent.getStringExtra("torrentId"); val fi = intent.getIntExtra("fileIndex", 0); val fraction = intent.getDoubleExtra("fraction", 0.0)
             if (tid != null) scope.launch(Dispatchers.IO) { try { prewarm(tid, fi, fraction) } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("préchargement : " + e.message) } }
@@ -505,6 +511,7 @@ class TorrentService : Service(), StreamSource {
     /** Le service doit survivre à l'écran qui s'en sert : (re)démarré au premier plan. */
     private fun keepAlive() {
         try {
+            lastTraffic = System.currentTimeMillis() // une demande du membre : le temps de trouver des partageurs
             ContextCompat.startForegroundService(this, Intent(this, TorrentService::class.java))
             showForeground("Préparation du partage…")
         } catch (e: Exception) { Journal.log("service : " + e.message) }
@@ -513,6 +520,7 @@ class TorrentService : Service(), StreamSource {
     private fun stopSelfIfIdle(force: Boolean = false) {
         if (force || (!restoring && playingId == null && warm == null && entries.values.all { it.info.stopped })) {
             Journal.log("plus rien à partager : arrêt du service")
+            shown = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -529,7 +537,7 @@ class TorrentService : Service(), StreamSource {
             delay(if (starved.isNotEmpty() && playingId != null) 1000 else 3000)
             tick++
             try {
-                var down = 0; var up = 0; var active = 0; var changed = false
+                var down = 0; var up = 0; var changed = false
                 for (e in entries.values) {
                     val st = engine.stats(e.handle, e.map, e.paused)
                     if (st.finished && e.info.completedAt == 0L) {
@@ -537,7 +545,7 @@ class TorrentService : Service(), StreamSource {
                         engine.saveResume(e.handle)
                         Journal.log("téléchargement terminé : " + shown(e.info))
                     }
-                    if (!e.paused) { down += st.downRate; up += st.upRate; active++ }
+                    if (!e.paused) { down += st.downRate; up += st.upRate }
                     // Un téléchargement attendu mais muet est relancé tout seul (reconnexion, nouvelle annonce, puis redémarrage).
                     if (!e.paused && !e.info.stopped && !st.finished && st.downRate == 0 && !st.state.startsWith("CHECKING")) {
                         val n = (starved[e.info.id] ?: 0) + 1
@@ -556,11 +564,15 @@ class TorrentService : Service(), StreamSource {
                 applyPolicy()
                 // Aussi toutes les 6 heures, pour un appareil allumé en permanence.
                 if (tick % 7200 == 0) scope.launch(Dispatchers.IO) { dropGoneFromSite() }
-                val unmetered = isUnmetered(this)
-                val text = if (entries.isEmpty()) "Aucun partage" else
-                    "$active en cours · ↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}" +
-                        (if (entries.values.any { it.held }) " · partage en retrait pendant la lecture" else if (prefs.wifiOnlySeed && !unmetered) " · partage en pause (données mobiles)" else "")
-                if (entries.values.any { !it.info.stopped } || playingId != null) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, notification(text))
+                val now = System.currentTimeMillis()
+                if (ShareNotice.moving(down, up)) lastTraffic = now
+                val unfinished = entries.values.any { !it.info.stopped && !it.paused && it.info.completedAt == 0L }
+                val playing = playbackActive()
+                if (ShareNotice.wanted(playing, unfinished, now, lastTraffic)) {
+                    val held = if (entries.values.any { it.held }) " · partage en retrait pendant la lecture" else ""
+                    val text = ShareNotice.text(down, up, unfinished, playing) { formatSpeed(it) } + held
+                    if (shown) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, notification(text)) else showForeground(text)
+                } else hideNotice()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { Journal.log("surveillance : " + e.message) }
         }
     }
@@ -594,13 +606,27 @@ class TorrentService : Service(), StreamSource {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            // Android 12+ attend quelques secondes avant de l'afficher : posée puis retirée aussitôt, elle ne se voit pas
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .addAction(0, "Tout arrêter", stop)
             .build()
     }
 
     private fun showForeground(text: String) {
         val n = notification(text)
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(NOTIF_ID, n)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(NOTIF_ID, n)
+            shown = true
+            if (wake?.isHeld == false) wake?.acquire()
+        } catch (e: Exception) { Journal.log("notification du partage refusée : " + e.message) } // Android la refuse depuis l'arrière-plan
+    }
+
+    /** Rien ne circule : plus de notification ni d'appareil gardé éveillé. Le partage continue tant que l'application est ouverte. */
+    private fun hideNotice() {
+        if (!shown) return
+        shown = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (wake?.isHeld == true) wake?.release()
     }
 
     companion object {
