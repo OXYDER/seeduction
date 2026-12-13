@@ -5007,7 +5007,7 @@ body:has(.mini-live) button.to-top { bottom: 270px; }
 .help-icon { font-size: 30px; line-height: 1.2; }
 .help-h2 { margin: 0 0 6px; font-size: 16px; }
 .help-faq { border-top: 1px solid var(--border); }
-.help-faq > button { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: none; border: 0; padding: 12px 2px; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.help-faq > button { box-shadow: none !important; transform: none !important; border-radius: 0; display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: none; border: 0; padding: 12px 2px; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .help-faq > p { margin: 0 0 12px; line-height: 1.6; }
 .help-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .help-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); font-size: 13.5px; color: inherit; }

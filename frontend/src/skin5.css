@@ -769,6 +769,12 @@ main.container:focus { outline: none; }
 }
 :root[data-theme="prestige"] .chat-rail[data-size="sm"]:not([data-pos="top"]):not([data-pos="bottom"]) .cr-group-title::before { display: none; }
 :root[data-theme="prestige"] .chat-rail[data-size="sm"]:not([data-pos="top"]):not([data-pos="bottom"]) .cr-group-title.fond { font-size: 6.2px; padding-left: 1px; padding-right: 1px; }
+/* Formats moyen et grand : même chose, avec leur icône quand il reste de la place (la médaille ne tient pas au format moyen) */
+:root[data-theme="prestige"] .chat-rail:is([data-size="md"], [data-size="lg"]):not([data-pos="top"]):not([data-pos="bottom"]) .cr-group-title {
+  flex: none; justify-content: center; max-width: 100%; padding-left: 3px; padding-right: 3px; gap: 3px; letter-spacing: 0; white-space: nowrap; overflow: hidden;
+}
+:root[data-theme="prestige"] .chat-rail[data-size="md"]:not([data-pos="top"]):not([data-pos="bottom"]) .cr-group-title.fond { font-size: 8px; }
+:root[data-theme="prestige"] .chat-rail[data-size="md"]:not([data-pos="top"]):not([data-pos="bottom"]) .cr-group-title.fond::before { display: none; }
 
 /* ───── Palette de commandes (Ctrl K) ───── */
 :root[data-theme="prestige"] .qs-overlay { background: rgba(3, 5, 14, 0.62); backdrop-filter: blur(8px) saturate(120%); }
