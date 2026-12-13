@@ -158,7 +158,7 @@ export class LockdownService implements OnApplicationBootstrap {
     this.busy = true;
     const prevEpoch = lockState.current.epoch;
     await this.audit.log(actorId, 'LOCKDOWN_START', { by: actor.username }, ip);
-    await this.warnAdmins(actor.username, ip);
+    await this.warnAdmins(actor.username);
     lockState.replace({
       phase: 'LOCKING', epoch: Date.now(), prevEpoch, startedAt: Date.now(), step: 'Préparation', pct: 1, error: null,
       lockedBy: actor.username, vaultVerified: false, wiped: false, unlockedAt: undefined, summary: undefined,
@@ -169,13 +169,14 @@ export class LockdownService implements OnApplicationBootstrap {
     return { started: true };
   }
 
-  private async warnAdmins(by: string, ip?: string | null) {
+  /** Sans adresse IP : elle reste dans le journal du site, pas dans des boîtes courriel. */
+  private async warnAdmins(by: string) {
     if (!this.mail.enabled) return;
     try {
       const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'OWNER'] }, status: 'ACTIVE', parentId: null }, select: { email: true } });
       for (const a of admins) {
         await this.mail.send(a.email, '🔒 Alerte générale Seeduction déclenchée',
-          `Le site Seeduction vient d'être verrouillé par ${by}${ip ? ` (adresse ${ip})` : ''} : toutes les données sont chiffrées et le site est inaccessible jusqu'à saisie du mot de passe de déverrouillage.\n\nSi ce n'est pas une action prévue, contacte immédiatement les autres administrateurs.`);
+          `Le site Seeduction vient d'être verrouillé par ${by} : toutes les données sont chiffrées et le site est inaccessible jusqu'à saisie du mot de passe de déverrouillage.\n\nSi ce n'est pas une action prévue, contacte immédiatement les autres administrateurs.`);
       }
     } catch (err: any) { this.logger.warn(`Courriel d'alerte : ${err?.message ?? err}`); }
   }
