@@ -26,6 +26,8 @@ interface Content {
   note?: string;
   /** Courriel facultatif : le pied offre de s'en désabonner. */
   unsubscribeUrl?: string;
+  /** Pourquoi ce courriel facultatif est envoyé (par défaut : conseils et bilans). */
+  why?: string;
 }
 
 /** Les mots interdits dans les courriels, y compris dans un texte écrit par l'équipe ou un nom de fichier. Les adresses restent intactes. */
@@ -45,7 +47,7 @@ export function render(c: Content): Mail {
   const lists = (c.lists ?? []).filter((l) => l.items.length).map((l) => ({ heading: clean(l.heading ?? ''), items: l.items.map(clean), mark: l.mark ?? '•', color: l.color ?? '#E0B84A' }));
   const rows = (c.rows ?? []).map(([label, value]) => [clean(label), clean(value)]);
   const note = c.note ? clean(c.note) : '';
-  const why = c.unsubscribeUrl ? 'Tu reçois ces conseils et bilans parce que tu as un compte Seeduction.' : 'Message important lié à ton compte Seeduction.';
+  const why = c.why ?? (c.unsubscribeUrl ? 'Tu reçois ces conseils et bilans parce que tu as un compte Seeduction.' : 'Message important lié à ton compte Seeduction.');
 
   const text = [
     hello, '', ...paragraphs.flatMap((p) => [p, '']),
@@ -265,6 +267,21 @@ export const welcomeDay7 = (v: { name: string; good: string[]; improve: string[]
   lists: plusMinus(v.good, v.improve, 'Pour aller plus loin'),
   button: { label: 'Découvrir Seeduction', url: v.url },
   unsubscribeUrl: v.unsubscribeUrl,
+});
+
+/** Trois jours avant un freeleech ou un événement. `tv` : Seeduction TV sera ouverte à tous pendant ce temps. */
+export const eventSoon = (v: { name: string; event: string; start: string; end: string; tv: boolean; url: string; tvUrl: string; unsubscribeUrl: string }) => render({
+  subject: `Bientôt : ${v.event}`, title: v.event, name: v.name,
+  paragraphs: [`Du ${v.start} au ${v.end}, c’est freeleech sur Seeduction.`],
+  lists: [{ heading: 'Pendant ce temps', items: [
+    'Ce que tu télécharges ne compte pas dans ton ratio.',
+    'Ce que tu partages compte toujours : une belle occasion de remonter ton ratio.',
+    ...(v.tv ? ['Seeduction TV est ouverte à tous les membres : films et séries sur téléphone, tablette et télé.'] : []),
+  ] }],
+  button: { label: 'Voir Seeduction', url: v.url },
+  link: v.tv ? { label: 'Installer Seeduction TV', url: v.tvUrl } : undefined,
+  unsubscribeUrl: v.unsubscribeUrl,
+  why: 'Tu reçois les annonces de freeleech et d’événements parce que tu as un compte Seeduction.',
 });
 
 export const monthlyReport = (v: { name: string; month: string; stats: { label: string; value: string }[]; comment: string; good: string[]; improve: string[]; url: string; unsubscribeUrl: string }) => render({

@@ -637,13 +637,13 @@ export class EconomyService {
     return this.prisma.freeleechEvent.findMany({ where: { endsAt: { gt: from } }, orderBy: { startsAt: 'asc' }, take: 300 });
   }
 
-  async createEvent(userId: string, data: { title: string; message?: string; startsAt: string; endsAt: string; announce?: boolean }) {
+  async createEvent(userId: string, data: { title: string; message?: string; startsAt: string; endsAt: string; announce?: boolean; sendMail?: boolean }) {
     const title = data.title?.trim();
     if (!title) throw new BadRequestException('Titre requis');
     const { start, end } = this.parseEventDates(data.startsAt, data.endsAt);
     if (end.getTime() <= Date.now()) throw new BadRequestException("Cet événement est déjà terminé");
     const event = await this.prisma.freeleechEvent.create({
-      data: { title: title.slice(0, 120), message: data.message?.trim() || null, startsAt: start, endsAt: end, createdById: userId },
+      data: { title: title.slice(0, 120), message: data.message?.trim() || null, startsAt: start, endsAt: end, createdById: userId, sendMail: data.sendMail === true },
     });
     this.settings.invalidateFreeleech();
 
@@ -656,7 +656,7 @@ export class EconomyService {
     return event;
   }
 
-  async updateEvent(id: string, data: { title?: string; message?: string | null; startsAt?: string; endsAt?: string }) {
+  async updateEvent(id: string, data: { title?: string; message?: string | null; startsAt?: string; endsAt?: string; sendMail?: boolean }) {
     const current = await this.prisma.freeleechEvent.findUnique({ where: { id } });
     if (!current) throw new NotFoundException('Événement introuvable');
     const { start, end } = this.parseEventDates(data.startsAt ?? current.startsAt.toISOString(), data.endsAt ?? current.endsAt.toISOString());
@@ -666,6 +666,7 @@ export class EconomyService {
         title: data.title?.trim() ? data.title.trim().slice(0, 120) : current.title,
         message: data.message !== undefined ? data.message?.trim() || null : current.message,
         startsAt: start, endsAt: end,
+        sendMail: data.sendMail === undefined ? current.sendMail : data.sendMail === true,
       },
     });
     this.settings.invalidateFreeleech();

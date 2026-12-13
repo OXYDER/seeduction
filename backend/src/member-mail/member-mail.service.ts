@@ -17,6 +17,7 @@ import { forgetIdentity } from '../common/utils/session-identity';
 import { dayKey, setSource } from '../common/utils/ledger';
 import { vodAccess } from '../common/utils/vod';
 import { ECONOMY } from '../common/utils/economy';
+import { normalizeEventConfig } from '../common/utils/event-themes';
 
 const DAY = 86_400_000;
 const STAFF = ['MODERATOR', 'SUPER_MODERATOR', 'ADMIN', 'OWNER'];
@@ -75,7 +76,7 @@ export class MemberMailService {
     try {
       const start = await this.startedAt();
       // Dans l'ordre d'importance : s'il n'y a plus de place, les bilans attendent le passage suivant.
-      for (const job of [() => this.inactivity(start, budget), () => this.seedReminders(budget), () => this.lowRatio(budget), () => this.welcomes(start, budget), () => this.monthly(budget)]) {
+      for (const job of [() => this.inactivity(start, budget), () => this.eventMails(budget), () => this.seedReminders(budget), () => this.lowRatio(budget), () => this.welcomes(start, budget), () => this.monthly(budget)]) {
         try { await job(); } catch (e: any) { this.logger.warn(`Courriels : ${e?.message ?? e}`); }
       }
     } finally { this.busy = false; }
@@ -259,6 +260,38 @@ export class MemberMailService {
     };
   }
 
+  // ------------------------------------------------------------------ freeleechs et événements
+
+  /** Trois jours avant un événement coché « courriel » : une annonce par membre, jamais deux en une semaine. */
+  async eventMails(budget: Budget, now = new Date()) {
+    const events = await this.prisma.freeleechEvent.findMany({ where: { sendMail: true, startsAt: { gt: now, lte: new Date(now.getTime() + 3 * DAY) } }, orderBy: { startsAt: 'asc' }, take: 5 });
+    if (!events.length) return;
+    const tv = normalizeEventConfig(await this.settings.get('eventThemes')).freeleechVod;
+    const users = await this.prisma.user.findMany({ where: REAL, select: { id: true, username: true, email: true }, take: 20000 });
+    for (const ev of events) {
+      const rows = await this.rows(users.map((u) => u.id));
+      for (const u of users) {
+        if (budget.left <= 0) return;
+        const row = rows.get(u.id);
+        if (row?.events === false || row?.eventMailId === ev.id || (row?.eventMailAt && now.getTime() - row.eventMailAt.getTime() < 7 * DAY) || !reachable(u.email)) continue;
+        budget.left--;
+        const m = t.eventSoon({ name: u.username, event: ev.title, start: fmtDateTime(ev.startsAt), end: fmtDateTime(ev.endsAt), tv, url: `${this.site()}/`, tvUrl: `${this.site()}/wiki/guide-installer-sdtv`, unsubscribeUrl: unsubscribeUrl(this.site(), u.id) });
+        if (await this.send(u.email, m)) await this.save(u.id, { eventMailId: ev.id, eventMailAt: now, lastOptionalAt: now });
+      }
+    }
+  }
+
+  /** Le jour même : une notification sur le site (pas de second courriel), même sans envoi de courriels configuré. */
+  @Cron('*/10 * * * *')
+  async eventStarts(now = new Date()) {
+    const due = await this.prisma.freeleechEvent.findMany({ where: { sendMail: true, startNotifiedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, take: 5 });
+    for (const ev of due) {
+      // marqué d'abord : un autre passage ne la renverra pas
+      const claimed = await this.prisma.freeleechEvent.updateMany({ where: { id: ev.id, startNotifiedAt: null }, data: { startNotifiedAt: now } });
+      if (claimed.count) await this.notifications.notifyAll({ type: 'ANNOUNCEMENT', title: `🎉 ${ev.title} : c\'est parti`, body: `Freeleech jusqu\'au ${fmtDateTime(ev.endsAt)}`, link: '/news' });
+    }
+  }
+
   /** Jour 1 puis après la première semaine : seulement les comptes créés depuis que les courriels sont en marche. */
   async welcomes(start: Date, budget: Budget, now = new Date()) {
     const floor = new Date(start.getTime() - DAY);
@@ -400,21 +433,22 @@ export class MemberMailService {
   async unsubscribe(userId: unknown, key: unknown) {
     const id = String(userId ?? '');
     if (!validUnsubscribeKey(id, String(key ?? '')) || !(await this.prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw this.invalid();
-    await this.save(id, { tips: false, report: false });
+    await this.save(id, { tips: false, report: false, events: false });
     return { done: true };
   }
 
   // ------------------------------------------------------------------ préférences du membre
 
   async preferences(userId: string) {
-    const row = await this.prisma.memberMail.findUnique({ where: { userId }, select: { tips: true, report: true } });
-    return { tips: row?.tips ?? true, report: row?.report ?? true, sending: this.mail.enabled };
+    const row = await this.prisma.memberMail.findUnique({ where: { userId }, select: { tips: true, report: true, events: true } });
+    return { tips: row?.tips ?? true, report: row?.report ?? true, events: row?.events ?? true, sending: this.mail.enabled };
   }
 
-  async setPreferences(userId: string, body: { tips?: unknown; report?: unknown }) {
+  async setPreferences(userId: string, body: { tips?: unknown; report?: unknown; events?: unknown }) {
     const data: Record<string, boolean> = {};
     if (typeof body?.tips === 'boolean') data.tips = body.tips;
     if (typeof body?.report === 'boolean') data.report = body.report;
+    if (typeof body?.events === 'boolean') data.events = body.events;
     await this.save(userId, data);
     return this.preferences(userId);
   }

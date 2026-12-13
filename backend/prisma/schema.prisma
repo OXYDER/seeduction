@@ -1409,6 +1409,9 @@ model FreeleechEvent {
   endsAt      DateTime
   createdById String?
   createdAt   DateTime @default(now())
+  // Courriel 3 jours avant et notification le jour même : au choix de l'équipe, événement par événement
+  sendMail        Boolean   @default(false)
+  startNotifiedAt DateTime?
 
   @@index([startsAt, endsAt])
 }
@@ -2983,6 +2986,10 @@ model MemberMail {
   exemptAt       DateTime?
   exemptBy       String?   @db.VarChar(60)
   exemptNote     String?   @db.VarChar(200)
+  // Annonces des freeleechs et événements
+  events         Boolean   @default(true)
+  eventMailId    String?
+  eventMailAt    DateTime?
   updatedAt      DateTime  @updatedAt
 
   @@index([reactivateAt])

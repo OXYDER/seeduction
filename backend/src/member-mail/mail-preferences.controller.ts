@@ -12,5 +12,5 @@ export class MailPreferencesController {
   get(@Request() req: any) { assertMaster(req.user); return this.members.preferences(accountOf(req.user)); }
 
   @Put()
-  set(@Body() body: { tips?: boolean; report?: boolean }, @Request() req: any) { assertMaster(req.user); return this.members.setPreferences(accountOf(req.user), body); }
+  set(@Body() body: { tips?: boolean; report?: boolean; events?: boolean }, @Request() req: any) { assertMaster(req.user); return this.members.setPreferences(accountOf(req.user), body); }
 }
