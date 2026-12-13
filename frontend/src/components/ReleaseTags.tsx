@@ -14,7 +14,6 @@ export default function ReleaseTags({ torrent: t }: { torrent: any }) {
   const tags: [string, string, string | number | null | undefined][] = [
     ['dt', 'Sortie', releaseDateFr(t.releaseDate)],
     ['lang', 'Langue', t.language],
-    ['lang', 'Pistes audio', t.audioLanguages?.length ? t.audioLanguages.join(' · ') : null],
     ['ep', 'Saison', seasonNumber],
     ['ep', 'Épisode', episodeNumber],
     ['yr', 'Année', t.releaseDate && String(t.releaseDate).slice(0, 4) === String(t.year) ? null : t.year],

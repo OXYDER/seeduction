@@ -257,7 +257,7 @@ export default function TorrentDetail() {
               {torrent.metadata?.tagline && <span className="muted" style={{ fontStyle: 'italic' }}>« {torrent.metadata.tagline} »</span>}
             </div>
             <FlNotice t={torrent} tokenUntil={tokenUntil} />
-            <FacetChips attrs={torrent.attrs} categoryId={torrent.categoryId ?? torrent.category?.id} />
+            <FacetChips attrs={torrent.attrs} categoryId={torrent.categoryId ?? torrent.category?.id} audioTracks={torrent.audioLanguages} />
             {synopsis && <p className="hero-synopsis">{synopsis}</p>}
             {(() => {
               const team = releaseGroup(String(torrent.name ?? '')) || torrent.releaseGroup || null;
@@ -377,6 +377,7 @@ export default function TorrentDetail() {
           </div>
           <FlNotice t={torrent} tokenUntil={tokenUntil} />
           <ReleaseTags torrent={torrent} />
+          <FacetChips audioTracks={torrent.audioLanguages} />
         </div>
       </div>
       {staffPanel}
