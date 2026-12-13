@@ -754,6 +754,8 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Studios (section XXX)[/b]\n` +
         `Dans la section XXX de Seeduction TV, le bouton [b]Studios[/b] liste les studios avec leur nombre de titres ; en choisir un affiche ses titres (version 1.18.25 ou plus). Sur le site, dans une catégorie adulte, [b]Filtres > Contenu > Studio[/b] fait la même chose. Seuls les titres dont la fiche nomme un studio y sont classés.\n\n` +
         `Dans la [b]Recherche[/b] de Seeduction TV, les boutons [b]Tout · Films · Séries[/b] trient les résultats et chaque affiche porte une pastille [b]FILM[/b] ou [b]SÉRIE[/b] (version 1.18.25 ou plus).\n\n` +
+        `[b]ISO et Blu-ray complets[/b]\n` +
+        `Les copies de disque (fichier .iso, dossier BDMV ou VIDEO_TS) ne se lisent pas dans Seeduction TV : elles n'y sont pas affichées. Elles restent disponibles sur le site, à télécharger.\n\n` +
         `[b]⚜️ Québec Only[/b]\n` +
         `Dans les onglets [b]Films[/b] et [b]Séries[/b], le bouton [b]⚜️ Québec Only[/b] n'affiche que les productions d'ici (version 1.18.22 ou plus). Touche-le de nouveau pour revoir tout le catalogue.\n` +
         `\n` +

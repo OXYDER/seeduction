@@ -68,6 +68,16 @@ export const VIDEO_FILE = /\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|wmv|flv|mpg|mpeg)
 /** En dessous, un fichier vidéo est un « sample » ou une bande-annonce, pas un épisode. */
 export const MIN_VIDEO_BYTES = 30 * 1024 * 1024;
 
+/** Les fichiers d'un Blu-ray copié tel quel (dossier BDMV) : des morceaux sans titre ni numéro, qui ne se lisent pas un par un. */
+const BDMV_FILE = /(^|[\\/])BDMV[\\/]/i;
+/** Ce qui signale une copie de disque : une image ISO, ou un dossier de Blu-ray (BDMV) ou de DVD (VIDEO_TS). */
+const DISC_FILE = /\.iso$|(^|[\\/])(BDMV|VIDEO_TS)[\\/]/i;
+
+/** Une copie de disque sans aucune vidéo lisible à côté : elle reste sur le site, mais n'est jamais proposée dans l'application. */
+export function isDiscCopy(fileList: unknown): boolean {
+  return Array.isArray(fileList) && fileList.some((f: any) => DISC_FILE.test(String(f?.path ?? f?.name ?? ''))) && videoFiles(fileList).length === 0;
+}
+
 /** Saison et épisode lus dans un nom de fichier (« Show.S02E05.mkv », « Show 2x05 »), ou null. */
 export function parseEpisode(path: string): { season: number; episode: number } | null {
   const m = /[Ss](\d{1,3})[ ._-]?[Ee](\d{1,4})/.exec(path) ?? /(?:^|[^0-9])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)/.exec(path);
@@ -86,7 +96,7 @@ export function videoFiles(fileList: unknown): { index: number; path: string; si
   fileList.forEach((f: any, index) => {
     const path = String(f?.path ?? f?.name ?? '');
     const size = Number(f?.size ?? f?.length ?? 0);
-    if (path && VIDEO_FILE.test(path) && size >= MIN_VIDEO_BYTES && !/(^|[\\/._ -])sample([\\/._ -]|$)/i.test(path)) out.push({ index, path, size });
+    if (path && VIDEO_FILE.test(path) && !BDMV_FILE.test(path) && size >= MIN_VIDEO_BYTES && !/(^|[\\/._ -])sample([\\/._ -]|$)/i.test(path)) out.push({ index, path, size });
   });
   return out;
 }

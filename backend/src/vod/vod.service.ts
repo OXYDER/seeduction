@@ -18,7 +18,7 @@ import { VodLiveService } from './vod-live.service';
 import { VOD_GRACE_MS } from '../common/utils/vod-event';
 import { startedDuringOpening, vodDecision, type VodDecision } from '../common/utils/vod-gate';
 import { openingNotice } from '../common/utils/vod-notice';
-import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, vodHealth, isTemporaryAccess, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
+import { bestPerEpisode, episodeLabel, nextEpisode, parseEpisode, qualityLabel, rankOptions, resolutionHeight, sourcesByEpisode, videoFiles, isDiscCopy, vodHealth, isTemporaryAccess, MIN_VIDEO_BYTES, VOD_REASON_LABELS, VOD_RULE_TEXT, type EpisodeSource, type StreamContext, type VodReason, vodStatusLine } from '../common/utils/vod';
 import { audioLanguageNames, subtitleNames } from '../common/utils/language-names';
 import { EpisodeInfoService } from './episode-info.service';
 import { VodAdultService } from './vod-adult.service';
@@ -55,6 +55,12 @@ const kindsWhere = (kinds: Kind[]) => ({ OR: [{ contentKind: { in: kinds } }, { 
 
 /** Nom de fichier vidéo, côté base de données (même liste que VIDEO_FILE). */
 const VIDEO_NAME_SQL = '\\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|wmv|flv|mpg|mpeg)$';
+/** Copies de disque (ISO, BDMV, VIDEO_TS), côté base de données : voir `isDiscCopy`. */
+const BDMV_SQL = '(^|[/\\\\])BDMV[/\\\\]';
+const DISC_SQL = '\\.iso$|(^|[/\\\\])(BDMV|VIDEO_TS)[/\\\\]';
+/** Indice rapide sur la liste entière : les fichiers ne sont examinés un à un que si elle évoque un disque. */
+const DISC_HINT_SQL = '\\.iso"|BDMV|VIDEO_TS';
+const DISC_REFUSAL = "Ce titre est une copie de disque (ISO ou BDMV) : il ne se lit pas dans l'application. Télécharge-le depuis le site.";
 
 const CARD_SELECT = {
   id: true, name: true, coverImage: true, year: true, resolution: true, language: true, seeders: true, season: true, episode: true, size: true, createdAt: true,
@@ -355,14 +361,19 @@ export class VodService {
    */
   private baseSql(scope: Scope, kinds: Kind[], baseExtra: Prisma.Sql[] = []) {
     const conds: Prisma.Sql[] = [Prisma.sql`t.status = 'APPROVED'`, Prisma.sql`t.seeders >= 1`, ...baseExtra];
+    const files = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_typeof(t."fileList") = 'array' THEN t."fileList" ELSE '[]'::jsonb END) f`;
+    // Un fichier vidéo qui se lit : ni un échantillon trop petit, ni un morceau de Blu-ray (BDMV).
+    const readable = Prisma.sql`EXISTS (SELECT 1 FROM ${files}
+        WHERE COALESCE(f->>'path', f->>'name') ~* ${VIDEO_NAME_SQL} AND COALESCE(f->>'path', f->>'name') !~* ${BDMV_SQL} AND (CASE WHEN f->>'size' ~ '^[0-9]+$' THEN (f->>'size')::numeric ELSE ${MIN_VIDEO_BYTES} END) >= ${MIN_VIDEO_BYTES})`;
     if (scope.xxx) {
       // Seulement ce qui se regarde : les images, jeux et livres adultes restent sur le site.
       conds.push(Prisma.sql`t."categoryId" = ANY(${scope.only}::text[])`);
       conds.push(Prisma.sql`NOT (lower(c.slug) ~ ${NOT_WATCHABLE_SLUG})`);
-      conds.push(Prisma.sql`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t."fileList") = 'array' THEN t."fileList" ELSE '[]'::jsonb END) f
-        WHERE COALESCE(f->>'path', f->>'name') ~* ${VIDEO_NAME_SQL} AND (CASE WHEN f->>'size' ~ '^[0-9]+$' THEN (f->>'size')::numeric ELSE ${MIN_VIDEO_BYTES} END) >= ${MIN_VIDEO_BYTES})`);
+      conds.push(readable);
     } else {
       conds.push(Prisma.sql`COALESCE(c."contentKind", pc."contentKind")::text IN (${Prisma.join(kinds)})`);
+      // Les copies de disque (ISO, BDMV) restent sur le site : l'application ne peut pas les lire.
+      conds.push(Prisma.sql`(CASE WHEN t."fileList"::text ~* ${DISC_HINT_SQL} THEN NOT EXISTS (SELECT 1 FROM ${files} WHERE COALESCE(f->>'path', f->>'name') ~* ${DISC_SQL}) OR ${readable} ELSE TRUE END)`);
       if (scope.hidden.length) conds.push(Prisma.sql`NOT (t."categoryId" = ANY(${scope.hidden}::text[]))`);
       if (scope.kids) conds.push(...KIDS_SQL);
     }
@@ -561,10 +572,10 @@ export class VodService {
     if (all.length === 0) return [];
     const [adultIds, rows] = await Promise.all([
       this.adult.adultCategoryIds(),
-      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true, seeders: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } }),
+      this.prisma.torrent.findMany({ where: { id: { in: all.map((r: any) => r.torrentId) } }, select: { id: true, categoryId: true, name: true, metadata: true, genres: true, seeders: true, fileList: true, category: { select: { contentKind: true, parent: { select: { contentKind: true } } } } } }),
     ]);
     const rowOf = new Map(rows.map((r) => [r.id, r]));
-    const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && adultIds.includes(row.categoryId as string) === xxx && (!kids || isKidRelease(row.genres, row.metadata)); };
+    const keep = (r: any) => { const row = rowOf.get(r.torrentId); return !!row && !isDiscCopy(row.fileList) && adultIds.includes(row.categoryId as string) === xxx && (!kids || isKidRelease(row.genres, row.metadata)); };
     // Image large du titre (la fiche) pour des cartes en largeur, avec ce qu'il reste à voir.
     const backdropOf = (id: string) => { const m: any = rowOf.get(id)?.metadata; return typeof m?.backdrop === 'string' ? (m.backdrop as string) : null; };
     // Le titre du catalogue (celui de la fiche) : jamais le nom de la release, que le lecteur afficherait à la reprise.
@@ -801,8 +812,14 @@ export class VodService {
       })).filter((r: any) => groupKeyOf({ name: r.name, metaSource: r.metaSource, metaExternalId: r.metaExternalId, category: { slug: r.category?.slug } }) === key);
       if (!rows.some((r) => r.id === t.id)) rows.push(t);
     }
+    // Les copies de disque (ISO, BDMV) ne sont jamais proposées ; si le contenu n'existe qu'ainsi, il n'a pas de fiche ici.
+    const disc = isDiscCopy(t.fileList);
+    rows = rows.filter((r) => !isDiscCopy(r.fileList));
     rows = rows.filter((r) => r.seeders >= 1).sort((a, b) => b.seeders - a.seeders || b.createdAt.getTime() - a.createdAt.getTime());
-    if (rows.length === 0) rows = [t];
+    if (rows.length === 0) {
+      if (disc) throw new NotFoundException(DISC_REFUSAL);
+      rows = [t];
+    }
     if (kid) {
       // Un profil pour enfants ne voit que les versions qui lui sont permises ; aucune : le titre n'existe pas pour lui.
       const marks = await this.prisma.torrent.findMany({ where: { id: { in: rows.map((r) => r.id as string) } }, select: { id: true, genres: true, metadata: true } });
@@ -811,6 +828,7 @@ export class VodService {
       if (rows.length === 0) throw new NotFoundException(KIDS_REFUSAL);
       if (!ok.has(t.id)) return { scope, xxx, t: (await this.prisma.torrent.findFirst({ where: { id: rows[0].id }, select: DETAIL_SELECT })) as any, key, rows };
     }
+    if (disc) return { scope, xxx, t: (await this.prisma.torrent.findFirst({ where: { id: rows[0].id }, select: DETAIL_SELECT })) as any, key, rows };
     return { scope, xxx, t, key, rows };
   }
 
@@ -1210,6 +1228,7 @@ export class VodService {
     if ((await this.isKid(viewer)) && ((await this.adult.adultCategoryIds()).includes(t.categoryId as string) || !isKidRelease(t.genres, t.metadata))) throw new NotFoundException(KIDS_REFUSAL);
     // Contenu adulte : activé dans le compte ET NIP saisi sur l'appareil (423, jamais 403 : l'application ne doit pas se déconnecter).
     if ((await this.adult.adultCategoryIds()).includes(t.categoryId as string)) await this.gate.assertOpen(viewer.userId, viewer.adultPass);
+    if (isDiscCopy(t.fileList)) throw new ConflictException(DISC_REFUSAL);
     if (t.seeders < 1) throw new ConflictException('Plus aucun seeder pour cette version : réessaie plus tard ou choisis-en une autre.');
     const n = Array.isArray(t.fileList) ? t.fileList.length : 1;
     const fileIndex = Math.max(0, Math.min(Math.floor(Number(fileIndexRaw) || 0), Math.max(0, n - 1)));
