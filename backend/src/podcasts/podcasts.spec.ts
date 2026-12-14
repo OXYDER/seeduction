@@ -384,6 +384,29 @@ describe('répertoire', () => {
 
 // ------------------------------------------------------------------ palmarès, accueil d’écoute, enchaînement
 
+describe('pochettes manquantes', () => {
+  it('prend celle d’un épisode, sinon celle d’Apple, et ne redemande pas', async () => {
+    const w = world();
+    const add = (id: string, more: any = {}) => w.prisma.podcast.rows.push({ ...podcastDefaults(), id, title: id, author: 'Studio', image: null, ...more });
+    add('Avec épisode');
+    add('Chez Apple');
+    add('Introuvable');
+    add('Retirée', { locked: ['image'] });
+    w.prisma.podcastEpisode.rows.push({ id: 'e1', podcastId: 'Avec épisode', image: 'https://exemple.ca/e.jpg', publishedAt: new Date() });
+    const asked: string[] = [];
+    answers = (url) => {
+      asked.push(new URL(url).searchParams.get('term') ?? '');
+      return new Response(JSON.stringify({ results: [{ collectionId: 9, collectionName: 'Chez Apple', artistName: 'Studio', feedUrl: 'https://rss.acast.com/x', artworkUrl600: 'https://exemple.ca/a.jpg' }] }));
+    };
+    expect(await w.sync.fillCovers()).toBe(2);
+    expect(w.prisma.podcast.rows.map((r: any) => r.image)).toEqual(['https://exemple.ca/e.jpg', 'https://exemple.ca/a.jpg', null, null]);
+    expect(asked).toEqual(['Chez Apple', 'Introuvable']);
+    asked.length = 0;
+    expect(await w.sync.fillCovers()).toBe(0);
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('palmarès', () => {
   const card = (id: number, name: string, genres: string[], feed = `https://feeds.simplecast.com/${id}`) => ({ collectionId: id, collectionName: name, artistName: `Studio ${id}`, feedUrl: feed, genres });
   const rss = (ids: number[]) => new Response(JSON.stringify({ feed: { entry: ids.map((n) => ({ id: { attributes: { 'im:id': String(n) } } })) } }));

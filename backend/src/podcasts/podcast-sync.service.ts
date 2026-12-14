@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
-import { safeUrl } from '../radio/radio-clean';
+import { plain, safeUrl } from '../radio/radio-clean';
 import { assertPublicHost } from '../importer/net-guard';
 import { SettingsService } from '../settings/settings.service';
 import { searchApple } from './apple-search';
@@ -65,7 +65,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
 
   /** Une liste nouvelle ou changée (première mise en ligne comprise) est cherchée peu après le démarrage du site. */
   onApplicationBootstrap(): void {
-    setTimeout(() => void this.listIfNew().then(() => this.chartsIfNone()).catch((e) => this.log.warn(e?.message)), 90_000).unref?.();
+    setTimeout(() => void this.listIfNew().then(() => this.chartsIfNone()).then(() => (this.running ? 0 : this.fillCovers())).catch((e) => this.log.warn(e?.message)), 90_000).unref?.();
   }
 
   /** Première mise en ligne : les palmarès sont lus sans attendre lundi. */
@@ -77,6 +77,37 @@ export class PodcastSyncService implements OnApplicationBootstrap {
   async listIfNew(): Promise<void> {
     if (this.running || (await this.settings.get<string>('podcastCreatorsDone')) === hashId(await this.list())) return;
     await this.run({ kind: 'list' });
+  }
+
+  /**
+   * Les balados sans pochette : celle d'un de leurs épisodes, sinon celle qu'Apple donne au même titre.
+   * Chacun n'est demandé qu'une fois à Apple ; une pochette corrigée ou retirée par l'équipe n'est pas touchée.
+   */
+  async fillCovers(): Promise<number> {
+    const bare = (await this.prisma.podcast.findMany({ where: { image: null, hidden: false }, select: { id: true, title: true, author: true, locked: true } }))
+      .filter((p) => !p.locked?.includes('image'));
+    const tried = new Set((await this.settings.get<string[]>('podcastCoversTried')) ?? []);
+    let filled = 0, asked = 0, failed = 0;
+    for (const p of bare) {
+      const episodes = await this.prisma.podcastEpisode.findMany({ where: { podcastId: p.id }, orderBy: { publishedAt: 'desc' }, select: { image: true } });
+      let image = episodes.map((e) => safeUrl(e.image, true)).find((u) => !!u) ?? null;
+      if (!image && !tried.has(p.id) && asked < 150 && failed < 3) {
+        this.step(`Pochettes manquantes : « ${p.title} »`);
+        if (asked++) await new Promise((r) => setTimeout(r, this.applePause));
+        try {
+          image = (await searchApple(p.title)).map(showOfApple)
+            .find((s) => !!s?.image && plain(s.title).trim() === plain(p.title).trim() && (!p.author || !s.author || plain(s.author).includes(plain(p.author).trim()) || plain(p.author).includes(plain(s.author).trim())))?.image ?? null;
+          tried.add(p.id);
+          failed = 0;
+        } catch { failed++; }
+      }
+      if (!image) continue;
+      await this.prisma.podcast.update({ where: { id: p.id }, data: { image } });
+      filled++;
+    }
+    if (asked) await this.settings.set('podcastCoversTried', [...tried]);
+    if (filled) this.onDone();
+    return filled;
   }
 
   /** La liste des créateurs et balados d'ici : celle de l'équipe, sinon celle de départ. */
@@ -128,6 +159,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
       else if (job.kind === 'charts') await this.charts(done);
       else if (job.kind === 'one') await this.one(job.value, done);
       else await this.refreshMany(!!job.all, done);
+      if (job.kind !== 'one') await this.fillCovers().catch((e) => this.log.warn(`pochettes : ${e?.message}`));
     } catch (e: any) {
       error = String(e?.message ?? e).slice(0, 300);
       this.log.warn(`${name} : ${error}`);

@@ -1,3 +1,4 @@
+import { missingLooks } from './radio-logos';
 import { deflateRawSync } from 'zlib';
 import { cleanStation, dedupe, frequencyFromName, genresOf, safeUrl, urlKey, RawStation } from './radio-clean';
 import { cityNamed, nearestFirst, positionOf, Placed } from './radio-near';
@@ -285,3 +286,29 @@ describe('stations d’ici absentes de la base', () => {
     expect(callSignInUrl('https://stream1.example.com/live.mp3')).toBeNull();
   });
 });
+
+describe('images des stations', () => {
+  it('complète les fiches vides, renomme les anciennes et respecte les corrections de l’équipe', async () => {
+    const db = fakeDb();
+    const sync = new RadioSyncService(db.prisma, { get: async () => null, set: async () => undefined } as any);
+    const add = (data: any) => db.prisma.radioStation.create({ data: { countryCode: 'CA', locked: [], manual: false, logo: null, homepage: null, genres: [], languages: [], url: 'https://example.com/' + data.id, ...data } });
+    await add({ id: 'a', name: 'CKOI Montréal' });
+    await add({ id: 'b', name: 'Énergie 92,1 Drummondville', callSign: 'CJDM-FM', manual: true });
+    await add({ id: 'c', name: 'Nom choisi par l’équipe', callSign: 'CIKI-FM', manual: true, logo: 'https://example.com/a.png', locked: ['logo'] });
+    await add({ id: 'd', name: 'Labgate Pop Rock', homepage: 'https://labgateradio.com/' });
+    await add({ id: 'e', name: 'Station inconnue' });
+    expect(await sync.dressStations()).toBe(4);
+    expect(db.rows.get('a').logo).toContain('Ckoi');
+    expect(db.rows.get('b').name).toBe('O 92,1 Drummondville');
+    expect(db.rows.get('c')).toMatchObject({ name: 'Nom choisi par l’équipe', logo: 'https://example.com/a.png' });
+    expect(db.rows.get('d').logo).toContain('labgateradio');
+    expect(db.rows.get('e').logo).toBeNull();
+    expect(await sync.dressStations()).toBe(0);
+  });
+
+  it('en a une pour chaque station ajoutée', () => {
+    const bare = LOCAL_STATIONS.filter((s) => !missingLooks({ countryCode: 'CA', callSign: s.callSign }).logo).map((s) => s.callSign);
+    expect(bare).toEqual([]);
+  });
+});
+

@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { CleanStation, GENRES, PROVINCES, RawStation, cleanStation, dedupe, searchText, urlKey } from './radio-clean';
-import { LOCAL_STATIONS, callSignInUrl } from './radio-local';
+import { LOCAL_STATIONS, OLD_NAMES, callSignInUrl } from './radio-local';
+import { missingLooks } from './radio-logos';
 import { ISED_URL, OfficialStation, officialStations, withOfficial } from './radio-ised';
 
 /** Ce qu'on met à jour : tout, ou seulement une section, une station, ou les fréquences officielles. */
@@ -51,7 +52,7 @@ export class RadioSyncService {
   constructor(private prisma: PrismaService, private settings: SettingsService) {}
 
   onApplicationBootstrap(): void {
-    setTimeout(() => void this.seedLocal().catch((e) => this.log.warn(`stations d’ici : ${e?.message}`)), 45_000).unref?.();
+    setTimeout(() => void this.seedLocal().then(() => this.dressStations()).catch((e) => this.log.warn(`stations d’ici : ${e?.message}`)), 45_000).unref?.();
   }
 
   /** Ajoute les stations commerciales du Québec absentes de la base communautaire ; chacune une seule fois (effacée par l'équipe, elle ne revient pas). */
@@ -71,12 +72,38 @@ export class RadioSyncService {
     const data = todo.filter((s) => !known.has(s.callSign) && !urls.has(urlKey(s.url))).map((s) => {
       const english = ['CHOM-FM', 'CJFM-FM', 'CKBE-FM', 'CKGM', 'CFQR', 'CJAD', 'CKKI-FM'].includes(s.callSign);
       const station = { name: s.name, url: s.url, countryCode: 'CA', province: 'QC', city: s.city, languages: [english ? 'en' : 'fr'], genres: s.genres, band: s.band, frequency: s.frequency, callSign: s.callSign };
-      return { ...station, id: `m-${randomUUID()}`, manual: true, locked: [], logo: null, homepage: null, codec: null, popularity: 300, urlKey: urlKey(s.url), search: searchText(station) };
+      return { ...station, id: `m-${randomUUID()}`, manual: true, locked: [], logo: null, homepage: null, ...missingLooks(station), codec: null, popularity: 300, urlKey: urlKey(s.url), search: searchText(station) };
     });
     const added = data.length ? (await this.prisma.radioStation.createMany({ data, skipDuplicates: true })).count : 0;
     await this.settings.set('radioSeeded', [...seeded, ...todo.map((s) => s.callSign)]);
     if (added) this.onDone();
     return added;
+  }
+
+  /**
+   * Donne leur image et leur site aux stations qui n'en ont pas, et leur nom actuel à celles ajoutées sous l'ancien.
+   * N'écrit que les fiches à changer ; un champ corrigé par l'équipe n'est pas touché.
+   */
+  async dressStations(): Promise<number> {
+    const rows = await this.prisma.radioStation.findMany({
+      where: { countryCode: 'CA' },
+      select: { id: true, manual: true, countryCode: true, callSign: true, name: true, url: true, logo: true, homepage: true, locked: true, province: true, city: true, genres: true, frequency: true, band: true, languages: true },
+    });
+    let changed = 0;
+    for (const row of rows) {
+      const data: Record<string, any> = missingLooks(row);
+      for (const f of row.locked ?? []) delete data[f];
+      const now = row.manual && row.callSign && OLD_NAMES[row.callSign] === row.name ? LOCAL_STATIONS.find((s) => s.callSign === row.callSign) : undefined;
+      if (now) {
+        Object.assign(data, { name: now.name, city: now.city, genres: now.genres });
+        data.search = searchText({ ...row, ...data } as any);
+      }
+      if (!Object.keys(data).length) continue;
+      await this.prisma.radioStation.update({ where: { id: row.id }, data });
+      changed++;
+    }
+    if (changed) this.onDone();
+    return changed;
   }
 
   /** Chaque lundi à 3 h (heure de Montréal). */
@@ -229,6 +256,8 @@ export class RadioSyncService {
         return old ? { ...s, band: old.band, frequency: old.frequency, callSign: old.callSign, city: old.city, province: old.province } : s;
       });
     }
+
+    fresh = fresh.map((s) => ({ ...s, ...missingLooks(s) }));
 
     const add: any[] = [];
     const change: { s: CleanStation; hash: string; locked: string[] }[] = [];
