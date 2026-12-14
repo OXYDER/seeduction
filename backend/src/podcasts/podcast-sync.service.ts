@@ -5,6 +5,7 @@ import { safeUrl } from '../radio/radio-clean';
 import { assertPublicHost } from '../importer/net-guard';
 import { SettingsService } from '../settings/settings.service';
 import { searchApple } from './apple-search';
+import { APPLE_COUNTRIES, CHART_GENRES, appleList, fetchChart, lookupApple, trendingList } from './podcast-charts';
 import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, hashId, inList, knownHost, parseFeed, parseList, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
 import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
 import { BaladoQuebecService } from './baladoquebec.service';
@@ -23,7 +24,7 @@ class DeadLink extends Error {}
 class UnknownHost extends Error {}
 
 export interface PodcastSyncResult { startedAt: string; finishedAt: string; job: string; added: number; episodes: number; offline: number; checked: number; error: string | null }
-export type PodcastJob = { kind: 'discover' } | { kind: 'baladoquebec' } | { kind: 'list' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
+export type PodcastJob = { kind: 'discover' } | { kind: 'baladoquebec' } | { kind: 'list' } | { kind: 'charts' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
 
 type Counters = { added: number; episodes: number; offline: number; checked: number };
 
@@ -51,13 +52,22 @@ export class PodcastSyncService implements OnApplicationBootstrap {
     if (this.running) return;
     const monday = new Date().toLocaleDateString('en-US', { timeZone: 'America/Toronto', weekday: 'long' }) === 'Monday';
     // Sans clé, seule la liste d'ici est cherchée (chez Apple) ; les balados ajoutés par leur adresse se mettent quand même à jour.
-    if (monday) await this.run({ kind: (await this.index.configured()) ? 'discover' : 'list' });
+    if (monday) {
+      await this.run({ kind: (await this.index.configured()) ? 'discover' : 'list' });
+      await this.run({ kind: 'charts' });
+    }
     await this.run({ kind: 'refresh', all: monday });
   }
 
   /** Une liste nouvelle ou changée (première mise en ligne comprise) est cherchée peu après le démarrage du site. */
   onApplicationBootstrap(): void {
-    setTimeout(() => void this.listIfNew().catch((e) => this.log.warn(e?.message)), 90_000).unref?.();
+    setTimeout(() => void this.listIfNew().then(() => this.chartsIfNone()).catch((e) => this.log.warn(e?.message)), 90_000).unref?.();
+  }
+
+  /** Première mise en ligne : les palmarès sont lus sans attendre lundi. */
+  async chartsIfNone(): Promise<void> {
+    if (this.running || (await this.prisma.podcastChart.count()) > 0) return;
+    await this.run({ kind: 'charts' });
   }
 
   async listIfNew(): Promise<void> {
@@ -94,7 +104,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
 
   async run(job: PodcastJob): Promise<PodcastSyncResult> {
     const startedAt = new Date().toISOString();
-    const name = { discover: 'recherche de balados québécois', baladoquebec: 'découverte BaladoQuébec', list: 'liste des créateurs d’ici', one: 'un balado', refresh: 'nouveaux épisodes' }[job.kind];
+    const name = { discover: 'recherche de balados québécois', baladoquebec: 'découverte BaladoQuébec', list: 'liste des créateurs d’ici', charts: 'palmarès', one: 'un balado', refresh: 'nouveaux épisodes' }[job.kind];
     this.running = { job: name, step: 'Préparation', startedAt };
     const done: Counters = { added: 0, episodes: 0, offline: 0, checked: 0 };
     let error: string | null = null;
@@ -102,6 +112,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
       if (job.kind === 'discover') await this.discover(done);
       else if (job.kind === 'baladoquebec') await this.discoverBaladoQuebec(done);
       else if (job.kind === 'list') await this.fromList(done);
+      else if (job.kind === 'charts') await this.charts(done);
       else if (job.kind === 'one') await this.one(job.value, done);
       else await this.refreshMany(!!job.all, done);
     } catch (e: any) {
@@ -122,14 +133,14 @@ export class PodcastSyncService implements OnApplicationBootstrap {
   // ------------------------------------------------------------------ découverte
 
   /** Ajoute une fiche si elle n'est pas déjà là (même adresse, même numéro Podcast Index ou même numéro Apple). Renvoie son identifiant. */
-  async store(show: Show, over: { quebecWhy?: string | null; trusted?: boolean; manual?: boolean } = {}): Promise<{ id: string; added: boolean }> {
+  async store(show: Show, over: { quebecWhy?: string | null; trusted?: boolean; manual?: boolean; chartOnly?: boolean } = {}): Promise<{ id: string; added: boolean }> {
     const id = podcastId(show.feedUrl);
     const same: any[] = [{ id }, ...(show.piId ? [{ piId: show.piId }] : []), ...(show.itunesId ? [{ itunesId: show.itunesId }] : [])];
     const known = await this.prisma.podcast.findFirst({ where: { OR: same }, select: { id: true } });
     if (known) return { id: known.id, added: false };
     const why = over.quebecWhy !== undefined ? over.quebecWhy : quebecOf(show);
     await this.prisma.podcast.create({
-      data: { ...show, id, quebec: !!why, quebecWhy: why, trusted: !!over.trusted, manual: !!over.manual, locked: [], search: showSearch(show) },
+      data: { ...show, id, quebec: !!why, quebecWhy: why, trusted: !!over.trusted, manual: !!over.manual, chartOnly: !!over.chartOnly, locked: [], search: showSearch(show) },
     });
     return { id, added: true };
   }
@@ -156,7 +167,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
 
   /** Les nouveaux venus : ils n'ont pas encore d'épisodes. */
   private async refreshNew(done: Counters): Promise<void> {
-    const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null }, select: { id: true } });
+    const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null, chartOnly: false }, select: { id: true } });
     await this.refreshIds(fresh.map((p) => p.id), done);
   }
 
@@ -187,7 +198,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
   private async adopt(show: Show, done: Counters): Promise<void> {
     const known = await this.prisma.podcast.findFirst({ where: { OR: sameAs(show) }, select: { id: true, quebec: true, locked: true } });
     if (!known) { if (await this.storeFromApple(show, 'liste')) done.added++; }
-    else if (!known.quebec && !known.locked.includes('quebec')) await this.prisma.podcast.update({ where: { id: known.id }, data: { quebec: true, quebecWhy: 'liste' } });
+    else if (!known.quebec && !known.locked.includes('quebec')) await this.prisma.podcast.update({ where: { id: known.id }, data: { quebec: true, quebecWhy: 'liste', chartOnly: false } });
   }
 
   /** Troisième fournisseur : BaladoQuébec fournit les fiches et leurs flux RSS. */
@@ -243,14 +254,89 @@ export class PodcastSyncService implements OnApplicationBootstrap {
     return (await this.store(show, { quebecWhy: why })).added;
   }
 
+  // ------------------------------------------------------------------ palmarès
+
+  /**
+   * Les palmarès d'Apple (pays × genre) puis les tendances en français de Podcast Index. Les nouveaux venus entrent au répertoire sans
+   * épisodes : le serveur ne lit leur flux que si un membre les ouvre (ou les met en favori).
+   */
+  private async charts(done: Counters): Promise<void> {
+    const wanted: { list: string; ids: number[] }[] = [];
+    const total = APPLE_COUNTRIES.length * CHART_GENRES.length;
+    let failed = 0, asked = 0;
+    const pause = () => new Promise((r) => setTimeout(r, this.applePause));
+    for (const country of APPLE_COUNTRIES) {
+      for (const genre of CHART_GENRES) {
+        this.step(`Palmarès d’Apple, ${asked + 1} sur ${total}`);
+        if (asked++) await pause();
+        try { wanted.push({ list: appleList(country, genre.id), ids: await fetchChart(country, genre.id) }); failed = 0; }
+        catch (e) { if (++failed > 3) throw e; }
+      }
+    }
+    const numbers = [...new Set(wanted.flatMap((w) => w.ids))];
+    const known = new Map<number, string>();
+    for (const p of await this.prisma.podcast.findMany({ where: { itunesId: { in: numbers } }, select: { id: true, itunesId: true } })) known.set(p.itunesId!, p.id);
+    const missing = numbers.filter((n) => !known.has(n));
+    failed = 0;
+    for (let i = 0; i < missing.length; i += 150) {
+      this.step(`Fiches des nouveaux venus, ${Math.min(i + 150, missing.length)} sur ${missing.length}`);
+      await pause();
+      let found: any[];
+      try { found = await lookupApple(missing.slice(i, i + 150)); failed = 0; }
+      catch (e) { if (++failed > 3) throw e; continue; }
+      for (const raw of found) {
+        const show = showOfApple(raw);
+        if (show?.itunesId) known.set(show.itunesId, await this.storeListed(show, done));
+      }
+    }
+    for (const w of wanted) await this.saveChart(w.list, w.ids.map((n) => known.get(n)));
+    if (await this.index.configured()) await this.trending(done);
+  }
+
+  private async trending(done: Counters): Promise<void> {
+    let failed = 0;
+    for (const [i, genre] of CHART_GENRES.entries()) {
+      this.step(`Tendances en français, ${i + 1} sur ${CHART_GENRES.length}`);
+      let feeds: any[];
+      try { feeds = (await this.index.get('/podcasts/trending', { lang: 'fr,fr-ca,fr-fr,fr-be,fr-ch', max: 100, ...(genre.index ? { cat: genre.index } : {}) })).feeds ?? []; failed = 0; }
+      catch (e) { if (++failed > 2) throw e; continue; }
+      const ids: string[] = [];
+      for (const raw of feeds) {
+        const show = showOf(raw);
+        if (show) ids.push(await this.storeListed(show, done));
+      }
+      await this.saveChart(trendingList(genre.id), ids);
+    }
+  }
+
+  private async storeListed(show: Show, done: Counters): Promise<string> {
+    const known = await this.prisma.podcast.findFirst({ where: { OR: sameAs(show) }, select: { id: true } });
+    if (known) return known.id;
+    const why = quebecOf(show);
+    const stored = await this.store(show, { quebecWhy: why, chartOnly: !why });
+    if (stored.added) done.added++;
+    return stored.id;
+  }
+
+  /** N'écrit que si le classement a changé (disque du NAS) ; une réponse vide ne vide pas la liste. */
+  private async saveChart(list: string, ids: (string | undefined)[]): Promise<void> {
+    const next = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!next.length) return;
+    const old = await this.prisma.podcastChart.findMany({ where: { list }, orderBy: { rank: 'asc' }, select: { podcastId: true } });
+    if (old.length === next.length && old.every((r, i) => r.podcastId === next[i])) return;
+    await this.prisma.podcastChart.deleteMany({ where: { list } });
+    await this.prisma.podcastChart.createMany({ data: next.map((podcastId, i) => ({ list, podcastId, rank: i + 1 })), skipDuplicates: true });
+  }
+
   // ------------------------------------------------------------------ épisodes et liens
 
   private async refreshMany(all: boolean, done: Counters): Promise<void> {
     const favorites = [...new Set((await this.prisma.podcastFavorite.findMany({ select: { podcastId: true } })).map((f) => f.podcastId))];
     // Chaque nuit : les favoris, les nouveaux et, parmi les balados d'ici ou ajoutés à la main, ceux qui publient. Les autres se rafraîchissent quand on les ouvre.
     // Le lundi : tous, y compris ceux qui dorment ou sont en panne.
-    const where = all ? { hidden: false }
-      : { hidden: false, OR: [{ checkedAt: null }, { id: { in: favorites } }, { OR: [{ quebec: true }, { manual: true }], lastEpisodeAt: { gt: new Date(Date.now() - 90 * 86_400_000) } }] };
+    // Les balados venus d'un palmarès (des milliers) ne sont relus qu'à l'ouverture, sauf s'ils sont en favori.
+    const where = all ? { hidden: false, OR: [{ chartOnly: false }, { id: { in: favorites } }] }
+      : { hidden: false, OR: [{ checkedAt: null, chartOnly: false }, { id: { in: favorites } }, { OR: [{ quebec: true }, { manual: true }], lastEpisodeAt: { gt: new Date(Date.now() - 90 * 86_400_000) } }] };
     const rows = await this.prisma.podcast.findMany({ where, select: { id: true } });
     await this.refreshIds(rows.map((r) => r.id), done);
     if (all) await this.checkIndexOnly(done);
@@ -337,7 +423,13 @@ export class PodcastSyncService implements OnApplicationBootstrap {
       if (!(e instanceof DeadLink) && !(e instanceof UnknownHost)) throw e;
       if (e instanceof UnknownHost) {
         viaIndex = true;
-        if (p.piId) episodes = await this.fromIndex(p.piId);
+        let piId = p.piId;
+        // Venu d'un palmarès d'Apple : on demande à Podcast Index son numéro, seulement maintenant qu'on en a besoin.
+        if (!piId && p.itunesId && (await this.index.configured())) {
+          piId = showOf((await this.index.get('/podcasts/byitunesid', { id: p.itunesId })).feed)?.piId ?? null;
+          if (piId) await this.prisma.podcast.update({ where: { id }, data: { piId } });
+        }
+        if (piId) episodes = await this.fromIndex(piId);
       } else {
         dead = true;
         // Le flux a peut-être déménagé, ou nous seuls ne l'atteignons pas : Podcast Index tranche.
@@ -408,7 +500,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
 
   /** Les balados dont le serveur ne lit pas le flux : on demande à Podcast Index si leur lien répond encore. */
   private async checkIndexOnly(done: Counters): Promise<void> {
-    const rows = await this.prisma.podcast.findMany({ where: { hidden: false, trusted: false, manual: false, piId: { not: null } }, select: { id: true, piId: true, feedUrl: true, offline: true } });
+    const rows = await this.prisma.podcast.findMany({ where: { hidden: false, trusted: false, manual: false, chartOnly: false, piId: { not: null } }, select: { id: true, piId: true, feedUrl: true, offline: true } });
     const others = rows.filter((r) => !knownHost(r.feedUrl));
     for (const [i, r] of others.entries()) {
       this.step(`Vérification des liens ${i + 1} sur ${others.length}`);

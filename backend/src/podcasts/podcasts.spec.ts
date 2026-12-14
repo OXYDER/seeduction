@@ -1,4 +1,6 @@
+import { ListeningService, mix } from './listening.service';
 import { MAX_FAILURES, PodcastSyncService } from './podcast-sync.service';
+import { popularPodcasts } from './popularity';
 import { PodcastsService } from './podcasts.service';
 import { PodcastIndexService } from './podcast-index.service';
 import { categoriesOf, knownHost, parseFeed, plainText, podcastId, quebecOf, seconds, showOf, showOfApple, inList, parseList } from './podcast-clean';
@@ -21,6 +23,8 @@ function matches(row: any, where: any): boolean {
     if ('gt' in cond) return value !== null && value > cond.gt;
     if ('contains' in cond) return String(value).includes(cond.contains);
     if ('has' in cond) return (value ?? []).includes(cond.has);
+    if ('hasSome' in cond) return cond.hasSome.some((x: any) => (value ?? []).includes(x));
+    if ('lt' in cond) return value !== null && value < cond.lt;
     throw new Error(`filtre non prévu : ${key}`);
   });
 }
@@ -45,7 +49,7 @@ function table(defaults: () => any = () => ({})) {
     findUnique: jest.fn(async ({ where }: any) => { const r = rows.find((x) => matches(x, where)); return r ? { ...r } : null; }),
     count: jest.fn(async ({ where }: any = {}) => rows.filter((r) => matches(r, where)).length),
     create: jest.fn(async ({ data }: any) => { writes.n++; const row = { ...defaults(), ...data }; rows.push(row); return row; }),
-    createMany: jest.fn(async ({ data }: any) => { let count = 0; for (const d of data) if (!rows.some((r) => r.id === d.id)) { rows.push({ ...defaults(), ...d }); count++; writes.n++; } return { count }; }),
+    createMany: jest.fn(async ({ data }: any) => { let count = 0; for (const d of data) if (d.id === undefined || !rows.some((r) => r.id === d.id)) { rows.push({ ...defaults(), ...d }); count++; writes.n++; } return { count }; }),
     update: jest.fn(async ({ where, data }: any) => { writes.n++; const r = rows.find((x) => matches(x, where)); Object.assign(r, data); return r; }),
     upsert: jest.fn(async ({ where, create, update }: any) => { const r = rows.find((x) => matches(x, where)); if (r) return Object.assign(r, update); const row = { ...create }; rows.push(row); return row; }),
     delete: jest.fn(async ({ where }: any) => { rows.splice(rows.findIndex((x) => matches(x, where)), 1); }),
@@ -57,7 +61,7 @@ function table(defaults: () => any = () => ({})) {
   };
 }
 
-const podcastDefaults = () => ({ hidden: false, offline: false, failures: 0, trusted: false, manual: false, locked: [], checkedAt: null, etag: null, lastModified: null, quebec: false, quebecWhy: null, piId: null, episodeCount: 0, lastEpisodeAt: null, categories: [] });
+const podcastDefaults = () => ({ hidden: false, offline: false, failures: 0, trusted: false, manual: false, locked: [], checkedAt: null, etag: null, lastModified: null, quebec: false, quebecWhy: null, piId: null, episodeCount: 0, lastEpisodeAt: null, categories: [], chartOnly: false });
 
 const feedXml = (episodes: { guid: string; title: string; type?: string; file?: string }[], extra = '') => `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
@@ -77,7 +81,7 @@ const response = (body: string, init: { status?: number; headers?: Record<string
 const FEED = 'https://feeds.feedburner.com/annees';
 
 function world() {
-  const prisma: any = { podcast: table(podcastDefaults), podcastEpisode: table(), podcastFavorite: table(), podcastProgress: table(), user: table() };
+  const prisma: any = { podcast: table(podcastDefaults), podcastEpisode: table(), podcastFavorite: table(), podcastProgress: table(), user: table(), podcastChart: table(), radioListen: table(), radioFavorite: table(), radioStation: table(() => ({ hidden: false, offline: false, genres: [] })) };
   const store: Record<string, any> = {};
   const settings: any = { get: async (k: string) => store[k] ?? null, set: async (k: string, v: any) => { store[k] = v; } };
   const index = new PodcastIndexService(settings);
@@ -356,5 +360,99 @@ describe('répertoire', () => {
     await expect(w.service.home({ ...viewer, userId: 'enfant' })).rejects.toThrow('ne sont pas offerts');
     w.vod.assertAccess.mockRejectedValueOnce(new Error('pas donateur'));
     await expect(w.service.home(viewer)).rejects.toThrow('pas donateur');
+  });
+});
+
+// ------------------------------------------------------------------ palmarès, accueil d’écoute, enchaînement
+
+describe('palmarès', () => {
+  const card = (id: number, name: string, genres: string[], feed = `https://feeds.simplecast.com/${id}`) => ({ collectionId: id, collectionName: name, artistName: `Studio ${id}`, feedUrl: feed, genres });
+  const rss = (ids: number[]) => new Response(JSON.stringify({ feed: { entry: ids.map((n) => ({ id: { attributes: { 'im:id': String(n) } } })) } }));
+
+  function apple() {
+    const asked: string[] = [];
+    answers = (url) => {
+      asked.push(url);
+      if (url.includes('/lookup?')) return new Response(JSON.stringify({ results: [card(1, 'Crime story', ['True Crime']), card(2, 'Une enquête au Québec', ['True Crime'])] }));
+      if (url.includes('/ca/rss/') && url.includes('genre=1488')) return rss([1, 2]);
+      if (url.includes('/fr/rss/') && url.includes('genre=1488')) return rss([1]);
+      return rss([]);
+    };
+    return asked;
+  }
+
+  it('ajoute les nouveaux venus sans lire leurs flux, garde l’ordre et ne réécrit pas un classement inchangé', async () => {
+    const w = world();
+    const asked = apple();
+    await w.sync.run({ kind: 'charts' });
+    expect(w.prisma.podcast.rows.map((p: any) => [p.title, p.chartOnly, p.quebec, p.checkedAt])).toEqual([['Crime story', true, false, null], ['Une enquête au Québec', false, true, null]]);
+    expect(w.prisma.podcastChart.rows.filter((r: any) => r.list === 'apple:ca:1488').map((r: any) => r.rank)).toEqual([1, 2]);
+    expect(asked.some((u) => u.includes('simplecast'))).toBe(false);
+    const writes = w.prisma.podcastChart.writes.n;
+    await w.sync.run({ kind: 'charts' });
+    expect(w.prisma.podcastChart.writes.n).toBe(writes);
+
+    const home: any = await w.service.home(viewer);
+    expect(home.charts.countries.map((c: any) => c.code)).not.toContain('tendances'); // pas de clé
+    const france: any = await w.service.list(viewer, { view: 'chart', country: 'fr', genre: '1488' });
+    expect(france.items.map((p: any) => p.title)).toEqual(['Crime story']);
+    const quebec: any = await w.service.list(viewer, { view: 'chart', country: 'qc', genre: '1488' });
+    expect(quebec.items.map((p: any) => p.title)).toEqual(['Une enquête au Québec']);
+  });
+
+  it('ne relit pas chaque nuit les milliers de balados des palmarès, sauf les favoris', async () => {
+    const w = world();
+    apple();
+    await w.sync.run({ kind: 'charts' });
+    const read: string[] = [];
+    jest.spyOn(w.sync, 'refresh').mockImplementation(async (id: string) => { read.push(id); });
+    await w.sync.run({ kind: 'refresh', all: true });
+    expect(read).toEqual([w.prisma.podcast.rows[1].id]);
+    w.prisma.podcastFavorite.rows.push({ userId: 'u1', podcastId: w.prisma.podcast.rows[0].id });
+    read.length = 0;
+    await w.sync.run({ kind: 'refresh' });
+    // La nuit : le favori, et le nouveau balado d’ici jamais lu.
+    expect([...read].sort()).toEqual(w.prisma.podcast.rows.map((p: any) => p.id).sort());
+  });
+});
+
+describe('écoute', () => {
+  const show = (w: any, id: string, more: any = {}) => w.prisma.podcast.rows.push({ ...podcastDefaults(), id, title: id, author: null, categories: ['Crimes'], quebec: true, episodeCount: 3, ...more });
+  const day = (n: number) => new Date(2026, 0, n);
+  const episodes = (w: any) => [1, 2, 3].forEach((n) => w.prisma.podcastEpisode.rows.push({ id: `e${n}`, podcastId: 'a', title: `Épisode ${n}`, video: false, publishedAt: day(n) }));
+
+  it('enchaîne vers le plus récent, puis redescend, sans rejouer les épisodes écoutés', async () => {
+    const w = world();
+    show(w, 'a'); episodes(w);
+    const next = async (id: string, older = false) => (await w.service.next(viewer, id, older)).episode?.id ?? null;
+    expect([await next('e2'), await next('e3'), await next('e2', true)]).toEqual(['e3', 'e2', 'e1']);
+    w.prisma.podcastProgress.rows.push({ userId: 'u1', podcastId: 'a', episodeId: 'e3', done: true, position: 0 });
+    expect(await next('e2')).toBe('e1');
+    w.prisma.podcastProgress.rows.push({ userId: 'u1', podcastId: 'a', episodeId: 'e1', done: true, position: 0 });
+    expect(await next('e2')).toBeNull();
+  });
+
+  it('ne dit « populaire » qu’à partir de trois foyers', async () => {
+    const w = world();
+    w.prisma.user.rows.push({ id: 'p1', parentId: null }, { id: 'p1b', parentId: 'p1' }, { id: 'p2', parentId: null }, { id: 'p3', parentId: null });
+    for (const userId of ['p1', 'p1b', 'p2']) w.prisma.podcastFavorite.rows.push({ userId, podcastId: 'a' });
+    for (const userId of ['p1', 'p2', 'p3']) w.prisma.podcastFavorite.rows.push({ userId, podcastId: 'b' });
+    expect(await popularPodcasts(w.prisma)).toEqual([{ id: 'b', homes: 3 }]);
+  });
+
+  it('propose de continuer, puis des titres proches avec la raison', async () => {
+    const w = world();
+    show(w, 'a', { title: 'Enquêtes' }); show(w, 'b', { title: 'Affaires classées' }); show(w, 'c', { title: 'Cuisine', categories: ['Arts'] }); episodes(w);
+    w.prisma.podcastProgress.rows.push({ userId: 'u1', podcastId: 'a', episodeId: 'e1', done: false, position: 120, updatedAt: day(20) });
+    w.prisma.radioStation.rows.push({ id: 's1', name: 'Rock 1', genres: ['Rock'], countryCode: 'CA', province: 'QC', hidden: false, offline: false }, { id: 's2', name: 'Rock 2', genres: ['Rock'], countryCode: 'CA', province: 'QC', hidden: false, offline: false });
+    w.prisma.radioListen.rows.push({ userId: 'u1', stationId: 's1', lastAt: day(21) });
+    const home: any = await new ListeningService(w.prisma, w.vod, w.service).home(viewer);
+    expect(home.resume.map((i: any) => i.kind)).toEqual(['radio', 'episode']);
+    expect(home.forYou.map((i: any) => [i.kind, i.show?.title ?? i.station.name, i.reason])).toEqual([
+      ['show', 'Affaires classées', 'Parce que tu écoutes « Enquêtes »'],
+      ['radio', 'Rock 2', 'Dans le même genre que « Rock 1 »'],
+    ]);
+    expect(home.popular.length).toBeGreaterThan(0);
+    expect(mix([1, 2, 3, 4], [9, 8])).toEqual([1, 2, 9, 3, 4, 8]);
   });
 });

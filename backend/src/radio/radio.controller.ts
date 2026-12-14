@@ -24,6 +24,11 @@ export class RadioController {
     return this.radio.list(viewerOf(req), query);
   }
 
+  @Post('listened/:id')
+  listened(@Param('id') id: string, @Req() req: any) {
+    return this.radio.listened(viewerOf(req), id);
+  }
+
   @Put('favorites/:id')
   add(@Param('id') id: string, @Req() req: any) {
     return this.radio.favorite(viewerOf(req), id, true);

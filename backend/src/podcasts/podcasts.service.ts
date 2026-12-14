@@ -3,6 +3,8 @@ import { PrismaService } from '../common/prisma.service';
 import { loadPerms } from '../common/utils/family-perms';
 import { plain, safeUrl } from '../radio/radio-clean';
 import { VodService, type VodViewer } from '../vod/vod.service';
+import { CHART_COUNTRIES, CHART_GENRES, appleList, listOf } from './podcast-charts';
+import { popularPodcasts } from './popularity';
 import { PODCAST_CATEGORIES, parseFeed, plainText, podcastId, quebecOf, showOf, showSearch } from './podcast-clean';
 import { PodcastIndexService } from './podcast-index.service';
 import { MAX_EPISODES, PodcastSyncService } from './podcast-sync.service';
@@ -11,13 +13,13 @@ const PAGE = 48;
 const EPISODE_PAGE = 50;
 const STALE_MS = 6 * 3600_000;
 const KIDS_REFUSAL = 'Les balados ne sont pas offerts sur ce profil.';
-const CARD = { id: true, title: true, author: true, image: true, language: true, categories: true, video: true, explicit: true, quebec: true, episodeCount: true, lastEpisodeAt: true, offline: true } as const;
+export const CARD = { id: true, title: true, author: true, image: true, language: true, categories: true, video: true, explicit: true, quebec: true, episodeCount: true, lastEpisodeAt: true, offline: true } as const;
 const ORDER = [{ lastEpisodeAt: { sort: 'desc' as const, nulls: 'last' as const } }, { title: 'asc' as const }, { id: 'asc' as const }];
 // Les membres ne voient pas les balados lus sans aucun épisode (lien en panne, ou hébergeur inconnu pas encore approuvé).
-const SHOWN = { hidden: false, offline: false, OR: [{ checkedAt: null }, { episodeCount: { gt: 0 } }] };
+export const SHOWN = { hidden: false, offline: false, OR: [{ checkedAt: null }, { episodeCount: { gt: 0 } }] };
 const EMPTY = { checkedAt: { not: null }, episodeCount: 0 };
 
-export interface PodcastFilters { view?: string; q?: string; category?: string; kind?: string; state?: string; page?: string }
+export interface PodcastFilters { view?: string; q?: string; category?: string; kind?: string; state?: string; page?: string; country?: string; genre?: string }
 
 export function podcastWhere(f: PodcastFilters): any {
   const where: any = {};
@@ -51,23 +53,48 @@ export class PodcastsService {
 
   async home(viewer: VodViewer) {
     await this.gate(viewer);
-    const [total, quebec, favorites] = await Promise.all([
+    const [total, quebec, favorites, ranked, search] = await Promise.all([
       this.prisma.podcast.count({ where: SHOWN }),
       this.prisma.podcast.count({ where: { ...SHOWN, quebec: true } }),
       this.favoriteIds(viewer.userId),
+      this.prisma.podcastChart.count(),
+      this.index.configured(),
     ]);
-    return { total, quebec, favorites, categories: PODCAST_CATEGORIES, search: await this.index.configured() };
+    // Les palmarès n'apparaissent qu'une fois lus ; les « tendances » viennent de Podcast Index, qui demande une clé.
+    const charts = ranked ? { countries: CHART_COUNTRIES.filter((c) => search || c.code !== 'tendances'), genres: CHART_GENRES.map(({ id, name }) => ({ id, name })) } : null;
+    return { total, quebec, favorites, categories: PODCAST_CATEGORIES, search, charts };
   }
 
   async list(viewer: VodViewer, filters: PodcastFilters) {
     await this.gate(viewer);
     const page = pageOf(filters.page);
+    if (filters.view === 'chart') return this.chart(filters, page);
     let where: any;
     if (filters.view === 'favorites') {
       where = { ...podcastWhere(filters), hidden: false, id: { in: await this.favoriteIds(viewer.userId) } };
     } else where = { ...podcastWhere(filters), ...SHOWN };
     const rows = await this.prisma.podcast.findMany({ where, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: CARD });
     return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
+  }
+
+  /** Un palmarès, dans l'ordre du classement. */
+  private async chart(filters: PodcastFilters, page: number) {
+    const country = CHART_COUNTRIES.find((c) => c.code === filters.country)?.code ?? 'qc';
+    const genre = CHART_GENRES.find((g) => String(g.id) === String(filters.genre)) ?? CHART_GENRES[0];
+    const ids = country === 'qc' ? await this.quebecChart(genre) : (await this.prisma.podcastChart.findMany({ where: { list: listOf(country, genre.id) }, orderBy: { rank: 'asc' }, select: { podcastId: true } })).map((r) => r.podcastId);
+    const wanted = ids.slice((page - 1) * PAGE, page * PAGE);
+    const found = new Map((await this.prisma.podcast.findMany({ where: { id: { in: wanted }, ...SHOWN }, select: CARD })).map((p) => [p.id, p]));
+    return { items: wanted.map((id) => found.get(id)).filter((p): p is NonNullable<typeof p> => !!p), hasMore: ids.length > page * PAGE };
+  }
+
+  /** « Québec » : les balados d'ici classés au palmarès canadien, puis les plus écoutés des membres, puis les plus récents. */
+  async quebecChart(genre: (typeof CHART_GENRES)[number], limit = 200): Promise<string[]> {
+    const ranked = (await this.prisma.podcastChart.findMany({ where: { list: appleList('ca', genre.id) }, orderBy: { rank: 'asc' }, select: { podcastId: true } })).map((r) => r.podcastId);
+    const local = new Set((await this.prisma.podcast.findMany({ where: { id: { in: ranked }, quebec: true, ...SHOWN }, select: { id: true } })).map((p) => p.id));
+    const rows = await this.prisma.podcast.findMany({ where: { quebec: true, ...(genre.category ? { categories: { has: genre.category } } : {}), ...SHOWN }, orderBy: ORDER, take: 1000, select: { id: true } });
+    const homes = new Map((await popularPodcasts(this.prisma)).map((p) => [p.id, p.homes]));
+    const others = rows.map((r) => r.id).filter((id) => !local.has(id)).sort((a, b) => (homes.get(b) ?? 0) - (homes.get(a) ?? 0));
+    return [...ranked.filter((id) => local.has(id)), ...others].slice(0, limit);
   }
 
   /** « Reprendre » : les épisodes commencés et pas terminés. */
@@ -87,6 +114,23 @@ export class PodcastsService {
         return e && s ? [{ ...e, position: r.position, done: false, show: { id: s.id, title: s.title, image: s.image } }] : [];
       }),
     };
+  }
+
+  /**
+   * L'épisode à enchaîner : le suivant plus récent pas encore écouté ; une fois à jour, on redescend vers les plus vieux. `older` inverse
+   * le sens (pour remonter une série à partir de la fin).
+   */
+  async next(viewer: VodViewer, id: string, older: boolean) {
+    await this.gate(viewer);
+    const current = await this.prisma.podcastEpisode.findUnique({ where: { id } });
+    const show = current ? await this.prisma.podcast.findUnique({ where: { id: current.podcastId }, select: { id: true, title: true, image: true, hidden: true } }) : null;
+    if (!current || !show || show.hidden) return { episode: null };
+    const rows = await this.prisma.podcastEpisode.findMany({ where: { podcastId: show.id, video: current.video }, orderBy: { publishedAt: 'asc' } });
+    const progress = new Map((await this.prisma.podcastProgress.findMany({ where: { userId: viewer.userId, podcastId: show.id } })).map((r) => [r.episodeId, r]));
+    const at = rows.findIndex((r) => r.id === id);
+    const newer = rows.slice(at + 1), past = rows.slice(0, at).reverse();
+    const pick = (older ? [...past, ...newer] : [...newer, ...past]).find((e) => !progress.get(e.id)?.done);
+    return { episode: pick ? { ...pick, position: progress.get(pick.id)?.position ?? 0, done: false, show: { id: show.id, title: show.title, image: show.image } } : null };
   }
 
   /** La recherche dans tous les balados du monde : rien n'est enregistré tant qu'on n'en ouvre pas un. */
@@ -276,6 +320,7 @@ export class PodcastsService {
     if (!p.manual) throw new BadRequestException('Ce balado vient de la découverte : cache-le plutôt.');
     await this.prisma.podcastProgress.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcastFavorite.deleteMany({ where: { podcastId: id } });
+    await this.prisma.podcastChart.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcastEpisode.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcast.delete({ where: { id } });
     return { ok: true };

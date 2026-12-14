@@ -3,6 +3,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import type { VodViewer } from '../vod/vod.service';
+import { ListeningService } from './listening.service';
 import { PodcastIndexService } from './podcast-index.service';
 import { PodcastJob, PodcastSyncService } from './podcast-sync.service';
 import { PodcastFilters, PodcastsService } from './podcasts.service';
@@ -55,9 +56,26 @@ export class PodcastsController {
     return this.podcasts.favorite(viewerOf(req), id, false);
   }
 
+  @Get('episodes/:id/next')
+  next(@Param('id') id: string, @Query('older') older: string | undefined, @Req() req: any) {
+    return this.podcasts.next(viewerOf(req), id, older === '1');
+  }
+
   @Put('episodes/:id/progress')
   progress(@Param('id') id: string, @Body() body: { position?: number; duration?: number; done?: boolean }, @Req() req: any) {
     return this.podcasts.progress(viewerOf(req), id, body ?? {});
+  }
+}
+
+/** L'accueil de Seeduction TV : ce qu'on continue d'écouter, ce qui pourrait plaire, ce qui est populaire. */
+@UseGuards(JwtAuthGuard)
+@Controller('vod/listening')
+export class ListeningController {
+  constructor(private listening: ListeningService) {}
+
+  @Get()
+  home(@Req() req: any) {
+    return this.listening.home(viewerOf(req));
   }
 }
 
@@ -91,7 +109,7 @@ export class PodcastsAdminController {
 
   @Post('sync')
   run(@Body() body: { kind?: string; value?: string }) {
-    const job: PodcastJob = body?.kind === 'one' ? { kind: 'one', value: String(body.value ?? '') } : body?.kind === 'discover' ? { kind: 'discover' } : body?.kind === 'baladoquebec' ? { kind: 'baladoquebec' } : { kind: 'refresh', all: true };
+    const job: PodcastJob = body?.kind === 'one' ? { kind: 'one', value: String(body.value ?? '') } : body?.kind === 'discover' ? { kind: 'discover' } : body?.kind === 'baladoquebec' ? { kind: 'baladoquebec' } : body?.kind === 'charts' ? { kind: 'charts' } : { kind: 'refresh', all: true };
     return this.sync.request(job);
   }
 

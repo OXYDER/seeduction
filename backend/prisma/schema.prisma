@@ -3088,6 +3088,7 @@ model Podcast {
   lastEpisodeAt DateTime?
   trusted       Boolean   @default(false) // approuvé par l'équipe : son flux est lu directement, quel que soit l'hébergeur
   manual        Boolean   @default(false)
+  chartOnly     Boolean   @default(false) // venu d'un palmarès : ses épisodes ne sont lus qu'à l'ouverture
   hidden        Boolean   @default(false)
   offline       Boolean   @default(false)
   failures      Int       @default(0)
@@ -3124,6 +3125,27 @@ model PodcastFavorite {
   createdAt DateTime @default(now())
 
   @@id([userId, podcastId])
+}
+
+/// Les palmarès relus chaque semaine : « apple:ca:1488 » (pays et genre) ou « pi:fr:1488 » (tendances en français).
+model PodcastChart {
+  list      String @db.VarChar(24)
+  podcastId String @db.VarChar(40)
+  rank      Int
+
+  @@id([list, podcastId])
+  @@index([list, rank])
+}
+
+/// Les stations que chaque profil a écoutées (« Continuer à écouter »).
+model RadioListen {
+  userId    String
+  stationId String   @db.VarChar(40)
+  plays     Int      @default(1)
+  lastAt    DateTime @default(now())
+
+  @@id([userId, stationId])
+  @@index([userId, lastAt])
 }
 
 /// Où chaque profil est rendu dans un épisode.

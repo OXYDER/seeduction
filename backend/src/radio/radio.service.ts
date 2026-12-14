@@ -8,7 +8,7 @@ import { RadioSyncService } from './radio-sync.service';
 
 const PAGE = 60;
 const VISIBLE = { hidden: false, offline: false };
-const CARD = {
+export const STATION_CARD = {
   id: true, name: true, url: true, logo: true, countryCode: true, province: true, city: true, genres: true, languages: true,
   codec: true, bitrate: true, band: true, frequency: true, callSign: true,
 } as const;
@@ -116,7 +116,7 @@ export class RadioService {
   private async favoriteStations(userId: string) {
     const favorites = await this.prisma.radioFavorite.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 200 });
     if (!favorites.length) return [];
-    const found = new Map((await this.prisma.radioStation.findMany({ where: { ...VISIBLE, id: { in: favorites.map((f) => f.stationId) } }, select: CARD })).map((s) => [s.id, s]));
+    const found = new Map((await this.prisma.radioStation.findMany({ where: { ...VISIBLE, id: { in: favorites.map((f) => f.stationId) } }, select: STATION_CARD })).map((s) => [s.id, s]));
     return favorites.map((f) => found.get(f.stationId)).filter((s): s is NonNullable<typeof s> => !!s);
   }
 
@@ -125,7 +125,7 @@ export class RadioService {
     const [totals, favorites, quebec] = await Promise.all([
       this.totals(),
       this.favoriteStations(viewer.userId),
-      this.prisma.radioStation.findMany({ where: { ...VISIBLE, countryCode: 'CA', province: 'QC' }, orderBy: ORDER, take: PAGE, select: CARD }),
+      this.prisma.radioStation.findMany({ where: { ...VISIBLE, countryCode: 'CA', province: 'QC' }, orderBy: ORDER, take: PAGE, select: STATION_CARD }),
     ]);
     return {
       total: totals.total, countries: totals.countries, bands: totals.bands,
@@ -137,7 +137,7 @@ export class RadioService {
   async list(viewer: VodViewer, filters: RadioFilters) {
     await this.gate(viewer);
     const page = pageOf(filters.page);
-    const rows = await this.prisma.radioStation.findMany({ where: { ...radioWhere(filters), ...VISIBLE }, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: CARD });
+    const rows = await this.prisma.radioStation.findMany({ where: { ...radioWhere(filters), ...VISIBLE }, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: STATION_CARD });
     return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
   }
 
@@ -150,6 +150,15 @@ export class RadioService {
       await this.prisma.radioFavorite.upsert({ where: { userId_stationId: key }, create: key, update: {} });
     }
     return { favorite: on };
+  }
+
+  /** Le profil vient de mettre une station : une écriture par écoute, pour « Continuer à écouter ». */
+  async listened(viewer: VodViewer, stationId: string) {
+    await this.gate(viewer);
+    if (!(await this.prisma.radioStation.findUnique({ where: { id: stationId }, select: { id: true } }))) throw new NotFoundException('Station introuvable.');
+    const key = { userId: viewer.userId, stationId };
+    await this.prisma.radioListen.upsert({ where: { userId_stationId: key }, create: key, update: { plays: { increment: 1 }, lastAt: new Date() } });
+    return { ok: true };
   }
 
   // ------------------------------------------------------------------ Admin > Radio
@@ -238,6 +247,7 @@ export class RadioService {
     const row = await this.station(id);
     if (!row.manual) throw new BadRequestException('Cette station vient de la base communautaire : cache-la plutôt.');
     await this.prisma.radioFavorite.deleteMany({ where: { stationId: id } });
+    await this.prisma.radioListen.deleteMany({ where: { stationId: id } });
     await this.prisma.radioStation.delete({ where: { id } });
     this.memo = null;
     return { ok: true };

@@ -720,6 +720,9 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Les balados filmés[/b] jouent en plein écran. À la télécommande : OK met en pause, les flèches reculent ou avancent.\n` +
         `• [b]Reprise[/b] : chaque profil retrouve l'épisode où il l'a laissé. Dans « ▶ Reprendre », un appui long retire un épisode.\n` +
         `• [b]Favoris[/b] : ouvre un balado et touche « Favori ».\n` +
+        `• [b]🏆 Palmarès[/b] : les plus populaires par pays et par genre (True crime, humour, sports…), relus chaque semaine. « Québec » réunit les balados d'ici du palmarès canadien et ceux que les membres écoutent (version 1.29).\n` +
+        `• [b]Sur l'accueil[/b] : « Continuer à écouter », « Pour toi » (avec la raison) et « Populaires au Québec ».\n` +
+        `• [b]Enchaînement[/b] : à la fin d'un épisode, le suivant plus récent non écouté démarre, puis on redescend vers les plus vieux. La page d'un balado permet d'inverser l'ordre ; Réglages permet de tout couper.\n` +
         `\n` +
         `[b]Écouter sans connexion[/b]\n` +
         `• [b]⬇ à côté d'un épisode[/b] le télécharge sur l'appareil (version 1.28). Le bouton montre l'avancement ; un appui pendant le transfert l'annule.\n` +
