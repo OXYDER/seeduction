@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
+import { Memo, tally } from '../common/utils/filter-counts';
 import { loadPerms } from '../common/utils/family-perms';
 import { plain, safeUrl } from '../radio/radio-clean';
 import { VodService, type VodViewer } from '../vod/vod.service';
@@ -32,11 +33,15 @@ export function podcastWhere(f: PodcastFilters): any {
   return where;
 }
 
+export interface PodcastFacets { count: number; categories: Record<string, number>; allCategories: number; audio: number; video: number }
+
 const pageOf = (p: unknown): number => Math.max(1, Math.min(2000, Math.floor(Number(p) || 1)));
 const clamp = (v: unknown, max: number): number => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
 
 @Injectable()
 export class PodcastsService {
+  private readonly facetMemo = new Memo<PodcastFacets>();
+
   constructor(private prisma: PrismaService, private vod: VodService, private sync: PodcastSyncService, private index: PodcastIndexService) {}
 
   // ------------------------------------------------------------------ Seeduction TV
@@ -67,7 +72,8 @@ export class PodcastsService {
     ]);
     // Les palmarès n'apparaissent qu'une fois lus ; les « tendances » viennent de Podcast Index, qui demande une clé.
     const charts = ranked ? { countries: CHART_COUNTRIES.filter((c) => search || c.code !== 'tendances'), genres: CHART_GENRES.map(({ id, name }) => ({ id, name })) } : null;
-    return { total, quebec, favorites, favoriteEpisodes, categories: PODCAST_CATEGORIES, search, charts };
+    const resume = await this.prisma.podcastProgress.count({ where: { userId: viewer.userId, done: false, position: { gt: 10 } } });
+    return { total, quebec, resume: Math.min(resume, 40), favorites, favoriteEpisodes, categories: PODCAST_CATEGORIES, search, charts };
   }
 
   async list(viewer: VodViewer, filters: PodcastFilters) {
@@ -79,7 +85,24 @@ export class PodcastsService {
       where = { ...podcastWhere(filters), hidden: false, id: { in: await this.favoriteIds(viewer.userId) } };
     } else where = { ...podcastWhere(filters), ...SHOWN };
     const rows = await this.prisma.podcast.findMany({ where, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: CARD });
-    return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
+    return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE, ...(page === 1 ? { facets: await this.facets(where) } : {}) };
+  }
+
+  /** Combien de balados par catégorie, en audio et en vidéo, avec les filtres en cours ; chaque compteur ignore son propre filtre. */
+  private facets(where: any): Promise<PodcastFacets> {
+    return this.facetMemo.get(JSON.stringify(where), async () => {
+      const { categories, video, ...base } = where;
+      const rows = await this.prisma.podcast.findMany({ where: base, select: { categories: true, video: true } });
+      const inCategory = (r: { categories: string[] }) => !categories?.has || r.categories.includes(categories.has);
+      const inKind = (r: { video: boolean }) => video === undefined || r.video === video;
+      const forCategories = rows.filter(inKind);
+      const forKinds = rows.filter(inCategory);
+      return {
+        count: forKinds.filter(inKind).length,
+        categories: tally(forCategories.map((r) => r.categories)), allCategories: forCategories.length,
+        audio: forKinds.filter((r) => !r.video).length, video: forKinds.filter((r) => r.video).length,
+      };
+    });
   }
 
   /** Un palmarès, dans l'ordre du classement. */

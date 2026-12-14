@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
+import { Memo, tally } from '../common/utils/filter-counts';
 import { loadPerms } from '../common/utils/family-perms';
 import { VodService, type VodViewer } from '../vod/vod.service';
 import { CleanStation, GENRES, PROVINCES, plain, safeUrl, searchText, tidyName, urlKey } from './radio-clean';
@@ -31,6 +32,8 @@ export function radioWhere(f: RadioFilters): any {
   if (words.length) where.AND = words.map((w) => ({ search: { contains: w.slice(0, 40) } }));
   return where;
 }
+
+export interface RadioFacets { count: number; bands: Record<string, number>; allBands: number; genres: Record<string, number>; allGenres: number }
 
 const pageOf = (p: unknown): number => Math.max(1, Math.min(2000, Math.floor(Number(p) || 1)));
 
@@ -83,9 +86,14 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 export class RadioService {
   private memo: { at: number; countries: { code: string; count: number }[]; provinces: { code: string; count: number }[]; bands: Record<string, number>; total: number } | null = null;
 
+  private readonly facetMemo = new Memo<RadioFacets>();
+
   constructor(private prisma: PrismaService, private vod: VodService, private sync: RadioSyncService) {
-    sync.onDone = () => { this.memo = null; };
+    sync.onDone = () => this.forget();
   }
+
+  /** La liste des stations a changé : les compteurs sont à refaire. */
+  private forget() { this.memo = null; this.facetMemo.clear(); }
 
   // ------------------------------------------------------------------ Seeduction TV
 
@@ -144,7 +152,27 @@ export class RadioService {
     const rows = home && where.countryCode === 'CA'
       ? await this.nearby(where, home, (page - 1) * PAGE, PAGE + 1)
       : await this.prisma.radioStation.findMany({ where, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: STATION_CARD });
-    return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
+    return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE, ...(page === 1 ? { facets: await this.facets(where) } : {}) };
+  }
+
+  /**
+   * Combien de stations pour chaque bande et chaque genre avec les filtres en cours. Chaque compteur ignore son propre filtre,
+   * pour montrer ce qu'on obtiendrait en choisissant autre chose.
+   */
+  private facets(where: any): Promise<RadioFacets> {
+    return this.facetMemo.get(JSON.stringify(where), async () => {
+      const { band, genres, ...base } = where;
+      const rows = await this.prisma.radioStation.findMany({ where: base, select: { band: true, genres: true } });
+      const inBand = (r: { band: string }) => !band || r.band === band;
+      const inGenre = (r: { genres: string[] }) => !genres?.has || r.genres.includes(genres.has);
+      const forBands = rows.filter(inGenre);
+      const forGenres = rows.filter(inBand);
+      return {
+        count: forBands.filter(inBand).length,
+        bands: tally(forBands.map((r) => r.band)), allBands: forBands.length,
+        genres: tally(forGenres.map((r) => r.genres)), allGenres: forGenres.length,
+      };
+    });
   }
 
   /** Le classement par distance se fait ici (la base ne sait pas le faire) ; seules les fiches de la page sont ensuite lues en entier. */
@@ -235,7 +263,7 @@ export class RadioService {
     const locked = row.manual ? [] : [...new Set([...row.locked, ...Object.keys(changes).filter((k) => k !== 'hidden')])];
     // Une nouvelle adresse de diffusion donne une nouvelle chance à une station en panne.
     await this.write(row, { ...changes, locked, ...(changes.url ? { offline: false } : {}) });
-    this.memo = null;
+    this.forget();
     return { ok: true, locked };
   }
 
@@ -248,7 +276,7 @@ export class RadioService {
     const back = Object.fromEntries(wanted.map((f: string) => [f, source[f] ?? null]));
     // `hash` effacé : la prochaine mise à jour réécrit la fiche.
     await this.write(row, { ...back, locked: row.locked.filter((f: string) => !wanted.includes(f)), hash: null });
-    this.memo = null;
+    this.forget();
     return { ok: true };
   }
 
@@ -260,7 +288,7 @@ export class RadioService {
       id: `m-${randomUUID()}`, manual: true, locked: [],
     };
     const row = await this.prisma.radioStation.create({ data: { ...data, search: searchText(data), urlKey: urlKey(data.url), popularity: 0 } });
-    this.memo = null;
+    this.forget();
     return { id: row.id };
   }
 
@@ -271,7 +299,7 @@ export class RadioService {
     await this.prisma.radioFavorite.deleteMany({ where: { stationId: id } });
     await this.prisma.radioListen.deleteMany({ where: { stationId: id } });
     await this.prisma.radioStation.delete({ where: { id } });
-    this.memo = null;
+    this.forget();
     return { ok: true };
   }
 }

@@ -54,6 +54,18 @@ class SoundTest {
         assertEquals(8, spectrumBars(ByteArray(0), 8).size)
     }
 
+    @Test fun filterCounts() {
+        fun station(id: String, band: String, vararg genres: String) = RadioStation(id, id, "https://x/$id", null, "CA", "QC", null, genres.toList(), band, null)
+        val all = listOf(station("a", "fm", "Pop"), station("b", "fm", "Rock", "Pop"), station("c", "am", "Parlé"), station("d", "web", "Rock"))
+        val facets = radioFacets(all, "fm", "Rock")
+        assertEquals(1, facets.count)
+        assertEquals(mapOf("fm" to 1, "web" to 1), facets.bands)
+        assertEquals(mapOf("Pop" to 2, "Rock" to 1), facets.genres)
+        assertEquals("Rock", withCount("Rock", null))
+        assertEquals("Rock (3)", withCount("Rock", 3))
+        assertEquals("1 station", countLine(1, "station", "stations"))
+    }
+
     @Test fun frequencyLabels() {
         assertEquals("60 Hz", hertzLabel(60f))
         assertEquals("1 kHz", hertzLabel(1000f))

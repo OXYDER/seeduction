@@ -55,6 +55,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     private var homeJob: Job? = null
     private var listJob: Job? = null
     private var typing: Job? = null
+    private var facets: RadioFacets? = null // les compteurs des filtres en cours
 
     private val adapter = Stations()
     private val recycler: RecyclerView = PosterGrid(act, columns).apply {
@@ -93,6 +94,8 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
         })
     }
 
+    private val total = act.label("", 11.5f, Ui.MUTED).apply { setPadding(side, act.dp(2), side, act.dp(2)); visibility = View.GONE }
+
     private val watcher: () -> Unit = { nowPlaying() }
 
     override val view: View = LinearLayout(act).apply {
@@ -108,6 +111,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(side, act.dp(4), side, act.dp(4)) }
         (listOf(cityChip, placeChip, favoriteChip) + bandChips + genreChip).forEach { chips.addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) }) }
         addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(total, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(FrameLayout(act).apply {
             addView(recycler, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(message, FrameLayout.LayoutParams(MATCH, WRAP))
@@ -158,6 +162,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
     /** Un filtre a changé : la liste repart du début. */
     private fun reload() {
+        facets = if (place == FAVORITES && query.isEmpty()) radioFacets(favorites.values, band, genre) else null
         paintChips()
         listJob?.cancel()
         generation++
@@ -189,8 +194,9 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
         )
         listJob = act.lifecycleScope.launch {
             try {
-                val (found, hasMore) = VodApi.radioStations(token, params, next)
+                val (found, hasMore, counts) = VodApi.radioStations(token, params, next)
                 if (asked != generation) return@launch
+                if (counts != null) { facets = counts; paintChips() }
                 val from = items.size
                 items.addAll(found); page = next; more = hasMore
                 if (from == 0) adapter.notifyDataSetChanged() else adapter.notifyItemRangeInserted(from, found.size)
@@ -230,10 +236,23 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
     private fun paintChips() {
         paint(cityChip, city != null, city?.let { "📍 $it" } ?: "📍 Ma ville")
-        paint(placeChip, place != FAVORITES && query.isEmpty(), if (query.isEmpty()) placeName(place) else "Monde entier")
-        paint(favoriteChip, place == FAVORITES && query.isEmpty())
-        BANDS.forEachIndexed { i, (key, _) -> paint(bandChips[i], band == key) }
-        paint(genreChip, genre != null, genre ?: "Genre")
+        val shownPlace = if (place == FAVORITES) startPlace() else place
+        paint(placeChip, place != FAVORITES && query.isEmpty(), if (query.isEmpty()) withCount(placeName(place), placeCount(shownPlace)) else withCount("Monde entier", placeCount("")))
+        paint(favoriteChip, place == FAVORITES && query.isEmpty(), withCount("★ Favoris", home?.let { favorites.size }))
+        val counts = facets
+        BANDS.forEachIndexed { i, (key, name) -> paint(bandChips[i], band == key, withCount(name, counts?.let { c -> if (key == null) c.allBands else c.bands[key] ?: 0 })) }
+        paint(genreChip, genre != null, genre?.let { withCount(it, counts?.let { c -> c.genres[genre] ?: 0 }) } ?: "Genre")
+        total.text = counts?.let { countLine(it.count, "station", "stations") } ?: ""
+        total.visibility = if (counts == null) View.GONE else View.VISIBLE
+    }
+
+    /** Le nombre de stations du lieu choisi, tous filtres confondus. */
+    private fun placeCount(code: String): Int? = home?.let { data ->
+        when {
+            code.isEmpty() -> data.total
+            code.startsWith("c:") -> data.countries.firstOrNull { it.code == code.removePrefix("c:") }?.count
+            else -> data.provinces.firstOrNull { it.code == code.removePrefix("p:") }?.count
+        }
     }
 
     /** Avec une ville, tout le Canada classé par distance (Ottawa est tout près de Gatineau) ; sans ville, le Québec. */
@@ -268,7 +287,9 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
     private fun pickGenre() {
         val genres = home?.genres ?: return
-        act.pickPanel("Genre", listOf(PickEntry("Tous les genres")) + genres.map { PickEntry(it) }, genre?.let { genres.indexOf(it) + 1 } ?: 0) { i ->
+        val counts = facets
+        val entries = listOf(PickEntry("Tous les genres", counts?.allGenres)) + genres.map { PickEntry(it, counts?.let { c -> c.genres[it] ?: 0 }) }
+        act.pickPanel("Genre", entries, genre?.let { genres.indexOf(it) + 1 } ?: 0) { i ->
             genre = if (i == 0) null else genres[i - 1]
             reload()
         }
@@ -290,7 +311,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
         val token = Prefs(act).vodToken ?: return
         val on = s.id !in favorites
         if (on) favorites[s.id] = s else favorites.remove(s.id)
-        if (place == FAVORITES && query.isEmpty() && !on) reload() else nowPlaying()
+        if (place == FAVORITES && query.isEmpty() && !on) reload() else { paintChips(); nowPlaying() }
         act.lifecycleScope.launch {
             try {
                 VodApi.radioFavorite(token, s.id, on)

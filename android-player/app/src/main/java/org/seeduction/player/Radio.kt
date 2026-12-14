@@ -23,6 +23,8 @@ data class RadioStation(
 
 class RadioPlace(val code: String, val name: String, val count: Int)
 
+data class RadioList(val items: List<RadioStation>, val hasMore: Boolean, val facets: RadioFacets?)
+
 class RadioHome(
     val total: Int,
     val countries: List<RadioPlace>,

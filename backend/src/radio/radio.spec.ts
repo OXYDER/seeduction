@@ -312,3 +312,21 @@ describe('images des stations', () => {
   });
 });
 
+
+describe('compteurs des filtres', () => {
+  it('compte par bande et par genre, chaque compteur ignorant son propre filtre', async () => {
+    const db = fakeDb();
+    const add = (id: string, band: string, genres: string[]) => db.prisma.radioStation.create({ data: { id, band, genres, countryCode: 'CA', province: 'QC' } });
+    await add('a', 'fm', ['Pop']);
+    await add('b', 'fm', ['Rock', 'Pop']);
+    await add('c', 'am', ['Parlé']);
+    await add('d', 'web', ['Rock']);
+    const service = new RadioService(db.prisma, { assertAccess: async () => undefined } as any, {} as any);
+    const viewer = { userId: 'u', accountId: 'u' } as any;
+    const all = await service.list(viewer, { province: 'QC' });
+    expect(all.facets).toEqual({ count: 4, bands: { fm: 2, am: 1, web: 1 }, allBands: 4, genres: { Pop: 2, Rock: 2, 'Parlé': 1 }, allGenres: 4 });
+    const fm = await service.list(viewer, { province: 'QC', band: 'fm', genre: 'Rock' });
+    expect(fm.facets).toMatchObject({ count: 1, bands: { fm: 1, web: 1 }, allBands: 2, genres: { Pop: 2, Rock: 1 }, allGenres: 2 });
+    expect((await service.list(viewer, { province: 'QC', page: '2' })).facets).toBeUndefined();
+  });
+});

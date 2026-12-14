@@ -389,10 +389,13 @@ object VodApi {
             o.optJSONArray("cities").let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } })
     }
 
-    suspend fun radioStations(token: String, params: Map<String, String?>, page: Int): Pair<List<RadioStation>, Boolean> = withContext(Dispatchers.IO) {
+    private fun countsOf(o: JSONObject?): Map<String, Int> = o?.keys()?.asSequence()?.associateWith { o.optInt(it) } ?: emptyMap()
+
+    suspend fun radioStations(token: String, params: Map<String, String?>, page: Int): RadioList = withContext(Dispatchers.IO) {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page"
         val o = call("/radio/stations?$qs", token)
-        Pair(radioStationsOf(o.optJSONArray("items")), o.optBoolean("hasMore"))
+        val facets = o.optJSONObject("facets")?.let { f -> RadioFacets(f.optInt("count"), countsOf(f.optJSONObject("bands")), f.optInt("allBands"), countsOf(f.optJSONObject("genres")), f.optInt("allGenres")) }
+        RadioList(radioStationsOf(o.optJSONArray("items")), o.optBoolean("hasMore"), facets)
     }
 
     suspend fun radioFavorite(token: String, id: String, on: Boolean) {
@@ -474,13 +477,14 @@ object VodApi {
         PodcastHome(o.optInt("total"), o.optInt("quebec"), stringsOf(o.optJSONArray("favorites")), stringsOf(o.optJSONArray("categories")), o.optBoolean("search"),
             objectsOf(charts?.optJSONArray("countries")) { c -> textOf(c, "code")?.let { ChartChoice(it, c.optString("name")) } },
             objectsOf(charts?.optJSONArray("genres")) { g -> ChartChoice(g.optInt("id").toString(), g.optString("name")) },
-            stringsOf(o.optJSONArray("favoriteEpisodes")))
+            stringsOf(o.optJSONArray("favoriteEpisodes")), if (o.has("resume")) o.optInt("resume") else null)
     }
 
-    suspend fun podcasts(token: String, params: Map<String, String?>, page: Int): Pair<List<PodcastShow>, Boolean> = withContext(Dispatchers.IO) {
+    suspend fun podcasts(token: String, params: Map<String, String?>, page: Int): PodcastList = withContext(Dispatchers.IO) {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page"
         val o = call("/podcasts/list?$qs", token)
-        Pair(objectsOf(o.optJSONArray("items"), ::showOf), o.optBoolean("hasMore"))
+        val facets = o.optJSONObject("facets")?.let { f -> PodcastFacets(f.optInt("count"), countsOf(f.optJSONObject("categories")), f.optInt("allCategories"), f.optInt("audio"), f.optInt("video")) }
+        PodcastList(objectsOf(o.optJSONArray("items"), ::showOf), o.optBoolean("hasMore"), facets)
     }
 
     suspend fun podcastsInProgress(token: String): List<PodcastEpisode> = episodesAt("/podcasts/progress", token)

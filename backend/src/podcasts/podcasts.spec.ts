@@ -533,3 +533,17 @@ describe('épisodes favoris', () => {
     expect((await w.service.favoriteEpisodes({ ...viewer, userId: 'u2' })).items).toEqual([]);
   });
 });
+
+describe('compteurs des filtres', () => {
+  it('compte par catégorie et en audio ou vidéo', async () => {
+    const w = world();
+    const add = (id: string, categories: string[], video: boolean) => w.prisma.podcast.create({ data: { id, title: id, categories, video, search: id } });
+    await add('a', ['Humour'], false);
+    await add('b', ['Humour', 'Sports'], true);
+    await add('c', ['Sports'], false);
+    const all: any = await w.service.list(viewer, {});
+    expect(all.facets).toEqual({ count: 3, categories: { Humour: 2, Sports: 2 }, allCategories: 3, audio: 2, video: 1 });
+    const humour: any = await w.service.list(viewer, { category: 'Humour', kind: 'audio' });
+    expect(humour.facets).toMatchObject({ count: 1, categories: { Humour: 1, Sports: 1 }, allCategories: 2, audio: 1, video: 1 });
+  });
+});

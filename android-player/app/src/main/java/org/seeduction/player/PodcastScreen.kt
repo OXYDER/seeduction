@@ -72,6 +72,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private var homeJob: Job? = null
     private var listJob: Job? = null
     private var typing: Job? = null
+    private var facets: PodcastFacets? = null // les compteurs des filtres en cours
 
     // ---- la page d'un balado, par-dessus la liste
     private val episodes = ArrayList<PodcastEpisode>()
@@ -152,6 +153,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         })
     }
 
+    private val total = act.label("", 11.5f, Ui.MUTED).apply { setPadding(side, act.dp(2), side, act.dp(2)); visibility = View.GONE }
+
     private val column = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL; clipChildren = false
         val search = LinearLayout(act).apply {
@@ -165,6 +168,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(side, act.dp(4), side, act.dp(4)) }
         (listOf(worldChip, chartChip, countryChip, genreChip) + placeChips + categoryChip + kindChip).forEach { chips.addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) }) }
         addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(total, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(FrameLayout(act).apply {
             addView(grid, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(resumeList, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -247,6 +251,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private fun reload() {
         // « Téléchargés » ne demande rien au site ; le reste attend sa réponse.
         if (home == null && place != DOWNLOADED) { if (homeJob?.isActive != true) loadHome(); return }
+        facets = null
+        total.visibility = View.GONE
         paintChips()
         listJob?.cancel()
         generation++
@@ -259,6 +265,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         if (place == DOWNLOADED && !world) {
             resume.addAll(PodcastDownloads.shelf(act).list().map { it.episode })
             resumeRows.notifyDataSetChanged()
+            showTotal(resume.size, "épisode sur cet appareil", "épisodes sur cet appareil")
             cover(veil, null)
             if (resume.isEmpty()) say("Aucun épisode sur cet appareil. Touche ⬇ à côté d'un épisode pour l'écouter sans connexion.")
             return
@@ -280,6 +287,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     cards.addAll(found.map { Card(null, it.piId, it.title, listOfNotNull(it.author, "${it.episodeCount} épisodes").joinToString(" · "), it.image) })
                     more = false
                     shows.notifyDataSetChanged()
+                    showTotal(cards.size, "balado trouvé", "balados trouvés")
                     if (cards.isEmpty()) say("Aucun balado trouvé avec ces mots.")
                 } else if (place == KEPT) {
                     val found = VodApi.podcastFavoriteEpisodes(token)
@@ -288,6 +296,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     keptEpisodes.addAll(found.map { it.id })
                     more = false
                     resumeRows.notifyDataSetChanged()
+                    showTotal(resume.size, "épisode favori", "épisodes favoris")
+                    paintChips()
                     if (resume.isEmpty()) say("Aucun épisode favori. Touche ☆ à côté d'un épisode pour le garder.")
                 } else if (place == RESUME) {
                     val found = VodApi.podcastsInProgress(token)
@@ -295,13 +305,15 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     resume.addAll(found.filter { !PodcastMemory.of(act, it).done })
                     more = false
                     resumeRows.notifyDataSetChanged()
+                    showTotal(resume.size, "épisode à reprendre", "épisodes à reprendre")
                     if (resume.isEmpty()) say("Rien à reprendre pour l'instant.")
                 } else {
                     // Une recherche porte sur tout le répertoire (ou les favoris) : « Québec » ou un palmarès ne doit pas cacher ce qu'on cherche.
                     val shown = if ((place == QUEBEC || place == CHART) && query.isNotEmpty()) ALL else place
                     val asking = if (shown == CHART) mapOf("view" to CHART, "country" to chartCountry, "genre" to chartGenre) else mapOf("view" to shown, "q" to query, "category" to category, "kind" to kind)
-                    val (found, hasMore) = VodApi.podcasts(token, asking, next)
+                    val (found, hasMore, counts) = VodApi.podcasts(token, asking, next)
                     if (asked != generation) return@launch
+                    if (counts != null) { facets = counts; paintChips(); showTotal(counts.count, "balado", "balados") }
                     val from = cards.size
                     cards.addAll(found.mapIndexed { i, it -> Card(it.id, 0, (if (shown == CHART) "${from + i + 1}. " else "") + it.title, listOfNotNull(it.author, if (it.video) "vidéo" else null, dateLabel(it.lastEpisodeAt).ifEmpty { null }).joinToString(" · "), it.image) })
                     page = next; more = hasMore
@@ -330,6 +342,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
 
     private fun say(text: String) { message.text = text; message.visibility = View.VISIBLE }
 
+    private fun showTotal(n: Int, one: String, many: String) { total.text = countLine(n, one, many); total.visibility = View.VISIBLE }
+
     // ------------------------------------------------------------------ filtres
 
     private fun paint(chip: View, selected: Boolean, text: String? = null) {
@@ -342,9 +356,10 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     }
 
     private fun paintChips() {
-        places.forEachIndexed { i, (key, _) -> paint(placeChips[i], !world && place == key) }
-        paint(categoryChip, category != null, category ?: "Catégorie")
-        paint(kindChip, kind != null, KINDS.first { it.first == kind }.second)
+        places.forEachIndexed { i, (key, name) -> paint(placeChips[i], !world && place == key, withCount(name, placeCount(key))) }
+        val counts = facets
+        paint(categoryChip, category != null, category?.let { withCount(it, counts?.let { c -> c.categories[category] ?: 0 }) } ?: "Catégorie")
+        paint(kindChip, kind != null, withCount(KINDS.first { it.first == kind }.second, counts?.let { c -> kindCount(c, kind) }))
         worldChip.visibility = if (query.length >= 2 && home?.search == true) View.VISIBLE else View.GONE
         paint(worldChip, world)
         val data = home
@@ -362,6 +377,18 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         }
     }
 
+    private fun placeCount(key: String): Int? = when (key) {
+        QUEBEC -> home?.quebec
+        ALL -> home?.total
+        FAVORITES -> home?.let { favorites.size }
+        KEPT -> home?.let { keptEpisodes.size }
+        RESUME -> home?.resume
+        DOWNLOADED -> PodcastDownloads.shelf(act).list().size
+        else -> null
+    }
+
+    private fun kindCount(c: PodcastFacets, kind: String?): Int = when (kind) { "audio" -> c.audio; "video" -> c.video; else -> c.audio + c.video }
+
     private fun pickCountry() {
         val all = home?.chartCountries ?: return
         act.pickPanel("Palmarès de", all.map { PickEntry(it.name) }, all.indexOfFirst { it.id == chartCountry }) { i -> chartCountry = all[i].id; reload() }
@@ -374,14 +401,17 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
 
     private fun pickCategory() {
         val all = home?.categories ?: return
-        act.pickPanel("Catégorie", listOf(PickEntry("Toutes les catégories")) + all.map { PickEntry(it) }, category?.let { all.indexOf(it) + 1 } ?: 0) { i ->
+        val counts = facets
+        val entries = listOf(PickEntry("Toutes les catégories", counts?.allCategories)) + all.map { PickEntry(it, counts?.let { c -> c.categories[it] ?: 0 }) }
+        act.pickPanel("Catégorie", entries, category?.let { all.indexOf(it) + 1 } ?: 0) { i ->
             category = if (i == 0) null else all[i - 1]
             leaveResume(); reload()
         }
     }
 
     private fun pickKind() {
-        act.pickPanel("Audio ou vidéo", KINDS.map { PickEntry(it.second) }, KINDS.indexOfFirst { it.first == kind }) { i ->
+        val counts = facets
+        act.pickPanel("Audio ou vidéo", KINDS.map { PickEntry(it.second, counts?.let { c -> kindCount(c, it.first) }) }, KINDS.indexOfFirst { it.first == kind }) { i ->
             kind = KINDS[i].first
             leaveResume(); reload()
         }

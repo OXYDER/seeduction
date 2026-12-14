@@ -691,6 +691,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]FM, AM ou Internet[/b] : les trois boutons filtrent la liste. Une station dont la fréquence n'est pas connue est rangée sous « Internet ».\n` +
         `• [b]Genre[/b] : pop, rock, classique, jazz, country, nouvelles, sports…\n` +
         `• [b]Recherche[/b] : un nom, une ville, un indicatif (CKOI) ou une fréquence (96,9). Elle porte sur le monde entier.\n` +
+        `• [b]Les nombres[/b] (version 1.31) : le total trouvé est affiché, et chaque bouton ou choix dit combien de stations il contient.\n` +
         `\n` +
         `[b]Écouter[/b]\n` +
         `• [b]Un appui[/b] sur une station la fait jouer ; la barre « à l'écoute » permet de mettre en pause ou d'arrêter. Elle reste affichée pendant que tu parcours les autres sections.\n` +
@@ -724,6 +725,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `[b]Trouver un balado[/b]\n` +
         `• [b]Québec, Tous, ★ Favoris, ★ Épisodes, ▶ Reprendre[/b] : ces boutons choisissent la liste.\n` +
         `• [b]Catégorie[/b] (actualités, humour, histoire, sports…) et [b]Audio ou vidéo[/b].\n` +
+        `• [b]Les nombres[/b] (version 1.31) : le total trouvé est affiché, et chaque liste, catégorie ou choix dit combien il en contient.\n` +
         `• [b]Recherche[/b] : un titre, un producteur ou un sujet. S'il n'est pas au répertoire, le bouton « Chercher partout » fouille les balados du monde entier.\n` +
         `\n` +
         `[b]Écouter[/b]\n` +
