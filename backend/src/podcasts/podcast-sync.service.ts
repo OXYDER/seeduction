@@ -7,6 +7,7 @@ import { SettingsService } from '../settings/settings.service';
 import { searchApple } from './apple-search';
 import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, knownHost, parseFeed, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
 import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
+import { BaladoQuebecService } from './baladoquebec.service';
 
 /** Épisodes gardés par balado. */
 export const MAX_EPISODES = 300;
@@ -21,7 +22,7 @@ class DeadLink extends Error {}
 class UnknownHost extends Error {}
 
 export interface PodcastSyncResult { startedAt: string; finishedAt: string; job: string; added: number; episodes: number; offline: number; checked: number; error: string | null }
-export type PodcastJob = { kind: 'discover' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
+export type PodcastJob = { kind: 'discover' } | { kind: 'baladoquebec' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
 
 type Counters = { added: number; episodes: number; offline: number; checked: number };
 
@@ -36,7 +37,7 @@ export class PodcastSyncService {
   applePause = 3500;
   onDone: () => void = () => {};
 
-  constructor(private prisma: PrismaService, private settings: SettingsService, private index: PodcastIndexService) {}
+  constructor(private prisma: PrismaService, private settings: SettingsService, private index: PodcastIndexService, private baladoQuebec: BaladoQuebecService) {}
 
   /** Chaque nuit à 3 h 30 : les nouveaux épisodes et les liens. Le lundi, on cherche aussi les nouveaux balados et on vérifie tout. */
   @Cron('30 3 * * *', { timeZone: 'America/Toronto' })
@@ -62,12 +63,13 @@ export class PodcastSyncService {
 
   async run(job: PodcastJob): Promise<PodcastSyncResult> {
     const startedAt = new Date().toISOString();
-    const name = job.kind === 'discover' ? 'recherche de balados québécois' : job.kind === 'one' ? 'un balado' : 'nouveaux épisodes';
+    const name = job.kind === 'discover' ? 'recherche de balados québécois' : job.kind === 'baladoquebec' ? 'découverte BaladoQuébec' : job.kind === 'one' ? 'un balado' : 'nouveaux épisodes';
     this.running = { job: name, step: 'Préparation', startedAt };
     const done: Counters = { added: 0, episodes: 0, offline: 0, checked: 0 };
     let error: string | null = null;
     try {
       if (job.kind === 'discover') await this.discover(done);
+      else if (job.kind === 'baladoquebec') await this.discoverBaladoQuebec(done);
       else if (job.kind === 'one') await this.one(job.value, done);
       else await this.refreshMany(!!job.all, done);
     } catch (e: any) {
@@ -107,10 +109,22 @@ export class PodcastSyncService {
       try { await this.discoverIndex(done); } catch (e) { failure = e; }
     }
     try { await this.discoverApple(done); } catch (e) { failure ??= e; }
+    try { await this.discoverBaladoQuebec(done); } catch (e) { failure ??= e; }
     // Les nouveaux venus : ils n'ont pas encore d'épisodes.
     const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null }, select: { id: true } });
     await this.refreshIds(fresh.map((p) => p.id), done);
     if (failure) throw failure;
+  }
+
+  /** Troisième fournisseur : BaladoQuébec fournit les fiches et leurs flux RSS. */
+  private async discoverBaladoQuebec(done: Counters): Promise<void> {
+    this.step('BaladoQuébec : lecture progressive du répertoire');
+    const batch = await this.baladoQuebec.discoverBatch();
+    for (const show of batch.shows) {
+      const stored = await this.store(show, { trusted: true, quebecWhy: 'hebergeur' });
+      if (stored.added) { done.added++; await this.refresh(stored.id, done, true); }
+    }
+    this.log.log(`BaladoQuébec : ${batch.scanned} fiches examinées, ${batch.shows.length} flux RSS trouvés; ${batch.remaining ? 'suite à reprendre' : 'page atteinte'}.`);
   }
 
   private async discoverIndex(done: Counters): Promise<void> {

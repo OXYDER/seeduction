@@ -80,11 +80,12 @@ function world() {
   const store: Record<string, any> = {};
   const settings: any = { get: async (k: string) => store[k] ?? null, set: async (k: string, v: any) => { store[k] = v; } };
   const index = new PodcastIndexService(settings);
-  const sync = new PodcastSyncService(prisma, settings, index);
+  const baladoQuebec: any = { discoverBatch: jest.fn(async () => ({ shows: [], scanned: 0, remaining: false })) };
+  const sync = new PodcastSyncService(prisma, settings, index, baladoQuebec);
   sync.applePause = 0;
   const vod: any = { assertAccess: jest.fn(async () => {}) };
   const service = new PodcastsService(prisma, vod, sync, index);
-  return { prisma, settings, store, index, sync, service, vod };
+  return { prisma, settings, store, index, sync, service, vod, baladoQuebec };
 }
 
 const viewer = { userId: 'u1', accountId: 'u1', username: 'a', role: 'USER', fam: false } as any;

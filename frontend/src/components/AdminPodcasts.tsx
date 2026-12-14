@@ -203,7 +203,7 @@ export default function AdminPodcasts() {
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <h2 style={{ margin: 0 }}>🎙️ Balados de Seeduction TV</h2>
-        <p className="muted" style={{ margin: 0 }}>Le répertoire garde les balados d’ici, les favoris des membres et ce que tu ajoutes. Les nouveaux épisodes et les liens sont vérifiés chaque nuit à 3 h 30 ; le lundi, on cherche aussi de nouveaux balados québécois dans Podcast Index, puis dans le répertoire d’Apple. Ce que tu corriges à la main n’est jamais écrasé.</p>
+        <p className="muted" style={{ margin: 0 }}>Le répertoire garde les balados d’ici, les favoris des membres et ce que tu ajoutes. Les nouveaux épisodes et les liens sont vérifiés chaque nuit à 3 h 30 ; le lundi, on cherche aussi de nouveaux balados québécois dans Podcast Index, dans le répertoire d’Apple et chez BaladoQuébec. Ce que tu corriges à la main n’est jamais écrasé.</p>
         <KeyForm configured={status.configured} onSaved={() => done('✓ Clé enregistrée')} />
         {status.total === 0 ? <p style={{ margin: 0, fontWeight: 700 }}>Le répertoire est vide : {status.configured ? 'lance « Chercher de nouveaux balados québécois » (cela peut être long la première fois).' : 'saisis d’abord ta clé.'}</p> : (
           <div>{n(status.total)} balados, dont {n(status.quebec)} d’ici · {n(status.episodes)} épisodes
@@ -216,6 +216,7 @@ export default function AdminPodcasts() {
             : `${n(status.last.added)} balados ajoutés, ${n(status.last.episodes)} nouveaux épisodes, ${n(status.last.offline)} mis de côté`}</div>}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button type="button" disabled={busy || !status.configured} onClick={() => sync({ kind: 'discover' })}>Chercher de nouveaux balados québécois</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => sync({ kind: 'baladoquebec' })}>Importer depuis BaladoQuébec</button>
           <button type="button" className="secondary" disabled={busy || !status.total} onClick={() => sync({ kind: 'refresh' })}>Vérifier tous les épisodes et les liens</button>
         </div>
         {(msg || err) && <div style={{ color: err || msg.startsWith('✗') ? 'var(--danger)' : 'var(--success)' }}>{err || msg}</div>}
