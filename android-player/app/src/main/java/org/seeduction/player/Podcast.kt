@@ -35,7 +35,10 @@ data class PodcastEpisode(
     val done: Boolean,
 )
 
-class PodcastHome(val total: Int, val quebec: Int, val favorites: List<String>, val categories: List<String>, val search: Boolean)
+/** Un pays ou un genre des palmarès. */
+class ChartChoice(val id: String, val name: String)
+
+class PodcastHome(val total: Int, val quebec: Int, val favorites: List<String>, val categories: List<String>, val search: Boolean, val chartCountries: List<ChartChoice> = emptyList(), val chartGenres: List<ChartChoice> = emptyList())
 
 /** Un résultat de la recherche dans tous les balados du monde : pas encore au répertoire. */
 class PodcastFound(val piId: Int, val title: String, val author: String?, val image: String?, val episodeCount: Int)
@@ -71,6 +74,17 @@ fun resumeAt(position: Int, duration: Int?, done: Boolean): Int =
 
 /** La fin du fichier est-elle la vraie fin de l'épisode (et non une coupure du réseau) ? */
 fun reachedEnd(positionMs: Long, lengthMs: Long): Boolean = lengthMs <= 0 || positionMs >= lengthMs - 60_000
+
+/**
+ * Hors ligne : l'épisode à enchaîner parmi ceux de l'appareil, même balado et même sorte. Le suivant plus récent non écouté, puis on
+ * redescend vers les plus vieux ; `older` inverse.
+ */
+fun nextKept(current: PodcastEpisode, kept: List<PodcastEpisode>, older: Boolean): PodcastEpisode? {
+    val others = kept.filter { it.showId == current.showId && it.video == current.video && it.id != current.id && !it.done }.sortedBy { it.date }
+    val newer = others.filter { it.date >= current.date }
+    val past = others.filter { it.date < current.date }.reversed()
+    return (if (older) past + newer else newer + past).firstOrNull()
+}
 
 /** La ligne sous le titre d'un épisode. */
 fun episodeLine(date: String, duration: Int?, position: Int, done: Boolean, video: Boolean): String {

@@ -33,6 +33,7 @@ private const val ALL = ""
 private const val FAVORITES = "favorites"
 private const val RESUME = "resume"
 private const val DOWNLOADED = "downloaded"
+private const val CHART = "chart"
 private val KINDS = listOf(null to "Audio et vidéo", "audio" to "Audio", "video" to "Vidéo")
 
 /** Une carte de la grille : un balado du répertoire (`id`) ou un résultat de la recherche mondiale (`piId`). */
@@ -52,6 +53,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private var place = QUEBEC
     private var category: String? = null
     private var kind: String? = null
+    private var chartCountry = "qc"
+    private var chartGenre = "0"
     private var query = ""
     private var world = false
 
@@ -118,6 +121,9 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private val categoryChip = act.chip("Catégorie", false, withArrow = true) { pickCategory() }
     private val kindChip = act.chip("Audio et vidéo", false, withArrow = true) { pickKind() }
     private val worldChip = act.chip("Chercher partout", false) { world = !world; reload() }.apply { visibility = View.GONE }
+    private val chartChip = act.chip("🏆 Palmarès", false) { if (place != CHART || world) { place = CHART; world = false; category = null; reload() } }.apply { visibility = View.GONE }
+    private val countryChip = act.chip("Québec", false, withArrow = true) { pickCountry() }.apply { visibility = View.GONE }
+    private val genreChip = act.chip("Tous les genres", false, withArrow = true) { pickGenre() }.apply { visibility = View.GONE }
 
     private val field = EditText(act).apply {
         hint = "Titre, producteur, sujet…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 15f; setSingleLine()
@@ -152,7 +158,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         field.setOnFocusChangeListener { _, has -> search.background = roundRect(Ui.SURFACE, act.dpf(12f), if (has) Ui.GOLD2 else Ui.LINE, act.dp(if (has) 2 else 1)) }
         addView(search, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(side, 0, side, act.dp(6)) })
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(side, act.dp(4), side, act.dp(4)) }
-        (listOf(worldChip) + placeChips + categoryChip + kindChip).forEach { chips.addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) }) }
+        (listOf(worldChip, chartChip, countryChip, genreChip) + placeChips + categoryChip + kindChip).forEach { chips.addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) }) }
         addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(FrameLayout(act).apply {
             addView(grid, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -276,12 +282,13 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     resumeRows.notifyDataSetChanged()
                     if (resume.isEmpty()) say("Rien à reprendre pour l'instant.")
                 } else {
-                    // Une recherche porte sur tout le répertoire (ou les favoris) : « Québec » ne doit pas cacher ce qu'on cherche.
-                    val shown = if (place == QUEBEC && query.isNotEmpty()) ALL else place
-                    val (found, hasMore) = VodApi.podcasts(token, mapOf("view" to shown, "q" to query, "category" to category, "kind" to kind), next)
+                    // Une recherche porte sur tout le répertoire (ou les favoris) : « Québec » ou un palmarès ne doit pas cacher ce qu'on cherche.
+                    val shown = if ((place == QUEBEC || place == CHART) && query.isNotEmpty()) ALL else place
+                    val asking = if (shown == CHART) mapOf("view" to CHART, "country" to chartCountry, "genre" to chartGenre) else mapOf("view" to shown, "q" to query, "category" to category, "kind" to kind)
+                    val (found, hasMore) = VodApi.podcasts(token, asking, next)
                     if (asked != generation) return@launch
                     val from = cards.size
-                    cards.addAll(found.map { Card(it.id, 0, it.title, listOfNotNull(it.author, if (it.video) "vidéo" else null, dateLabel(it.lastEpisodeAt).ifEmpty { null }).joinToString(" · "), it.image) })
+                    cards.addAll(found.mapIndexed { i, it -> Card(it.id, 0, (if (shown == CHART) "${from + i + 1}. " else "") + it.title, listOfNotNull(it.author, if (it.video) "vidéo" else null, dateLabel(it.lastEpisodeAt).ifEmpty { null }).joinToString(" · "), it.image) })
                     page = next; more = hasMore
                     if (from == 0) shows.notifyDataSetChanged() else shows.notifyItemRangeInserted(from, found.size)
                     if (cards.isEmpty()) say(emptyText())
@@ -300,6 +307,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
 
     private fun emptyText(): String = when {
         query.length >= 2 && home?.search == true -> "Rien au répertoire. « Chercher partout » fouille les balados du monde entier."
+        place == CHART -> "Rien à ce palmarès pour ce genre."
         place == FAVORITES -> "Aucun favori. Ouvre un balado et touche « Favori »."
         home?.total == 0 -> "Le répertoire des balados n'est pas encore prêt. Reviens un peu plus tard."
         else -> "Aucun balado ne correspond. Essaie d'autres filtres."
@@ -324,6 +332,29 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         paint(kindChip, kind != null, KINDS.first { it.first == kind }.second)
         worldChip.visibility = if (query.length >= 2 && home?.search == true) View.VISIBLE else View.GONE
         paint(worldChip, world)
+        val data = home
+        val ranking = place == CHART && !world && query.isEmpty()
+        chartChip.visibility = if (data?.chartCountries.isNullOrEmpty()) View.GONE else View.VISIBLE
+        paint(chartChip, place == CHART && !world)
+        countryChip.visibility = if (ranking) View.VISIBLE else View.GONE
+        genreChip.visibility = countryChip.visibility
+        // Un palmarès a ses propres choix : la catégorie et « audio ou vidéo » ne s'y appliquent pas.
+        categoryChip.visibility = if (ranking) View.GONE else View.VISIBLE
+        kindChip.visibility = categoryChip.visibility
+        if (data != null && ranking) {
+            paint(countryChip, true, data.chartCountries.firstOrNull { it.id == chartCountry }?.name ?: "Québec")
+            paint(genreChip, chartGenre != "0", data.chartGenres.firstOrNull { it.id == chartGenre }?.name ?: "Tous les genres")
+        }
+    }
+
+    private fun pickCountry() {
+        val all = home?.chartCountries ?: return
+        act.pickPanel("Palmarès de", all.map { PickEntry(it.name) }, all.indexOfFirst { it.id == chartCountry }) { i -> chartCountry = all[i].id; reload() }
+    }
+
+    private fun pickGenre() {
+        val all = home?.chartGenres ?: return
+        act.pickPanel("Genre", all.map { PickEntry(it.name) }, all.indexOfFirst { it.id == chartGenre }) { i -> chartGenre = all[i].id; reload() }
     }
 
     private fun pickCategory() {
@@ -428,6 +459,26 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         }
     }
 
+    private fun paintOrder(chip: View) {
+        val older = openId in Prefs(act).olderShows
+        chip.visibility = if (Prefs(act).autoNext) View.VISIBLE else View.GONE
+        paint(chip, older, if (older) "Ensuite : plus ancien" else "Ensuite : plus récent")
+    }
+
+    /** Dans quel sens ce balado s'enchaîne (retenu sur l'appareil). */
+    private fun toggleOrder() {
+        val id = openId ?: return
+        val prefs = Prefs(act)
+        prefs.olderShows = if (id in prefs.olderShows) prefs.olderShows - id else prefs.olderShows + id
+        detailRows.notifyItemChanged(0, "etat")
+    }
+
+    /** Ouvrir un balado depuis l'accueil. */
+    fun openShow(id: String) {
+        if (openId != null) close()
+        show(id)
+    }
+
     private fun play(e: PodcastEpisode) {
         when {
             e.video -> act.startActivity(PodcastVideoActivity.intent(act, e))
@@ -471,7 +522,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     // ------------------------------------------------------------------ les épisodes (page d'un balado, et « Reprendre »)
 
     private inner class Header(
-        val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val star: View,
+        val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val star: View, val order: View,
     ) : RecyclerView.ViewHolder(box)
 
     private inner class EpisodeRow(val box: LinearLayout, val main: View, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val keep: TextView) : RecyclerView.ViewHolder(box)
@@ -492,11 +543,13 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                 tvFocus(8f, 1.01f)
             }
             val star = act.chip("☆ Favori", false) { toggleFavorite() }
+            val order = act.chip("Ensuite : plus récent", false) { toggleOrder() }
             val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(act.dp(4), act.dp(4), act.dp(4), act.dp(6)); clipChildren = false; clipToPadding = false }
             box.addView(LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL; clipChildren = false
                 addView(act.chip("← Retour", false) { close() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) })
-                addView(star, LinearLayout.LayoutParams(WRAP, WRAP))
+                addView(star, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) })
+                addView(order, LinearLayout.LayoutParams(WRAP, WRAP))
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = act.dp(10) })
             box.addView(LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -505,7 +558,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             })
             box.addView(about, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
             box.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-            return Header(box, art, name, line, about, star)
+            return Header(box, art, name, line, about, star, order)
         }
 
         private fun row(): EpisodeRow {
@@ -552,7 +605,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         /** Un changement d'état ne redessine pas la ligne : la sélection de la télécommande reste où elle est. */
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
             if (payloads.isEmpty()) { onBindViewHolder(holder, position); return }
-            if (holder is Header) paint(holder.star, openFavorite, if (openFavorite) "★ Favori" else "☆ Favori")
+            if (holder is Header) { paint(holder.star, openFavorite, if (openFavorite) "★ Favori" else "☆ Favori"); paintOrder(holder.order) }
             else if (holder is EpisodeRow) list.getOrNull(position - offset)?.let { state(holder, it) }
         }
 
@@ -567,6 +620,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             holder.about.visibility = if (data.description.isNullOrEmpty()) View.GONE else View.VISIBLE
             holder.about.setOnClickListener { expanded = !expanded; holder.about.maxLines = if (expanded) 40 else 3 }
             paint(holder.star, openFavorite, if (openFavorite) "★ Favori" else "☆ Favori")
+            paintOrder(holder.order)
         }
 
         private fun state(holder: EpisodeRow, e: PodcastEpisode) {

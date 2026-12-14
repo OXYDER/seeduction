@@ -390,6 +390,37 @@ object VodApi {
         withContext(Dispatchers.IO) { call("/radio/favorites/" + SiteApi.enc(id), token, if (on) "PUT" else "DELETE") }
     }
 
+    // ---- l'accueil d'écoute et l'enchaînement
+
+    private fun listenItemOf(o: JSONObject): ListenItem? {
+        val reason = textOf(o, "reason")
+        return when (o.optString("kind")) {
+            "radio" -> radioStationsOf(JSONArray().put(o.optJSONObject("station") ?: return null)).firstOrNull()?.let { ListenItem(station = it, reason = reason) }
+            "show" -> o.optJSONObject("show")?.let(::showOf)?.let { ListenItem(show = it, reason = reason) }
+            "episode" -> {
+                val e = o.optJSONObject("episode") ?: return null
+                val show = e.optJSONObject("show") ?: return null
+                episodeOf(e, show.optString("id"), show.optString("title"), coverOf(show))?.let { ListenItem(episode = it) }
+            }
+            else -> null
+        }
+    }
+
+    suspend fun listening(token: String): Listening = withContext(Dispatchers.IO) {
+        val o = call("/listening", token)
+        Listening(objectsOf(o.optJSONArray("resume"), ::listenItemOf), objectsOf(o.optJSONArray("forYou"), ::listenItemOf), objectsOf(o.optJSONArray("popular"), ::listenItemOf))
+    }
+
+    suspend fun radioListened(token: String, id: String) {
+        withContext(Dispatchers.IO) { call("/radio/listened/" + SiteApi.enc(id), token, "POST") }
+    }
+
+    suspend fun podcastNext(token: String, episode: String, older: Boolean): PodcastEpisode? = withContext(Dispatchers.IO) {
+        val e = call("/podcasts/episodes/" + SiteApi.enc(episode) + "/next" + if (older) "?older=1" else "", token).optJSONObject("episode") ?: return@withContext null
+        val show = e.optJSONObject("show") ?: return@withContext null
+        episodeOf(e, show.optString("id"), show.optString("title"), coverOf(show))
+    }
+
     // ---- les balados
 
     private fun textOf(o: JSONObject, k: String): String? = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
@@ -416,7 +447,10 @@ object VodApi {
 
     suspend fun podcastHome(token: String): PodcastHome = withContext(Dispatchers.IO) {
         val o = call("/podcasts", token)
-        PodcastHome(o.optInt("total"), o.optInt("quebec"), stringsOf(o.optJSONArray("favorites")), stringsOf(o.optJSONArray("categories")), o.optBoolean("search"))
+        val charts = o.optJSONObject("charts")
+        PodcastHome(o.optInt("total"), o.optInt("quebec"), stringsOf(o.optJSONArray("favorites")), stringsOf(o.optJSONArray("categories")), o.optBoolean("search"),
+            objectsOf(charts?.optJSONArray("countries")) { c -> textOf(c, "code")?.let { ChartChoice(it, c.optString("name")) } },
+            objectsOf(charts?.optJSONArray("genres")) { g -> ChartChoice(g.optInt("id").toString(), g.optString("name")) })
     }
 
     suspend fun podcasts(token: String, params: Map<String, String?>, page: Int): Pair<List<PodcastShow>, Boolean> = withContext(Dispatchers.IO) {

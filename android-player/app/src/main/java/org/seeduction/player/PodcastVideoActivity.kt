@@ -16,6 +16,9 @@ import android.widget.MediaController
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -30,7 +33,7 @@ class PodcastVideoActivity : AppCompatActivity(), MediaController.MediaPlayerCon
             val heard = PodcastMemory.of(c, e)
             return Intent(c, PodcastVideoActivity::class.java)
                 .putExtra("id", e.id).putExtra("show", e.showId).putExtra("showTitle", e.showTitle).putExtra("title", e.title).putExtra("url", e.url)
-                .putExtra("duration", e.duration ?: 0).putExtra("position", heard.position).putExtra("done", heard.done)
+                .putExtra("date", e.date).putExtra("duration", e.duration ?: 0).putExtra("position", heard.position).putExtra("done", heard.done)
         }
     }
 
@@ -51,7 +54,7 @@ class PodcastVideoActivity : AppCompatActivity(), MediaController.MediaPlayerCon
         val id = intent.getStringExtra("id")
         if (url == null || id == null) { finish(); return }
         val duration = intent.getIntExtra("duration", 0).takeIf { it > 0 }
-        episode = PodcastEpisode(id, intent.getStringExtra("show") ?: "", intent.getStringExtra("showTitle") ?: "", null, intent.getStringExtra("title") ?: "", null, url, true, duration, "", 0, false)
+        episode = PodcastEpisode(id, intent.getStringExtra("show") ?: "", intent.getStringExtra("showTitle") ?: "", null, intent.getStringExtra("title") ?: "", null, url, true, duration, intent.getStringExtra("date") ?: "", 0, false)
         position = savedInstanceState?.getLong("position") ?: (resumeAt(intent.getIntExtra("position", 0), duration, intent.getBooleanExtra("done", false)) * 1000L)
         length = (duration ?: 0) * 1000L
         RadioService.stop(this)
@@ -102,11 +105,30 @@ class PodcastVideoActivity : AppCompatActivity(), MediaController.MediaPlayerCon
             }
             MediaPlayer.Event.LengthChanged -> if (ev.lengthChanged > 0) length = ev.lengthChanged
             MediaPlayer.Event.EndReached -> {
-                if (reachedEnd(position, length)) { finished = true; PodcastMemory.save(this, episode, length.coerceAtLeast(position), length, true) }
-                else Toast.makeText(this, "La lecture s'est interrompue. Relance l'épisode pour reprendre.", Toast.LENGTH_LONG).show()
-                finish()
+                if (reachedEnd(position, length)) { finished = true; PodcastMemory.save(this, episode, length.coerceAtLeast(position), length, true); chain() }
+                else { Toast.makeText(this, "La lecture s'est interrompue. Relance l'épisode pour reprendre.", Toast.LENGTH_LONG).show(); finish() }
             }
             MediaPlayer.Event.EncounteredError -> { Toast.makeText(this, "Impossible de lire cet épisode.", Toast.LENGTH_LONG).show(); finish() }
+        }
+    }
+
+    /** La fin d'un épisode filmé : le suivant s'ouvre, si l'enchaînement est activé. */
+    private fun chain() {
+        val prefs = Prefs(this)
+        val token = prefs.vodToken
+        if (!prefs.autoNext || token == null) { finish(); return }
+        val older = episode.showId in prefs.olderShows
+        lifecycleScope.launch {
+            val next = try {
+                VodApi.podcastNext(token, episode.id, older)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Journal.log("balado (suivant) : " + e.message)
+                nextKept(episode, PodcastDownloads.shelf(this@PodcastVideoActivity).list().map { it.episode }, older)
+            }
+            if (next != null && next.id != episode.id) startActivity(intent(this@PodcastVideoActivity, next))
+            finish()
         }
     }
 

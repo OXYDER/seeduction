@@ -30,6 +30,12 @@ import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
 
 enum class RadioState { IDLE, LOADING, PLAYING, PAUSED, ERROR }
@@ -72,11 +78,20 @@ class RadioService : Service() {
         fun unwatch(w: () -> Unit) { watchers.remove(w) }
         private fun changed() { watchers.forEach { it() } }
 
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         fun play(c: Context, s: RadioStation) {
             if (!playableStream(s.url)) return
             remember(c)
             episode = null; station = s
             launch(c)
+            // Retenu pour « Continuer à écouter » : une fois par station mise, jamais pendant l'écoute.
+            val token = Prefs(c).vodToken ?: return
+            scope.launch {
+                try { VodApi.radioListened(token, s.id) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { Journal.log("écoute (historique) : " + e.message) }
+            }
         }
 
         fun playEpisode(c: Context, e: PodcastEpisode) {
@@ -244,7 +259,34 @@ class RadioService : Service() {
         val e = episode ?: return
         PodcastMemory.save(this, e, length.coerceAtLeast(position), length, true)
         position = 0L
-        stop(this)
+        val prefs = Prefs(this)
+        val token = prefs.vodToken
+        if (!prefs.autoNext || token == null) { stop(this); return }
+        val older = e.showId in prefs.olderShows
+        closePlayer()
+        set(RadioState.LOADING)
+        thread(name = "balado-suivant") {
+            // Le site choisit ; sans réseau, on prend parmi les épisodes téléchargés.
+            val next = try {
+                runBlocking { VodApi.podcastNext(token, e.id, older) }
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Journal.log("balado (suivant) : " + x.message)
+                nextKept(e, PodcastDownloads.shelf(this).list().map { it.episode }, older)
+            }
+            main.post {
+                // Entre-temps le membre a pu arrêter ou choisir autre chose.
+                if (episode?.id != e.id || state != RadioState.LOADING) return@post
+                if (next == null || next.id == e.id || !playableStream(next.url)) { stop(this); return@post }
+                episode = next
+                val heard = PodcastMemory.of(this, next)
+                position = resumeAt(heard.position, next.duration, heard.done) * 1000L
+                length = (next.duration ?: 0) * 1000L
+                retries = 0; lostAt = 0L
+                start()
+            }
+        }
     }
 
     /** La diffusion s'est coupée : on se rebranche quelques fois avant de le dire. */

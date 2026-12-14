@@ -245,6 +245,19 @@ class VodSettingsActivity : AppCompatActivity() {
             col.addView(card(*parts.toTypedArray()))
         }
 
+        // --- Balados
+        if (prefs.vodToken != null && !prefs.kids) {
+            col.addView(section("Balados"))
+            col.addView(card(
+                Switch(this).apply {
+                    text = "Enchaîner les épisodes"; setTextColor(Ui.TEXT); textSize = 15f; typeface = Ui.bold; isChecked = prefs.autoNext; setPadding(dp(16), dp(14), dp(16), dp(4))
+                    setOnCheckedChangeListener { _, on -> prefs.autoNext = on }
+                },
+                label("À la fin d'un épisode, le suivant plus récent que tu n'as pas écouté démarre, puis on redescend vers les plus vieux. La page d'un balado permet d'inverser l'ordre.", 12.5f, Ui.MUTED)
+                    .apply { setPadding(dp(16), 0, dp(16), dp(14)); setLineSpacing(0f, 1.15f) },
+            ))
+        }
+
         // --- Accès libre (freeleech, événements)
         if (prefs.vodToken != null && !prefs.kids) {
             col.addView(section("Accès libre"))

@@ -133,6 +133,10 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
     private var signature: String? = null
     private var shownBig: Boolean? = null
     private var job: Job? = null
+    /** Les rangées d'écoute (accueil principal seulement, jamais sur un profil enfant). */
+    private var listening: Listening? = null
+    private var listenJob: Job? = null
+    private var shownHome: VodHome? = null
 
     /** Le haut des sections XXX et Enfants : leur nom, puis les catégories, « Tout voir » et la recherche. */
     private fun sectionHeader(): View {
@@ -211,7 +215,25 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
     override fun scrollOffset() = scroller.scrollY
     override fun scrollToTop() { scroller.smoothScrollTo(0, 0) }
 
+    /** Chargées à part : un site pas encore à jour ou une panne ne retient pas le catalogue. */
+    private fun loadListening(token: String) {
+        if (xxx || kids || Prefs(act).kids || listenJob?.isActive == true) return
+        listenJob = act.lifecycleScope.launch {
+            try {
+                val found = VodApi.listening(token)
+                if (found.signature == listening?.signature) return@launch
+                listening = found
+                shownHome?.let { signature = ""; render(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Journal.log("accueil (écoute) : " + e.message)
+            }
+        }
+    }
+
     override fun onShow() {
+        Prefs(act).vodToken?.let { loadListening(it) }
         // Un chargement en cours se termine : le relancer l'annulerait pour rien.
         if (job?.isActive == true) return
         if (signature != null && shownBig == Prefs(act).bigPosters && System.currentTimeMillis() - loadedAt < 60_000) return
@@ -249,6 +271,7 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
         if (next == signature) return
         val first = signature == null
         signature = next
+        shownHome = home
         shownBig = big
         billboard?.let { b ->
             b.fit(big)
@@ -281,6 +304,13 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
             if (i == 0) firstRail = v
             col.addView(v)
             if (first && i < 3) v.riseIn(90L * i + 60, 30)
+            // « Continuer à écouter » vient tout de suite après la première rangée.
+            if (i == 0) listening?.resume?.takeIf { it.isNotEmpty() }?.let { col.addView(act.listenRow("Continuer à écouter", it)) }
+        }
+        listening?.let { l ->
+            if (rails.isEmpty() && l.resume.isNotEmpty()) col.addView(act.listenRow("Continuer à écouter", l.resume))
+            if (l.forYou.isNotEmpty()) col.addView(act.listenRow("Pour toi à écouter", l.forYou))
+            if (l.popular.isNotEmpty()) col.addView(act.listenRow("Populaires au Québec", l.popular))
         }
         col.addView(View(act), LinearLayout.LayoutParams(1, if (board != null) (act.screenH() * (if (big) 0.36f else 0.42f)).toInt() else act.dp(28)))
         rails.firstOrNull()?.items?.firstOrNull()?.let { board?.show(it) }

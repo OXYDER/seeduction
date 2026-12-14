@@ -157,6 +157,16 @@ class Prefs(ctx: Context) {
         get() = p.getStringSet("skippedNeeds", emptySet())?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("skippedNeeds", v).apply() }
 
+    /** Balados : à la fin d'un épisode, enchaîner le suivant (activé par défaut). */
+    var autoNext: Boolean
+        get() = p.getBoolean("autoNext", true)
+        set(v) { p.edit().putBoolean("autoNext", v).apply() }
+
+    /** Les balados qu'on remonte vers les épisodes plus anciens au lieu d'aller vers les plus récents. */
+    var olderShows: Set<String>
+        get() = p.getStringSet("olderShows", emptySet())?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("olderShows", v).apply() }
+
     var wifiOnlySeed: Boolean
         get() = p.getBoolean("wifiOnlySeed", true)
         set(v) { p.edit().putBoolean("wifiOnlySeed", v).apply() }

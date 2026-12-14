@@ -552,6 +552,23 @@ class VodHomeActivity : AppCompatActivity() {
 
     private fun radios(): RadioScreen = (screen("radio") as AudioScreen).content as RadioScreen
 
+    /** Une carte des rangées d'écoute de l'accueil : la radio et l'épisode partent tout de suite ; un balado ouvre sa page. */
+    fun listen(item: ListenItem) {
+        val station = item.station
+        val episode = item.episode
+        val show = item.show
+        when {
+            station != null -> RadioService.play(this, station)
+            episode != null && episode.video -> startActivity(PodcastVideoActivity.intent(this, episode))
+            episode != null -> if (RadioService.episode?.id == episode.id) RadioService.toggle(this) else RadioService.playEpisode(this, episode)
+            show != null -> {
+                select("balados")
+                val target = (screen("balados") as AudioScreen).content as PodcastScreen
+                target.view.post { target.openShow(show.id) }
+            }
+        }
+    }
+
     fun select(key: String) {
         val content = holder ?: return
         if (key == "xxx" && !AdultGate.isOpen) { askAdultPin { select("xxx") }; return }
