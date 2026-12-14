@@ -124,7 +124,7 @@ export class PodcastsAdminController {
 
   @Post('sync')
   run(@Body() body: { kind?: string; value?: string }) {
-    const job: PodcastJob = body?.kind === 'one' ? { kind: 'one', value: String(body.value ?? '') } : body?.kind === 'discover' ? { kind: 'discover' } : body?.kind === 'baladoquebec' ? { kind: 'baladoquebec' } : body?.kind === 'charts' ? { kind: 'charts' } : { kind: 'refresh', all: true };
+    const job: PodcastJob = body?.kind === 'one' ? { kind: 'one', value: String(body.value ?? '') } : body?.kind === 'discover' ? { kind: 'discover' } : body?.kind === 'baladoquebec' ? { kind: 'baladoquebec' } : body?.kind === 'charts' ? { kind: 'charts' } : body?.kind === 'list' ? { kind: 'list' } : { kind: 'refresh', all: true };
     return this.sync.request(job);
   }
 

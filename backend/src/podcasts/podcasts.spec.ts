@@ -278,6 +278,25 @@ describe('liste des créateurs', () => {
     await w.sync.listIfNew();
     expect(global.fetch).not.toHaveBeenCalled();
   });
+
+  it('reprend où elle s’est arrêtée quand Apple refuse', async () => {
+    const w = world();
+    w.store.podcastCreators = ['Nom Un', 'Nom Deux', 'Nom Trois', 'Nom Quatre', 'Nom Cinq', 'Nom Six'].join('\n');
+    const asked: string[] = [];
+    let refusing = true;
+    answers = (url) => {
+      const term = new URL(url).searchParams.get('term') ?? '';
+      asked.push(term);
+      return refusing && term !== 'Nom Un' ? response('', { status: 429 }) : response(JSON.stringify({ results: [] }));
+    };
+    expect((await w.sync.run({ kind: 'list' })).error).toContain('ligne 2 sur 6');
+    expect(await w.sync.listState()).toEqual({ done: false, next: 1, total: 6 });
+    refusing = false;
+    asked.length = 0;
+    await w.sync.listIfNew();
+    expect(asked).toEqual(['Nom Deux', 'Nom Trois', 'Nom Quatre', 'Nom Cinq', 'Nom Six']);
+    expect(await w.sync.listState()).toEqual({ done: true, next: 0, total: 6 });
+  });
 });
 
 // ------------------------------------------------------------------ Seeduction TV et Admin

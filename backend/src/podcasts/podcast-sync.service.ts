@@ -58,6 +58,8 @@ export class PodcastSyncService implements OnApplicationBootstrap {
       await this.run({ kind: (await this.index.configured()) ? 'discover' : 'list' });
       await this.run({ kind: 'charts' });
     }
+    // Les autres nuits, une liste restée en plan est terminée.
+    if (!monday) await this.listIfNew();
     await this.run({ kind: 'refresh', all: monday });
   }
 
@@ -80,6 +82,15 @@ export class PodcastSyncService implements OnApplicationBootstrap {
   /** La liste des créateurs et balados d'ici : celle de l'équipe, sinon celle de départ. */
   async list(): Promise<string> {
     return (await this.settings.get<string>('podcastCreators')) ?? QC_LIST;
+  }
+
+  /** Où en est la recherche de la liste : finie, ou à reprendre à la ligne `next` (0 : depuis le début). */
+  async listState(): Promise<{ done: boolean; next: number; total: number }> {
+    const text = await this.list();
+    const hash = hashId(text), total = parseList(text).length;
+    const done = (await this.settings.get<string>('podcastCreatorsDone')) === hash;
+    const at = await this.settings.get<{ hash: string; next: number }>('podcastCreatorsAt');
+    return { done, next: at?.hash === hash && at.next < total ? at.next : 0, total };
   }
 
   async saveList(text: unknown): Promise<{ entries: number; running: boolean }> {
@@ -178,22 +189,36 @@ export class PodcastSyncService implements OnApplicationBootstrap {
     const text = await this.list();
     const entries = parseList(text);
     const useIndex = await this.index.configured();
+    // Interrompue (redémarrage, Apple qui refuse), la recherche reprend à la ligne où elle en était.
+    const hash = hashId(text);
+    const from = (await this.listState()).next;
     let failed = 0;
-    for (const [i, entry] of entries.entries()) {
+    for (let i = from; i < entries.length; i++) {
+      const entry = entries[i];
       this.step(`Liste d’ici, ${i + 1} sur ${entries.length} : « ${entry.name} »`);
-      if (i) await new Promise((r) => setTimeout(r, this.applePause));
+      if (i > from) await new Promise((r) => setTimeout(r, this.applePause));
+      if (!failed && i % 5 === 0) await this.settings.set('podcastCreatorsAt', { hash, next: i });
       const found: (Show | null)[] = [];
       if (useIndex) {
         try { found.push(...((await this.index.get('/search/byterm', { q: entry.name, max: 40 })).feeds ?? []).map(showOf)); }
         catch { /* il reste Apple */ }
       }
       try { found.push(...(await searchApple(entry.name)).map(showOfApple)); failed = 0; }
-      catch (e) { if (++failed > 2) throw e; continue; }
+      catch (e: any) {
+        if (++failed > 2) {
+          const next = Math.max(from, i - 2);
+          await this.settings.set('podcastCreatorsAt', { hash, next });
+          throw new Error(`Apple ne répond plus : arrêt à la ligne ${next + 1} sur ${entries.length}, la recherche reprendra là. (${e?.message ?? e})`);
+        }
+        // Souvent un « trop de demandes » : on laisse passer un moment.
+        await new Promise((r) => setTimeout(r, this.applePause * 6));
+      }
       for (const show of found) {
         if (show && inList(show, entry)) await this.adopt(show, done);
       }
     }
-    await this.settings.set('podcastCreatorsDone', hashId(text));
+    await this.settings.set('podcastCreatorsDone', hash);
+    await this.settings.set('podcastCreatorsAt', { hash, next: 0 });
   }
 
   /** Un balado de la liste : il entre au répertoire au besoin, et il est d'ici, sauf si l'équipe a tranché autrement. */

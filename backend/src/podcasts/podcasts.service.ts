@@ -271,7 +271,7 @@ export class PodcastsService {
       this.prisma.podcastEpisode.count(),
       this.sync.last(),
     ]);
-    return { configured, running: this.sync.running, last, total, quebec, hidden, offline, manual, guesses, waiting, episodes, categories: PODCAST_CATEGORIES };
+    return { configured, running: this.sync.running, list: await this.sync.listState(), last, total, quebec, hidden, offline, manual, guesses, waiting, episodes, categories: PODCAST_CATEGORIES };
   }
 
   async adminList(filters: PodcastFilters) {

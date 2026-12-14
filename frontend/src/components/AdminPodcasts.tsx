@@ -7,7 +7,7 @@ interface Show {
   hidden: boolean; offline: boolean; locked: string[];
 }
 interface Status {
-  configured: boolean; running: { job: string; step: string; startedAt: string } | null;
+  configured: boolean; running: { job: string; step: string; startedAt: string } | null; list?: { done: boolean; next: number; total: number };
   last: { finishedAt: string; job: string; added: number; episodes: number; offline: number; checked: number; error: string | null } | null;
   total: number; quebec: number; hidden: number; offline: number; manual: number; guesses: number; waiting: number; episodes: number; categories: string[];
 }
@@ -245,6 +245,9 @@ export default function AdminPodcasts() {
             : `${n(status.last.added)} balados ajoutés, ${n(status.last.episodes)} nouveaux épisodes, ${n(status.last.offline)} mis de côté`}</div>}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button type="button" disabled={busy || !status.configured} onClick={() => sync({ kind: 'discover' })}>Chercher de nouveaux balados québécois</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => sync({ kind: 'list' })}>
+            {status.list && !status.list.done && status.list.next > 0 ? `Reprendre la liste d’ici (ligne ${n(status.list.next + 1)} sur ${n(status.list.total)})` : 'Chercher la liste d’ici'}
+          </button>
           <button type="button" className="secondary" disabled={busy} onClick={() => sync({ kind: 'baladoquebec' })}>Importer depuis BaladoQuébec</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => sync({ kind: 'charts' })}>Relire les palmarès</button>
           <button type="button" className="secondary" disabled={busy || !status.total} onClick={() => sync({ kind: 'refresh' })}>Vérifier tous les épisodes et les liens</button>
