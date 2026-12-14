@@ -6,6 +6,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Le spectre de la radio et des balados (Android l'exige même pour lire son propre son) : demandé seulement quand on l'active ; rien n'est enregistré. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Test de connexion : Wi-Fi 2,4 ou 5 GHz, force du signal et vitesse du lien -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -70,6 +73,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".VodTitleActivity" android:exported="false" />
+        <activity android:name=".ListenActivity" android:exported="false" />
         <activity android:name=".VodListActivity" android:exported="false" />
         <activity android:name=".AfterActivity" android:exported="false" />
         <activity android:name=".VodSettingsActivity" android:exported="false" />

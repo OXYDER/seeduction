@@ -158,6 +158,14 @@ class Prefs(ctx: Context) {
         set(v) { p.edit().putStringSet("skippedNeeds", v).apply() }
 
     /** La ville choisie pour voir les radios les plus proches en premier ; elle n'est envoyée qu'avec la demande de la liste. */
+    /** Les réglages de l'égaliseur (voir EqSettings) et l'effet choisi pour le spectre. */
+    var equalizer: String?
+        get() = p.getString("equalizer", null)
+        set(v) { p.edit().putString("equalizer", v).apply() }
+    var spectrumEffect: Int
+        get() = p.getInt("spectrumEffect", 0)
+        set(v) { p.edit().putInt("spectrumEffect", v).apply() }
+
     var radioCity: String?
         get() = p.getString("radioCity", null)
         set(v) { p.edit().putString("radioCity", v).apply() }

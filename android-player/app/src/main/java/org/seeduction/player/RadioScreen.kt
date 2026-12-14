@@ -331,7 +331,6 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
             val s = items[position]
             artwork(act, holder.art, s.logo, s.name, 52, light = true)
             holder.name.text = s.name
-            holder.line.text = stationLine(s)
             holder.box.setOnClickListener { if (RadioService.station?.id == s.id) RadioService.toggle(act) else RadioService.play(act, s) }
             holder.box.setOnLongClickListener { toggleFavorite(s); true }
             state(holder, s)
@@ -344,6 +343,8 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
 
         private fun state(holder: Row, s: RadioStation) {
             val on = RadioService.station?.id == s.id
+            val song = if (on && RadioService.state == RadioState.PLAYING) RadioService.onAir.song else null
+            holder.line.text = song?.let { "♪ " + songLine(it) } ?: stationLine(s)
             holder.name.setTextColor(if (on) Ui.GOLD2 else Ui.TEXT)
             holder.box.background = roundRect(Fx.alpha(Ui.SURFACE, if (on) 1f else 0.72f), act.dpf(10f), if (on) Ui.GOLD2 else Ui.LINE, act.dp(1))
             holder.star.visibility = if (s.id in favorites) View.VISIBLE else View.GONE

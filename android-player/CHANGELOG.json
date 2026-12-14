@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.31.0",
+    "date": "2026-12-14",
+    "notes": [
+      "Radios : la chanson et l'artiste en direct (ou le nom de l'émission) quand la station les publie, avec les dernières chansons jouées.",
+      "Spectre du son avec six effets : touche le titre dans la barre d'écoute ou le bouton ≋.",
+      "Égaliseur pour la radio et les balados : préréglages ou dix bandes."
+    ]
+  },
+  {
     "version": "1.30.0",
     "date": "2026-12-13",
     "notes": [

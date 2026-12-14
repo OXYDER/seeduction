@@ -29,6 +29,7 @@ import androidx.core.content.ContextCompat
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.interfaces.IMedia
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,8 @@ class RadioService : Service() {
         private const val SEEK = "seek"
         private const val BACK = "back"
         private const val FORWARD = "forward"
+        private const val EQUALIZE = "equalize"
+        private const val ASK_EVERY = 20_000L
         const val BACK_MS = -15_000L
         const val FORWARD_MS = 30_000L
         private const val SAVE_EVERY = 60_000L
@@ -70,6 +73,22 @@ class RadioService : Service() {
             private set
         @Volatile var length = 0L
             private set
+        /** Ce qui joue sur la station : la chanson, l'émission, les dernières chansons. */
+        @Volatile var onAir = OnAir()
+            private set
+        private var audioId = 0
+
+        /** La session audio de l'écoute : le spectre s'y branche, et n'entend que ce son-là. */
+        @Synchronized fun audioSession(c: Context): Int {
+            if (audioId <= 0) audioId = (c.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
+            return audioId
+        }
+
+        /** L'égaliseur vient de changer : on l'applique à ce qui joue. */
+        fun equalize(c: Context) {
+            if (active) c.startService(Intent(c, RadioService::class.java).setAction(EQUALIZE))
+        }
+
         /** Une radio ou un balado joue ou se connecte : on ne lance pas de bande-annonce par-dessus. */
         val active: Boolean get() = state == RadioState.LOADING || state == RadioState.PLAYING
 
@@ -83,7 +102,7 @@ class RadioService : Service() {
         fun play(c: Context, s: RadioStation) {
             if (!playableStream(s.url)) return
             remember(c)
-            episode = null; station = s
+            episode = null; station = s; onAir = OnAir()
             launch(c)
             // Retenu pour « Continuer à écouter » : une fois par station mise, jamais pendant l'écoute.
             val token = Prefs(c).vodToken ?: return
@@ -97,7 +116,7 @@ class RadioService : Service() {
         fun playEpisode(c: Context, e: PodcastEpisode) {
             if (!playableStream(e.url)) return
             remember(c)
-            station = null; episode = e
+            station = null; episode = e; onAir = OnAir()
             val heard = PodcastMemory.of(c, e)
             position = resumeAt(heard.position, e.duration, heard.done) * 1000L
             length = (e.duration ?: 0) * 1000L
@@ -127,7 +146,7 @@ class RadioService : Service() {
         fun stop(c: Context) {
             if (station == null && episode == null) return
             remember(c)
-            station = null; episode = null; state = RadioState.IDLE; changed()
+            station = null; episode = null; state = RadioState.IDLE; onAir = OnAir(); changed()
             c.stopService(Intent(c, RadioService::class.java))
         }
 
@@ -150,6 +169,34 @@ class RadioService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var airOf: String? = null // la station à laquelle se rapporte ce qui suit
+    private var fromSite = OnAir() // ce que le site a trouvé chez le diffuseur
+    private var fromStream: Song? = null // le titre glissé dans la diffusion
+    private var streamText: String? = null
+    private var heard = emptyList<Song>()
+    private var misses = 0
+
+    /** Tant qu'une station joue, on demande au site ce qui passe. */
+    private val askSite = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            val s = station ?: return
+            if (state != RadioState.PLAYING) return
+            main.postDelayed(this, ASK_EVERY)
+            val token = Prefs(this@RadioService).vodToken ?: return
+            scope.launch {
+                val found = try { VodApi.radioNow(token, s.id) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { null }
+                main.post {
+                    if (station?.id != s.id) return@post
+                    // Un raté passager ne fait pas disparaître le titre ; trois de suite, si.
+                    if (found != null) { fromSite = found; misses = 0 } else if (++misses >= 3) fromSite = OnAir()
+                    refreshAir()
+                }
+            }
+        }
+    }
 
     private val onFocus = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -198,6 +245,7 @@ class RadioService : Service() {
             PLAY -> { retries = 0; lostAt = 0L; start() }
             TOGGLE -> if (active) pause(false) else resume()
             SEEK -> { player?.time = position; show(); remember(this) }
+            EQUALIZE -> player?.let { equalizeNow(it) }
             BACK -> seek(this, BACK_MS)
             FORWARD -> seek(this, FORWARD_MS)
         }
@@ -219,14 +267,18 @@ class RadioService : Service() {
         set(RadioState.LOADING)
         wake?.acquire(12 * 3600_000L); wifi?.acquire()
         try {
-            val lib = vlc ?: LibVLC(this, arrayListOf("--no-video", "--http-reconnect", "--network-caching=3000")).also { vlc = it }
+            val options = arrayListOf("--no-video", "--http-reconnect", "--network-caching=3000")
+            audioSession(this).takeIf { it > 0 }?.let { options.add("--audiotrack-session-id=$it") }
+            val lib = vlc ?: LibVLC(this, options).also { vlc = it }
             val p = MediaPlayer(lib)
+            p.setAudioOutput("android_audiotrack") // la sortie qui respecte la session audio, donc le spectre
+            equalizeNow(p)
             player = p
             savedAt = SystemClock.elapsedRealtime()
             p.setEventListener { ev ->
                 if (p !== player) return@setEventListener
                 when (ev.type) {
-                    MediaPlayer.Event.Playing -> { if (station != null) retries = 0; set(RadioState.PLAYING) }
+                    MediaPlayer.Event.Playing -> { if (station != null) retries = 0; set(RadioState.PLAYING); if (station != null) main.post(askSite) }
                     MediaPlayer.Event.TimeChanged -> if (episode != null && ev.timeChanged > 0) tick(ev.timeChanged)
                     MediaPlayer.Event.LengthChanged -> if (episode != null && ev.lengthChanged > 0) { length = ev.lengthChanged; main.post { if (player === p) show() } }
                     MediaPlayer.Event.EncounteredError -> main.post { lost(p) }
@@ -237,6 +289,18 @@ class RadioService : Service() {
             val kept = e?.let { PodcastDownloads.fileOf(this, it.id) }
             val media = Media(lib, if (kept != null) Uri.fromFile(kept) else Uri.parse(url))
             media.addOption(":no-video")
+            if (s != null) {
+                if (airOf != s.id) { airOf = s.id; fromSite = OnAir(); heard = emptyList(); misses = 0 }
+                fromStream = null; streamText = null
+                media.setEventListener { ev ->
+                    if (ev.type != IMedia.Event.MetaChanged || p !== player) return@setEventListener
+                    val raw = media.getMeta(IMedia.Meta.NowPlaying)
+                    if (raw == streamText) return@setEventListener
+                    streamText = raw
+                    fromStream = icySong(raw, s.name, System.currentTimeMillis())
+                    refreshAir()
+                }
+            }
             if (e != null && position > 0) media.addOption(":start-time=${position / 1000}")
             p.media = media
             media.release()
@@ -244,6 +308,31 @@ class RadioService : Service() {
         } catch (ex: Exception) {
             Journal.log("écoute : " + ex.message)
             set(RadioState.ERROR); rest()
+        }
+    }
+
+    /** Réunit ce que disent le site et la diffusion ; l'affichage ne bouge que si quelque chose a changé. */
+    private fun refreshAir() {
+        if (station == null) return
+        val now = System.currentTimeMillis()
+        val song = (fromSite.song ?: fromStream)?.let { if (it.at > 0) it else it.copy(at = now) }
+        heard = mergeHeard(heard, fromSite.recent + listOfNotNull(song))
+        val current = song?.let { s -> heard.firstOrNull { songKey(it) == songKey(s) } ?: s }
+        val next = OnAir(current, fromSite.show, heard.filter { current == null || songKey(it) != songKey(current) })
+        if (next == onAir) return
+        onAir = next
+        show(); changed()
+    }
+
+    private fun equalizeNow(p: MediaPlayer) {
+        try {
+            val settings = EqSettings.decode(Prefs(this).equalizer)
+            p.setEqualizer(if (!settings.on) null else MediaPlayer.Equalizer.create().apply {
+                setPreAmp(settings.preamp)
+                settings.bands.take(MediaPlayer.Equalizer.getBandCount()).forEachIndexed { i, v -> setAmp(i, v) }
+            })
+        } catch (e: Exception) {
+            Journal.log("égaliseur : " + e.message)
         }
     }
 
@@ -357,13 +446,18 @@ class RadioService : Service() {
         val e = episode
         val playing = active
         val title = s?.name ?: e?.title ?: "Radio"
+        val air = if (s != null && state == RadioState.PLAYING) onAir else OnAir()
         val text = when (state) {
             RadioState.LOADING -> if (e == null) "Connexion à la station…" else "Chargement de l'épisode…"
             RadioState.ERROR -> if (e == null) "La station ne répond pas" else "Impossible de lire l'épisode"
             RadioState.PAUSED -> "En pause" + if (e == null) "" else " · " + e.showTitle
-            else -> s?.let { stationLine(it) } ?: e?.showTitle ?: "Radio"
+            else -> s?.let { air.song?.let(::songLine) ?: air.show ?: stationLine(it) } ?: e?.showTitle ?: "Radio"
         }
-        val metadata = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, text)
+        // Montre, voiture, écran verrouillé : la chanson en titre quand on la connaît.
+        val playingSong = air.song
+        val metadata = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, playingSong?.title ?: title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, if (playingSong == null) text else listOf(playingSong.artist, title).filter { it.isNotEmpty() }.joinToString(" · "))
         if (e != null && length > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, length)
         session?.setMetadata(metadata.build())
         var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP

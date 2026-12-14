@@ -678,7 +678,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
     {
       title: 'La radio dans Seeduction TV',
       slug: 'guide-radio',
-      keywords: 'radio, radios, stations, fm, am, internet, québec, musique, écouter, favoris, fréquence, indicatif, genres, pays, écran éteint, arrière-plan',
+      keywords: 'radio, radios, stations, fm, am, internet, québec, musique, écouter, favoris, fréquence, indicatif, genres, pays, écran éteint, arrière-plan, chanson, ce qui joue, titre, artiste, émission, égaliseur, equalizer, spectre, visualisation',
       content:
         `La radio dans Seeduction TV\n` +
         `L'onglet [b]Radios[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les stations du monde entier, le Québec d'abord. Les [url=/wiki/guide-balados]balados[/url] ont leur propre onglet. Avant la version 1.27, les radios sont dans l'onglet « Radio » ou « Audio ».\n` +
@@ -696,6 +696,16 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Un appui[/b] sur une station la fait jouer ; la barre « à l'écoute » permet de mettre en pause ou d'arrêter. Elle reste affichée pendant que tu parcours les autres sections.\n` +
         `• [b]La radio continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (pause, arrêter). Elle se tait dès qu'une vidéo démarre.\n` +
         `• [b]Favoris[/b] : un appui long sur une station (ou l'étoile de la barre) la garde dans « ★ Favoris ». Chaque profil a les siens.\n` +
+        `\n` +
+        `[b]Ce qui joue (version 1.31)[/b]\n` +
+        `• La barre, la notification et la montre ou la voiture affichent [b]la chanson et l'artiste[/b] quand la station les publie. Sinon, le nom de l'émission quand il est connu.\n` +
+        `• Les [b]dernières chansons[/b] sont dans « Lecture en cours » (touche le titre dans la barre, ou le bouton ≋).\n` +
+        `• Toutes les stations ne publient pas ces informations, surtout les radios parlées : dans ce cas, la ville et le genre restent affichés.\n` +
+        `\n` +
+        `[b]Spectre et égaliseur (version 1.31)[/b]\n` +
+        `• Dans « Lecture en cours » : six effets de spectre (barres, miroir, cercle, vague, DEL, oscillo) ; un appui sur le dessin passe au suivant.\n` +
+        `• [b]Égaliseur[/b] : les préréglages de VLC ou dix bandes à ton goût. Il vaut pour la radio et les balados audio.\n` +
+        `• Pour dessiner le spectre, Android demande l'autorisation « micro ». L'application ne lit que son propre son : rien n'est enregistré ni envoyé. Tu peux refuser, tout le reste fonctionne.\n` +
         `\n` +
         `[b]Bon à savoir[/b]\n` +
         `• Les stations viennent d'une base communautaire ; au Canada, les fréquences viennent de la base officielle du gouvernement. La liste se met à jour chaque lundi.\n` +
@@ -720,6 +730,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Un appui[/b] sur un balado montre ses épisodes, les plus récents en haut ; un appui sur un épisode le fait jouer.\n` +
         `• [b]La barre « à l'écoute »[/b] reste affichée pendant que tu parcours les autres sections : pause, recul, avance ou arrêt sans revenir aux balados.\n` +
         `• [b]L'écoute continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (reculer de 15 secondes, pause, avancer de 30, arrêter).\n` +
+        `• [b]Spectre et égaliseur[/b] (version 1.31) : le bouton ≋ de la barre, comme pour la [url=/wiki/guide-radio]radio[/url].\n` +
         `• [b]Les balados filmés[/b] jouent en plein écran. À la télécommande : OK met en pause, les flèches reculent ou avancent.\n` +
         `• [b]Reprise[/b] : chaque profil retrouve l'épisode où il l'a laissé. Dans « ▶ Reprendre », un appui long retire un épisode.\n` +
         `• [b]Balados favoris[/b] : un appui long sur un balado le garde dans « ★ Favoris » (ou l'en retire), comme pour les stations. Le bouton « Favori » de sa page fait la même chose.\n` +

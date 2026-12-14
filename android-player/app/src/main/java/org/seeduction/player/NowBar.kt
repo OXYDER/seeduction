@@ -1,6 +1,7 @@
 package org.seeduction.player
 
 import android.app.Activity
+import android.content.Intent
 import android.content.Context
 import android.graphics.Color
 import android.os.Handler
@@ -50,6 +51,8 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
     private val toggleIcon = act.icon(R.drawable.ic_pause, 22, Ui.INK)
     private val toggle = button(toggleIcon, "Pause ou reprendre", gold = true) { RadioService.toggle(act) }
     private val forward = button(act.icon(R.drawable.ic_forward, 20, Ui.TEXT), "Avancer de 30 secondes") { RadioService.seek(act, RadioService.FORWARD_MS) }
+    private val soundIcon = act.label("≋", 22f, Ui.GOLD2)
+    private val soundButton = button(soundIcon, "Spectre et égaliseur") { open() }
     private val close = button(act.icon(R.drawable.ic_close, 20, Ui.TEXT), "Arrêter l'écoute") { RadioService.stop(act) }
 
     private val main = Handler(Looper.getMainLooper())
@@ -63,12 +66,19 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
         background = roundRect(Fx.alpha(Ui.SURFACE, 0.98f), act.dpf(12f), Fx.alpha(Ui.GOLD, 0.45f), act.dp(1))
         setPadding(act.dp(10), act.dp(7), act.dp(8), act.dp(7))
         addView(art, LayoutParams(act.dp(44), act.dp(44)))
+        art.setOnClickListener { open() }
         addView(LinearLayout(act).apply {
             orientation = VERTICAL; setPadding(act.dp(10), 0, act.dp(6), 0)
+            // Toucher le titre ouvre « Lecture en cours » : ce qui joue, le spectre et l'égaliseur.
+            isClickable = true; isFocusable = true; contentDescription = "Ouvrir la lecture en cours"
+            setOnClickListener { open() }
+            tvFocus(8f, 1.02f)
             addView(name); addView(line); addView(progress, LayoutParams(MATCH, act.dp(3)).apply { topMargin = act.dp(3) })
         }, LayoutParams(0, WRAP, 1f))
-        listOf(starButton, back, toggle, forward, close).forEach { addView(it, LayoutParams(act.dp(40), act.dp(40)).apply { marginStart = act.dp(5) }) }
+        listOf(starButton, back, toggle, forward, soundButton, close).forEach { addView(it, LayoutParams(act.dp(40), act.dp(40)).apply { marginStart = act.dp(5) }) }
     }
+
+    private fun open() = act.startActivity(Intent(act, ListenActivity::class.java))
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -101,7 +111,7 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
             RadioState.ERROR -> if (e == null) "La station ne répond pas. Appuie sur lecture pour réessayer." else "Impossible de lire l'épisode. Appuie sur lecture pour réessayer."
             else -> null
         }
-        line.text = status ?: if (s != null) (if (RadioService.state == RadioState.PAUSED) "En pause" else stationLine(s)) else line.text
+        line.text = status ?: if (s != null) (if (RadioService.state == RadioState.PAUSED) "En pause" else onAirLine(s)) else line.text
         toggleIcon.setImageResource(if (RadioService.active) R.drawable.ic_pause else R.drawable.ic_play)
         val favorite = starred()
         starButton.visibility = if (favorite == null) View.GONE else View.VISIBLE
@@ -109,6 +119,8 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
         listOf(back, forward, progress).forEach { it.visibility = if (e == null) View.GONE else View.VISIBLE }
         if (e != null && status == null) position()
     }
+
+    private fun onAirLine(s: RadioStation): String = RadioService.onAir.song?.let { "♪ " + songLine(it) } ?: RadioService.onAir.show ?: stationLine(s)
 
     private fun position() {
         val e = RadioService.episode ?: return

@@ -421,6 +421,19 @@ object VodApi {
             objectsOf(o.optJSONArray("news"), ::listenItemOf))
     }
 
+    /** Ce qui joue sur la station en ce moment, selon ce que son diffuseur publie. */
+    suspend fun radioNow(token: String, id: String): OnAir = withContext(Dispatchers.IO) {
+        val o = call("/radio/now/" + SiteApi.enc(id), token, timeoutMs = 12000)
+        fun song(j: JSONObject?): Song? {
+            val title = j?.optString("title").orEmpty()
+            if (j == null || title.isEmpty()) return null
+            return Song(title, if (j.isNull("artist")) "" else j.optString("artist"), j.optLong("at", 0L))
+        }
+        val list = o.optJSONArray("recent")
+        OnAir(song(o.optJSONObject("song")), if (o.isNull("show")) null else o.optString("show").ifEmpty { null },
+            (0 until (list?.length() ?: 0)).mapNotNull { song(list!!.optJSONObject(it)) })
+    }
+
     suspend fun radioListened(token: String, id: String) {
         withContext(Dispatchers.IO) { call("/radio/listened/" + SiteApi.enc(id), token, "POST") }
     }
