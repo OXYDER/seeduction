@@ -16,6 +16,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,13 +32,14 @@ private const val QUEBEC = "qc"
 private const val ALL = ""
 private const val FAVORITES = "favorites"
 private const val RESUME = "resume"
+private const val DOWNLOADED = "downloaded"
 private val KINDS = listOf(null to "Audio et vidéo", "audio" to "Audio", "video" to "Vidéo")
 
 /** Une carte de la grille : un balado du répertoire (`id`) ou un résultat de la recherche mondiale (`piId`). */
 private class Card(val id: String?, val piId: Int, val title: String, val line: String, val image: String?)
 
 /**
- * L'onglet Balados : le Québec d'abord, tous les balados du répertoire, les favoris et « Reprendre » ; recherche (au répertoire, ou partout
+ * L'onglet Balados : le Québec d'abord, tous les balados du répertoire, les favoris, « Reprendre » et « Téléchargés » (utilisable hors ligne) ; recherche (au répertoire, ou partout
  * dans le monde). Un appui ouvre le balado et ses épisodes ; un épisode audio joue en arrière-plan, un épisode vidéo en plein écran.
  */
 class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
@@ -111,7 +113,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         addView(detailVeil, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
-    private val places = listOf(QUEBEC to "Québec", ALL to "Tous", FAVORITES to "★ Favoris", RESUME to "▶ Reprendre")
+    private val places = listOf(QUEBEC to "Québec", ALL to "Tous", FAVORITES to "★ Favoris", RESUME to "▶ Reprendre", DOWNLOADED to "⬇ Téléchargés")
     private val placeChips = places.map { (key, name) -> act.chip(name, key == QUEBEC) { if (place != key || world) { place = key; world = false; reload() } } }
     private val categoryChip = act.chip("Catégorie", false, withArrow = true) { pickCategory() }
     private val kindChip = act.chip("Audio et vidéo", false, withArrow = true) { pickKind() }
@@ -132,7 +134,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     delay(if (world) 800 else 450)
                     query = text
                     if (text.length < 2) world = false
-                    if (place == RESUME) place = ALL
+                    if (place == RESUME || place == DOWNLOADED) place = ALL
                     reload()
                 }
             }
@@ -161,14 +163,18 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     }
 
     private val watcher: () -> Unit = { refreshRows() }
+    /** Un téléchargement avance, finit ou s'efface : les boutons suivent, et la liste « Téléchargés » aussi. */
+    private val downloads: () -> Unit = {
+        if (openId == null && place == DOWNLOADED && !world && PodcastDownloads.shelf(act).list().map { it.episode.id } != resume.map { it.id }) reload() else refreshRows()
+    }
     private val windowFocus = ViewTreeObserver.OnWindowFocusChangeListener { has -> if (has) refreshRows() } // au retour d'une vidéo
 
     override val view: View = FrameLayout(act).apply {
         addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
         addView(detail, FrameLayout.LayoutParams(MATCH, MATCH))
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { RadioService.watch(watcher); v.viewTreeObserver.addOnWindowFocusChangeListener(windowFocus) }
-            override fun onViewDetachedFromWindow(v: View) { RadioService.unwatch(watcher); v.viewTreeObserver.removeOnWindowFocusChangeListener(windowFocus) }
+            override fun onViewAttachedToWindow(v: View) { RadioService.watch(watcher); PodcastDownloads.watch(downloads); v.viewTreeObserver.addOnWindowFocusChangeListener(windowFocus) }
+            override fun onViewDetachedFromWindow(v: View) { RadioService.unwatch(watcher); PodcastDownloads.unwatch(downloads); v.viewTreeObserver.removeOnWindowFocusChangeListener(windowFocus) }
         })
     }
 
@@ -177,8 +183,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private fun shownList(): RecyclerView = if (openId != null) detailList else if (resumeList.visibility == View.VISIBLE) resumeList else grid
 
     override fun onShow() {
-        if (home == null) { if (homeJob?.isActive != true) loadHome(); return }
-        if (openId == null && place == RESUME) reload() else refreshRows()
+        if (home == null && place != DOWNLOADED) { if (homeJob?.isActive != true) loadHome(); return }
+        if (openId == null && (place == RESUME || place == DOWNLOADED)) reload() else refreshRows()
     }
 
     override fun onBack(): Boolean {
@@ -209,28 +215,41 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             try {
                 val data = VodApi.podcastHome(token)
                 home = data
+                PodcastMemory.sync(act)
                 if (data.quebec == 0 && place == QUEBEC) place = ALL
                 reload()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failed(veil, e) { loadHome() }
+                // Pas de réseau, mais des épisodes sur l'appareil : on les montre.
+                if (e !is VodAuthException && PodcastDownloads.shelf(act).list().isNotEmpty()) {
+                    place = DOWNLOADED; world = false; reload()
+                    Toast.makeText(act, "Pas de connexion au site : voici tes épisodes téléchargés.", Toast.LENGTH_LONG).show()
+                } else failed(veil, e) { loadHome() }
             }
         }
     }
 
     /** Un filtre a changé : la liste repart du début. */
     private fun reload() {
-        if (home == null) return
+        // « Téléchargés » ne demande rien au site ; le reste attend sa réponse.
+        if (home == null && place != DOWNLOADED) { if (homeJob?.isActive != true) loadHome(); return }
         paintChips()
         listJob?.cancel()
         generation++
         cards.clear(); resume.clear(); page = 0; more = false; loading = false
         message.visibility = View.GONE
         shows.notifyDataSetChanged(); resumeRows.notifyDataSetChanged()
-        val resuming = place == RESUME && !world
+        val resuming = (place == RESUME || place == DOWNLOADED) && !world
         grid.visibility = if (resuming) View.GONE else View.VISIBLE
         resumeList.visibility = if (resuming) View.VISIBLE else View.GONE
+        if (place == DOWNLOADED && !world) {
+            resume.addAll(PodcastDownloads.shelf(act).list().map { it.episode })
+            resumeRows.notifyDataSetChanged()
+            cover(veil, null)
+            if (resume.isEmpty()) say("Aucun épisode sur cet appareil. Touche ⬇ à côté d'un épisode pour l'écouter sans connexion.")
+            return
+        }
         cover(veil, act.seedLoader(null, 84))
         loadPage()
     }
@@ -323,7 +342,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     }
 
     /** Un filtre de balados n'a pas de sens sur les épisodes à reprendre : on revient à la grille. */
-    private fun leaveResume() { if (place == RESUME) place = ALL; world = false }
+    private fun leaveResume() { if (place == RESUME || place == DOWNLOADED) place = ALL; world = false }
 
     // ------------------------------------------------------------------ la page d'un balado
 
@@ -360,7 +379,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         openId = null; open = null
         detail.visibility = View.GONE
         column.visibility = View.VISIBLE
-        if (place == FAVORITES || place == RESUME) reload() else refreshRows()
+        if (place == FAVORITES || place == RESUME || place == DOWNLOADED) reload() else refreshRows()
         focusBefore?.requestFocus()
     }
 
@@ -455,7 +474,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val star: View,
     ) : RecyclerView.ViewHolder(box)
 
-    private inner class EpisodeRow(val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView) : RecyclerView.ViewHolder(box)
+    private inner class EpisodeRow(val box: LinearLayout, val main: View, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val keep: TextView) : RecyclerView.ViewHolder(box)
 
     private inner class EpisodeRows(private val list: List<PodcastEpisode>, private val header: Boolean) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private val offset = if (header) 1 else 0
@@ -494,15 +513,24 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             val name = act.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
             val line = act.label("", 11f, Ui.MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, act.dp(2), 0, 0) }
             val about = act.label("", 11.5f, Ui.MUTED).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, act.dp(3), 0, 0) }
-            val box = LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(10), act.dp(9), act.dp(10), act.dp(9))
+            // Deux cibles côte à côte (écouter, télécharger) : à la télécommande, la flèche droite va au bouton.
+            val main = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(10), act.dp(9), act.dp(6), act.dp(9))
                 isClickable = true; isFocusable = true
                 tvFocus(10f, 1.02f)
             }
-            box.addView(art, LinearLayout.LayoutParams(act.dp(56), act.dp(56)).apply { rightMargin = act.dp(10) })
-            box.addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(line); addView(about) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            main.addView(art, LinearLayout.LayoutParams(act.dp(56), act.dp(56)).apply { rightMargin = act.dp(10) })
+            main.addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(line); addView(about) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            val keep = act.label("", 12f, Ui.TEXT, Ui.bold).apply {
+                gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                background = roundRect(Fx.alpha(Color.WHITE, 0.07f), act.dpf(22f), Fx.alpha(Color.WHITE, 0.12f), act.dp(1))
+                tvFocus(22f)
+            }
+            val box = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+            box.addView(main, LinearLayout.LayoutParams(0, WRAP, 1f))
+            box.addView(keep, LinearLayout.LayoutParams(act.dp(44), act.dp(44)).apply { marginEnd = act.dp(8) })
             box.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(act.dp(4), act.dp(3), act.dp(4), act.dp(3)) }
-            return EpisodeRow(box, art, name, line, about)
+            return EpisodeRow(box, main, art, name, line, about, keep)
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -515,8 +543,9 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             row.name.text = e.title
             row.about.text = if (header) e.description?.replace('\n', ' ') ?: "" else e.showTitle
             row.about.visibility = if (row.about.text.isEmpty()) View.GONE else View.VISIBLE
-            row.box.setOnClickListener { play(e) }
-            if (!header) row.box.setOnLongClickListener { forget(e); true }
+            row.main.setOnClickListener { play(e) }
+            if (!header) row.main.setOnLongClickListener { if (place == DOWNLOADED) askDelete(e) else forget(e); true }
+            row.keep.setOnClickListener { keep(e) }
             state(row, e)
         }
 
@@ -546,8 +575,41 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             val at = if (playing) (RadioService.position / 1000).toInt() else heard.position
             holder.name.setTextColor(if (playing) Ui.GOLD2 else if (heard.done) Ui.MUTED else Ui.TEXT)
             holder.box.background = roundRect(Fx.alpha(Ui.SURFACE, if (playing) 1f else 0.72f), act.dpf(10f), if (playing) Ui.GOLD2 else Ui.LINE, act.dp(1))
-            holder.line.text = episodeLine(dateLabel(e.date), e.duration, at, heard.done && !playing, e.video)
+            val kept = PodcastDownloads.shelf(act).get(e.id)
+            val progress = PodcastDownloads.progressOf(e.id)
+            holder.line.text = episodeLine(dateLabel(e.date), e.duration, at, heard.done && !playing, e.video) + (kept?.let { " · " + sizeText(it.bytes) } ?: "")
+            holder.keep.text = when {
+                progress == -1 -> "…"
+                progress != null -> "$progress %"
+                kept != null -> "✓"
+                else -> "⬇"
+            }
+            holder.keep.textSize = if (progress != null && progress >= 0) 10.5f else 17f
+            holder.keep.setTextColor(if (kept != null) Ui.GOLD2 else Ui.TEXT)
+            holder.keep.contentDescription = when {
+                progress != null -> "Annuler le téléchargement"
+                kept != null -> "Sur l'appareil : effacer"
+                else -> "Télécharger l'épisode"
+            }
         }
+    }
+
+    /** Le bouton d'un épisode : télécharger, annuler, ou effacer ce qui est sur l'appareil. */
+    private fun keep(e: PodcastEpisode) {
+        when {
+            PodcastDownloads.progressOf(e.id) != null -> PodcastDownloads.cancel(act, e.id)
+            PodcastDownloads.fileOf(act, e.id) != null -> askDelete(e)
+            else -> PodcastDownloads.request(act, e)
+        }
+    }
+
+    private fun askDelete(e: PodcastEpisode) {
+        AlertDialog.Builder(act).setTitle("Effacer le téléchargement ?").setMessage(e.title)
+            .setPositiveButton("Effacer") { _, _ ->
+                if (RadioService.episode?.id == e.id) RadioService.stop(act)
+                PodcastDownloads.delete(act, e.id)
+            }
+            .setNegativeButton("Garder", null).show()
     }
 
     /** Appui long dans « Reprendre » : l'épisode n'y revient plus. */

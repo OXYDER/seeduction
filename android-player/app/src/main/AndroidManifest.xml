@@ -119,6 +119,7 @@
 
         <service android:name=".TorrentService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".PodcastDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <service android:name=".ReachableService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Écoute des lectures lancées par le membre depuis le site (télécommande à distance)" />

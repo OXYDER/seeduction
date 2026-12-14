@@ -82,7 +82,8 @@ class PodcastVideoActivity : AppCompatActivity(), MediaController.MediaPlayerCon
         player = p
         p.attachViews(video, null, false, false)
         p.setEventListener { ev -> runOnUiThread { if (p === player) on(ev) } }
-        val media = Media(lib, Uri.parse(episode.url))
+        val kept = PodcastDownloads.fileOf(this, episode.id)
+        val media = Media(lib, if (kept != null) Uri.fromFile(kept) else Uri.parse(episode.url))
         media.setHWDecoderEnabled(true, false)
         if (position > 0) media.addOption(":start-time=${position / 1000}")
         p.media = media

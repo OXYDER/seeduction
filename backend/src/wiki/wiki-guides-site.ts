@@ -721,6 +721,11 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Reprise[/b] : chaque profil retrouve l'épisode où il l'a laissé. Dans « ▶ Reprendre », un appui long retire un épisode.\n` +
         `• [b]Favoris[/b] : ouvre un balado et touche « Favori ».\n` +
         `\n` +
+        `[b]Écouter sans connexion[/b]\n` +
+        `• [b]⬇ à côté d'un épisode[/b] le télécharge sur l'appareil (version 1.28). Le bouton montre l'avancement ; un appui pendant le transfert l'annule.\n` +
+        `• [b]⬇ Téléchargés[/b] donne tes épisodes, même sans Internet, avec la place qu'ils prennent. ✓ ou un appui long les efface.\n` +
+        `• La position prise hors ligne est envoyée au site à la prochaine connexion. Avec un compte famille, il faut être en ligne pour choisir le profil au démarrage.\n` +
+        `\n` +
         `[b]Bon à savoir[/b]\n` +
         `• Les balados sont repérés dans le répertoire ouvert Podcast Index et dans celui d'Apple ; les nouveaux épisodes sont relevés chaque nuit.\n` +
         `• Le repérage des balados québécois n'est pas parfait : s'il en manque un, ou s'il y en a un de trop, dis-le au [url=/support]Support[/url].\n` +

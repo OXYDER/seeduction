@@ -218,7 +218,9 @@ class RadioService : Service() {
                     MediaPlayer.Event.EndReached -> main.post { if (player === p && episode != null && reachedEnd(position, length)) finished() else lost(p) }
                 }
             }
-            val media = Media(lib, Uri.parse(url))
+            // Un épisode téléchargé se lit sur l'appareil, avec ou sans réseau.
+            val kept = e?.let { PodcastDownloads.fileOf(this, it.id) }
+            val media = Media(lib, if (kept != null) Uri.fromFile(kept) else Uri.parse(url))
             media.addOption(":no-video")
             if (e != null && position > 0) media.addOption(":start-time=${position / 1000}")
             p.media = media

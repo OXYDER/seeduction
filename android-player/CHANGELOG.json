@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.28.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Nouveau : télécharge les épisodes de balados (bouton ⬇) et écoute-les sans connexion, dans « ⬇ Téléchargés »."
+    ]
+  },
+  {
     "version": "1.27.0",
     "date": "2026-12-13",
     "notes": [
