@@ -19,8 +19,9 @@ class ListenItem(val episode: PodcastEpisode? = null, val show: PodcastShow? = n
     val key: String get() = episode?.id ?: show?.id ?: station?.id ?: ""
 }
 
-class Listening(val resume: List<ListenItem>, val forYou: List<ListenItem>, val popular: List<ListenItem>) {
-    val signature: String get() = listOf(resume, forYou, popular).joinToString("|") { row -> row.joinToString(",") { it.key } }
+/** `news` : les épisodes sortis depuis la mise en favori du balado. */
+class Listening(val resume: List<ListenItem>, val forYou: List<ListenItem>, val popular: List<ListenItem>, val news: List<ListenItem> = emptyList()) {
+    val signature: String get() = listOf(news, resume, forYou, popular).joinToString("|") { row -> row.joinToString(",") { it.key } }
 }
 
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -30,6 +31,7 @@ private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 fun listenLine(item: ListenItem): String {
     val e = item.episode
     if (e != null) {
+        if (item.reason != null && e.position == 0) return "${item.reason} · ${e.showTitle}"
         val left = if (e.duration != null && e.duration > e.position) "reste " + durationLabel(e.duration - e.position) else "commencé"
         return "$left · ${e.showTitle}"
     }

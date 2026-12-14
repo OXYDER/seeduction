@@ -61,6 +61,7 @@ fun AppCompatActivity.cardMenu(item: VodItem, rail: String?, after: () -> Unit) 
         else ask(if (resumeRow && !film) "Marquer l'épisode comme vu" else "Marquer comme vu", "Marqué comme vu") { VodApi.markSeen(token, target, index); item.seen = true }
     }
     if (resumeRow && film && item.percent != null) ask("Retirer de « Continuer à regarder »", "Retiré") { VodApi.markSeen(token, target, index, false) }
+    if (rail == "keptepisodes") ask("Retirer des épisodes favoris", "Retiré") { VodApi.setEpisodeFavorite(token, target, index ?: 0, null, null, false) }
     if (rail == "mylist") ask("Retirer de ma liste", "Retiré de ta liste") { VodApi.setList(token, item.id, false) }
     else ask("Ajouter à ma liste", "Ajouté à ta liste") { VodApi.setList(token, item.id, true) }
     actionMenu(item.title, actions)

@@ -157,6 +157,11 @@ class Prefs(ctx: Context) {
         get() = p.getStringSet("skippedNeeds", emptySet())?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("skippedNeeds", v).apply() }
 
+    /** La ville choisie pour voir les radios les plus proches en premier ; elle n'est envoyée qu'avec la demande de la liste. */
+    var radioCity: String?
+        get() = p.getString("radioCity", null)
+        set(v) { p.edit().putString("radioCity", v).apply() }
+
     /** Balados : à la fin d'un épisode, enchaîner le suivant (activé par défaut). */
     var autoNext: Boolean
         get() = p.getBoolean("autoNext", true)

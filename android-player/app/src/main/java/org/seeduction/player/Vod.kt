@@ -110,6 +110,7 @@ class VodEpisode(
     val quality: String = "", val audioLanguages: List<String> = emptyList(), val fit: String? = null, val startSeconds: Int? = null,
     /** Fiche de l'épisode (TMDB, TVmaze ou TheTVDB) : vrai titre, résumé, image d'aperçu, durée en minutes. */
     val name: String? = null, val overview: String? = null, val still: String? = null, val runtime: Int? = null, val remainingMin: Int? = null, val airDate: String? = null,
+    val favorite: Boolean = false,
 )
 
 class VodPerson(val id: String, val name: String, val photo: String?, val character: String?)
@@ -317,6 +318,13 @@ object VodApi {
         Unit
     }
 
+    /** Un épisode précis d'une série en favori (« Ma liste » garde la série entière). */
+    suspend fun setEpisodeFavorite(token: String, torrentId: String, fileIndex: Int, season: Int?, episode: Int?, on: Boolean) {
+        withContext(Dispatchers.IO) {
+            call("/episode-favorite", token, "POST", JSONObject().put("torrentId", torrentId).put("fileIndex", fileIndex).put("season", season ?: JSONObject.NULL).put("episode", episode ?: JSONObject.NULL).put("on", on).toString())
+        }
+    }
+
     /** « Ma liste » : ajoute ou retire un titre (ce sont les favoris du site). */
     suspend fun setList(token: String, torrentId: String, on: Boolean): Boolean = withContext(Dispatchers.IO) {
         call("/mylist", token, "POST", JSONObject().put("torrentId", torrentId).put("on", on).toString()).optBoolean("inList")
@@ -377,7 +385,8 @@ object VodApi {
         val o = call("/radio", token)
         val genres = o.optJSONArray("genres")
         RadioHome(o.optInt("total"), radioPlacesOf(o.optJSONArray("countries")), radioPlacesOf(o.optJSONArray("provinces")),
-            (0 until (genres?.length() ?: 0)).map { genres!!.optString(it) }, radioStationsOf(o.optJSONArray("favorites")))
+            (0 until (genres?.length() ?: 0)).map { genres!!.optString(it) }, radioStationsOf(o.optJSONArray("favorites")),
+            o.optJSONArray("cities").let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } })
     }
 
     suspend fun radioStations(token: String, params: Map<String, String?>, page: Int): Pair<List<RadioStation>, Boolean> = withContext(Dispatchers.IO) {
@@ -400,7 +409,7 @@ object VodApi {
             "episode" -> {
                 val e = o.optJSONObject("episode") ?: return null
                 val show = e.optJSONObject("show") ?: return null
-                episodeOf(e, show.optString("id"), show.optString("title"), coverOf(show))?.let { ListenItem(episode = it) }
+                episodeOf(e, show.optString("id"), show.optString("title"), coverOf(show))?.let { ListenItem(episode = it, reason = reason) }
             }
             else -> null
         }
@@ -408,7 +417,8 @@ object VodApi {
 
     suspend fun listening(token: String): Listening = withContext(Dispatchers.IO) {
         val o = call("/listening", token)
-        Listening(objectsOf(o.optJSONArray("resume"), ::listenItemOf), objectsOf(o.optJSONArray("forYou"), ::listenItemOf), objectsOf(o.optJSONArray("popular"), ::listenItemOf))
+        Listening(objectsOf(o.optJSONArray("resume"), ::listenItemOf), objectsOf(o.optJSONArray("forYou"), ::listenItemOf), objectsOf(o.optJSONArray("popular"), ::listenItemOf),
+            objectsOf(o.optJSONArray("news"), ::listenItemOf))
     }
 
     suspend fun radioListened(token: String, id: String) {
@@ -450,7 +460,8 @@ object VodApi {
         val charts = o.optJSONObject("charts")
         PodcastHome(o.optInt("total"), o.optInt("quebec"), stringsOf(o.optJSONArray("favorites")), stringsOf(o.optJSONArray("categories")), o.optBoolean("search"),
             objectsOf(charts?.optJSONArray("countries")) { c -> textOf(c, "code")?.let { ChartChoice(it, c.optString("name")) } },
-            objectsOf(charts?.optJSONArray("genres")) { g -> ChartChoice(g.optInt("id").toString(), g.optString("name")) })
+            objectsOf(charts?.optJSONArray("genres")) { g -> ChartChoice(g.optInt("id").toString(), g.optString("name")) },
+            stringsOf(o.optJSONArray("favoriteEpisodes")))
     }
 
     suspend fun podcasts(token: String, params: Map<String, String?>, page: Int): Pair<List<PodcastShow>, Boolean> = withContext(Dispatchers.IO) {
@@ -459,8 +470,16 @@ object VodApi {
         Pair(objectsOf(o.optJSONArray("items"), ::showOf), o.optBoolean("hasMore"))
     }
 
-    suspend fun podcastsInProgress(token: String): List<PodcastEpisode> = withContext(Dispatchers.IO) {
-        objectsOf(call("/podcasts/progress", token).optJSONArray("items")) { e ->
+    suspend fun podcastsInProgress(token: String): List<PodcastEpisode> = episodesAt("/podcasts/progress", token)
+
+    suspend fun podcastFavoriteEpisodes(token: String): List<PodcastEpisode> = episodesAt("/podcasts/episode-favorites", token)
+
+    suspend fun podcastEpisodeFavorite(token: String, id: String, on: Boolean) {
+        withContext(Dispatchers.IO) { call("/podcasts/episodes/" + SiteApi.enc(id) + "/favorite", token, if (on) "PUT" else "DELETE") }
+    }
+
+    private suspend fun episodesAt(path: String, token: String): List<PodcastEpisode> = withContext(Dispatchers.IO) {
+        objectsOf(call(path, token).optJSONArray("items")) { e ->
             val show = e.optJSONObject("show") ?: return@objectsOf null
             episodeOf(e, show.optString("id"), show.optString("title"), coverOf(show))
         }
@@ -572,7 +591,7 @@ object VodApi {
                 VodEpisode(e.intOrNull("season"), e.intOrNull("episode"), e.optString("label"), e.getString("torrentId"), e.optInt("fileIndex"), e.optLong("size"), e.optInt("seeders"), e.optString("health"), e.str("resolution"), e.str("language"), e.intOrNull("percent"),
                     options = optionsOf(e.optJSONArray("options")),
                     quality = e.optString("quality"), audioLanguages = strList(e.optJSONArray("audioLanguages")), fit = e.str("fit"), startSeconds = e.intOrNull("startSeconds"),
-                    name = e.str("name"), overview = e.str("overview"), still = e.str("still"), runtime = e.intOrNull("runtime"), remainingMin = e.intOrNull("remainingMin"), airDate = e.str("airDate"))
+                    name = e.str("name"), overview = e.str("overview"), still = e.str("still"), runtime = e.intOrNull("runtime"), remainingMin = e.intOrNull("remainingMin"), airDate = e.str("airDate"), favorite = e.optBoolean("favorite"))
             },
             saga = sg?.let { VodSaga(it.optString("id"), it.optString("name"), itemsOf(it.optJSONArray("items"))) },
             similar = itemsOf(o.optJSONArray("similar")),

@@ -31,6 +31,7 @@ import { ageLabel, isKidRelease, KID_AGE_LIMIT, KID_BANNED_WRITINGS, KID_GENRE_W
 import { letterIndex } from '../common/utils/letter-index';
 import { HEARD_NAMES, heardLanguage, keepLanguage, languageBreak } from '../common/utils/series-language';
 import { vodPlays } from '../common/utils/vod-plays';
+import { newTitlesFor } from '../favorites/favorite-news';
 
 /** Qui regarde : le profil actif (famille) et le compte (ratio, positions de lecture, droits). */
 export interface VodViewer { userId: string; accountId: string; username: string; role: string; fam: boolean; adultPass?: string | null }
@@ -688,6 +689,52 @@ export class VodService {
     return this.idsRail(scope, favs.map((f) => f.torrentId), 40);
   }
 
+  /** Nouvel épisode d'une série gardée, ou film d'une saga de « Ma liste », arrivé depuis la mise en favori. */
+  private async newsRail(viewer: VodViewer, scope: Scope): Promise<VodItem[]> {
+    try { return await this.idsRail(scope, await newTitlesFor(this.prisma, viewer.userId), 20); } catch { return []; }
+  }
+
+  /** « ★ Mes épisodes » : les épisodes de séries gardés par le profil, le dernier ajouté d'abord. */
+  private async keptEpisodesRail(viewer: VodViewer, scope: Scope): Promise<VodItem[]> {
+    try {
+      const rows = await this.prisma.vodEpisodeFavorite.findMany({ where: { userId: viewer.userId }, orderBy: { createdAt: 'desc' }, take: 40 });
+      if (!rows.length) return [];
+      // La portée (sans adulte, ou enfants seulement) s'applique ici comme aux autres rangées.
+      const hidden = scope.xxx ? [] : scope.hidden;
+      const found = await this.prisma.torrent.findMany({
+        where: { id: { in: rows.map((r) => r.torrentId) }, status: 'APPROVED', ...(hidden.length ? { categoryId: { notIn: hidden } } : {}) },
+        select: { id: true, genres: true, metadata: true },
+      });
+      const allowed = new Set(found.filter((t) => !(scope as { kids?: boolean }).kids || isKidRelease(t.genres, t.metadata)).map((t) => t.id));
+      return rows.filter((r) => allowed.has(r.torrentId)).map((r) => ({
+        id: r.torrentId, title: r.title, subtitle: episodeLabel(r.season, r.episode) || 'Épisode', cover: r.cover ?? null, percent: null,
+        play: { torrentId: r.torrentId, fileIndex: r.fileIndex }, kind: 'serie' as const,
+      })) as VodItem[];
+    } catch { return []; }
+  }
+
+  /** Garder un épisode précis d'une série (ou le retirer). « Ma liste », elle, garde la série entière. */
+  async setEpisodeFavorite(viewer: VodViewer, body: { torrentId?: unknown; fileIndex?: unknown; season?: unknown; episode?: unknown; on?: unknown }) {
+    await this.assertAccess(viewer.accountId);
+    const torrentId = String(body?.torrentId ?? '');
+    const fileIndex = Math.max(0, Math.floor(Number(body?.fileIndex) || 0));
+    const num = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) > 9999 ? null : Number(v));
+    const season = num(body?.season), episode = num(body?.episode);
+    const numbered = season !== null && episode !== null;
+    if (body?.on === false && !numbered) {
+      await this.prisma.vodEpisodeFavorite.deleteMany({ where: { userId: viewer.userId, torrentId, fileIndex } });
+      return { favorite: false };
+    }
+    const { t, key } = await this.loadGroup(viewer, torrentId);
+    const where = { userId: viewer.userId, series: key.slice(0, 200), slot: numbered ? `${season}x${episode}` : `f${torrentId}:${fileIndex}` };
+    if (body?.on === false) await this.prisma.vodEpisodeFavorite.deleteMany({ where });
+    else {
+      const data = { torrentId, fileIndex, season, episode, title: titleOf(t).slice(0, 160), cover: t.coverImage ?? null };
+      await this.prisma.vodEpisodeFavorite.upsert({ where: { userId_series_slot: where }, create: { ...where, ...data }, update: data });
+    }
+    return { favorite: body?.on !== false };
+  }
+
   /** « Tendances du moment » : ce que les membres regardent ces derniers jours (voir `rankTrends`). Le classement est calculé pour tout le monde (cinq minutes en mémoire), puis filtré par la portée de l'accueil (adulte et enfants). */
   private async trendingRail(scope: Scope, limit = 12): Promise<VodItem[]> {
     const ranked = await trendingRanking(this.prisma);
@@ -753,6 +800,7 @@ export class VodService {
     const scope = await this.publicScope(true);
     const get = (o: CardOpts) => this.cardsOf(scope, o);
     const holidays = await this.holidayRails(scope);
+    const [news, kept] = await Promise.all([this.newsRail(viewer, scope), this.keptEpisodesRail(viewer, scope)]);
     const [resume, mine, fresh, top, films, series, genres, sagas, watched, foryou, hot] = await Promise.all([
       this.resumeRail(viewer, false, true),
       this.myList(viewer, scope),
@@ -773,8 +821,10 @@ export class VodService {
     const heroes = this.heroesOf(fresh.rows, false);
     const rails: VodRail[] = [
       { id: 'continue', title: 'Continuer à regarder', items: resume },
+      { id: 'news', title: '🔔 Nouveau dans tes favoris', items: news },
       ...holidays,
       { id: 'mylist', title: 'Ma liste', items: mine },
+      { id: 'keptepisodes', title: '★ Mes épisodes', items: kept },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: suggested },
       { id: 'hot', title: 'Tendances du moment', items: hot },
@@ -797,6 +847,7 @@ export class VodService {
     const idsRail = (ids: string[]) => this.idsRail(scope, ids);
 
     const holidays = await this.holidayRails(scope);
+    const [news, kept] = await Promise.all([this.newsRail(viewer, scope), this.keptEpisodesRail(viewer, scope)]);
     const [resumeItems, fresh, trending, seriesNew, filmsNew, genreList, sagaList, foryou, because, liked, mine, adultOn, watched, hot] = await Promise.all([
       this.resumeRail(viewer, false),
       get({ sort: 'new', limit: 24 }),
@@ -829,8 +880,10 @@ export class VodService {
 
     const rails: VodRail[] = [
       { id: 'continue', title: 'Continuer à regarder', items: resumeItems },
+      { id: 'news', title: '🔔 Nouveau dans tes favoris', items: news },
       ...holidays,
       { id: 'mylist', title: 'Ma liste', items: mine },
+      { id: 'keptepisodes', title: '★ Mes épisodes', items: kept },
       ...(watched ? [watched.rail] : []),
       { id: 'foryou', title: 'Recommandé pour toi', items: await idsRail((foryou as any[]).map((x) => x.id).filter(Boolean)) },
       ...(showBecause && because.based ? [{ id: 'because', title: `Parce que tu as aimé ${because.based.title}`, items: await idsRail((because.items as any[]).map((x) => x.id).filter(Boolean)) }] : []),
@@ -1054,6 +1107,12 @@ export class VodService {
         const i = info.get(`${e.season}:${e.episode}`);
         return i ? { ...e, name: i.title, overview: i.overview, still: i.image ?? fallback, airDate: i.airDate, runtime: i.runtime } : { ...e, still: fallback };
       });
+    }
+
+    if (episodes) {
+      const mine = await this.prisma.vodEpisodeFavorite.findMany({ where: { userId: viewer.userId, series: key.slice(0, 200) }, select: { slot: true } }).catch(() => [] as { slot: string }[]);
+      const slots = new Set(mine.map((r) => r.slot));
+      if (slots.size) episodes = episodes.map((e) => ({ ...e, favorite: slots.has(e.season != null && e.episode != null ? `${e.season}x${e.episode}` : `f${e.torrentId}:${e.fileIndex}`) }));
     }
 
     // Dans la même saga, et des titres du même genre (même catégorie de contenu).

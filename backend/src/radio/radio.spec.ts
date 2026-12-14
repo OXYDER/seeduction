@@ -1,5 +1,6 @@
 import { deflateRawSync } from 'zlib';
 import { cleanStation, dedupe, frequencyFromName, genresOf, safeUrl, urlKey, RawStation } from './radio-clean';
+import { cityNamed, nearestFirst, positionOf, Placed } from './radio-near';
 import { officialStations, withOfficial, zipEntry } from './radio-ised';
 import { patchOf, radioWhere, RadioService } from './radio.service';
 import { RadioSyncService, scopeOf } from './radio-sync.service';
@@ -209,5 +210,38 @@ describe('demandes de l’équipe et filtres', () => {
     expect(radioWhere({ band: 'xx', country: 'zzz', genre: 'Inventé' })).toEqual({});
     expect(() => scopeOf('genre', 'Inventé')).toThrow();
     expect(scopeOf('province', 'qc')).toEqual({ kind: 'province', value: 'QC' });
+  });
+});
+
+describe('radios près de chez moi', () => {
+  const at = (name: string, over: Partial<Placed> = {}): Placed => ({ name, province: 'QC', city: null, band: 'fm', popularity: 1, ...over });
+
+  it('trouve le lieu par la ville officielle, les coordonnées, puis le nom', () => {
+    expect(positionOf(at('CKOI', { city: 'Verdun', latitude: 48.4, longitude: -68.5 }))).toMatchObject({ name: 'Verdun' });
+    expect(positionOf(at('Web', { latitude: 48.45, longitude: -68.52 }))).toEqual({ lat: 48.45, lon: -68.52 });
+    expect(positionOf(at('Rouge FM St-Hyacinthe', { latitude: 2, longitude: 3 }))).toMatchObject({ name: 'Saint-Hyacinthe' });
+    expect(positionOf(at('Radio Québec Rock'))).toBeNull();
+    expect(positionOf(at('Alma', { province: 'ON' }))).toBeNull();
+  });
+
+  it('classe les proches d’abord, les antennes avant Internet, puis les plus écoutées', () => {
+    const list = [
+      at('Loin et très écoutée', { city: 'Gaspé', popularity: 900 }),
+      at('Sans lieu', { popularity: 500 }),
+      at('Autre province', { province: 'BC', popularity: 9999 }),
+      at('Internet d’ici', { city: 'Sherbrooke', band: 'web', popularity: 800 }),
+      at('Petite d’ici', { city: 'Sherbrooke', popularity: 2 }),
+      at('Grosse d’ici', { city: 'Magog', popularity: 50 }),
+      at('Pas loin', { city: 'Drummondville', popularity: 700 }),
+    ];
+    expect(nearestFirst(list, cityNamed('sherbrooke')!).map((s) => s.name))
+      .toEqual(['Grosse d’ici', 'Petite d’ici', 'Internet d’ici', 'Pas loin', 'Loin et très écoutée', 'Sans lieu', 'Autre province']);
+    expect(cityNamed('Nulle part')).toBeNull();
+  });
+
+  it('garde les coordonnées plausibles de la base', () => {
+    expect(cleanStation(raw(1, { geo_lat: 45.40123456, geo_long: -71.89 }))).toMatchObject({ latitude: 45.401, longitude: -71.89 });
+    expect(cleanStation(raw(1, { geo_lat: 0, geo_long: 0 }))).not.toHaveProperty('latitude');
+    expect(cleanStation(raw(1))).not.toHaveProperty('latitude');
   });
 });

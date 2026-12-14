@@ -5,6 +5,7 @@ import { importingExclusion } from '../common/utils/import-inflight';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { forgetIdentity } from '../common/utils/session-identity';
 import { SeriesFollowService } from '../series-follow/series-follow.service';
+import { notifyTorrentNews } from '../favorites/favorite-news';
 import { PrismaService } from '../common/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BadgesService } from '../badges/badges.service';
@@ -53,6 +54,8 @@ export class AdminService {
     // Les abonnés à un acteur, studio, genre... de ce torrent sont prévenus (sans jamais bloquer l'approbation).
     await this.social.notifyFollowers(torrent.id).catch(() => undefined);
     await this.seriesFollow.onTorrentApproved(torrent.id).catch(() => undefined); // les membres qui suivent cette série sont prévenus de l'épisode
+    // Nouvel épisode d'une série gardée, ou film d'une saga de « Ma liste » (à la première approbation seulement).
+    if (!previous?.approvedAt) await notifyTorrentNews(this.prisma, this.notifications, torrent.id).catch(() => undefined);
     return torrent;
   }
 

@@ -305,9 +305,11 @@ class CatalogScreen(private val act: VodHomeActivity, private val xxx: Boolean =
             col.addView(v)
             if (first && i < 3) v.riseIn(90L * i + 60, 30)
             // « Continuer à écouter » vient tout de suite après la première rangée.
+            if (i == 0) listening?.news?.takeIf { it.isNotEmpty() }?.let { col.addView(act.listenRow("🔔 Nouveaux épisodes de balados", it)) }
             if (i == 0) listening?.resume?.takeIf { it.isNotEmpty() }?.let { col.addView(act.listenRow("Continuer à écouter", it)) }
         }
         listening?.let { l ->
+            if (rails.isEmpty() && l.news.isNotEmpty()) col.addView(act.listenRow("🔔 Nouveaux épisodes de balados", l.news))
             if (rails.isEmpty() && l.resume.isNotEmpty()) col.addView(act.listenRow("Continuer à écouter", l.resume))
             if (l.forYou.isNotEmpty()) col.addView(act.listenRow("Pour toi à écouter", l.forYou))
             if (l.popular.isNotEmpty()) col.addView(act.listenRow("Populaires au Québec", l.popular))

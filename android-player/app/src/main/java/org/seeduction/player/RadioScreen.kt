@@ -29,7 +29,7 @@ private const val FAVORITES = "fav"
 private val BANDS = listOf(null to "Tout", "fm" to "FM", "am" to "AM", "web" to "Internet")
 
 /**
- * L'onglet Radios : le Québec d'abord, puis le reste du Canada et le monde ; filtres FM / AM / Internet et genres, recherche, favoris.
+ * L'onglet Radios : les stations près de la ville choisie d'abord (sinon le Québec), puis le reste du Canada et le monde ; filtres FM / AM / Internet et genres, recherche, favoris.
  * Un appui écoute, un appui long met en favori.
  */
 class RadioScreen(private val act: VodHomeActivity) : VodScreen {
@@ -39,8 +39,9 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     private val columns = when { tv || widthDp >= 900 -> 3; widthDp >= 600 -> 2; else -> 1 }
 
     private var home: RadioHome? = null
+    private var city = Prefs(act).radioCity
     /** « p:QC » une province, « c:FR » un pays, « » le monde entier, ou les favoris. */
-    private var place = "p:QC"
+    private var place = startPlace()
     private var band: String? = null
     private var genre: String? = null
     private var query = ""
@@ -71,9 +72,10 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     private val veil = FrameLayout(act)
 
     private val bandChips = BANDS.map { (key, name) -> act.chip(name, key == null) { if (band != key) { band = key; reload() } } }
+    private val cityChip = act.chip("📍 Ma ville", false, withArrow = true) { pickCity() }
     private val placeChip = act.chip("Québec", true, withArrow = true) { pickPlace() }
     private val genreChip = act.chip("Genre", false, withArrow = true) { pickGenre() }
-    private val favoriteChip = act.chip("★ Favoris", false) { place = if (place == FAVORITES) "p:QC" else FAVORITES; reload() }
+    private val favoriteChip = act.chip("★ Favoris", false) { place = if (place == FAVORITES) startPlace() else FAVORITES; reload() }
 
     private val field = EditText(act).apply {
         hint = "Nom, ville, indicatif, fréquence…"; setHintTextColor(Ui.MUTED); setTextColor(Ui.TEXT); textSize = 15f; setSingleLine()
@@ -104,7 +106,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
         field.setOnFocusChangeListener { _, has -> search.background = roundRect(Ui.SURFACE, act.dpf(12f), if (has) Ui.GOLD2 else Ui.LINE, act.dp(if (has) 2 else 1)) }
         addView(search, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(side, 0, side, act.dp(6)) })
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; setPadding(side, act.dp(4), side, act.dp(4)) }
-        (listOf(placeChip, favoriteChip) + bandChips + genreChip).forEach { chips.addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) }) }
+        (listOf(cityChip, placeChip, favoriteChip) + bandChips + genreChip).forEach { chips.addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(8) }) }
         addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; addView(chips) }, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(FrameLayout(act).apply {
             addView(recycler, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -183,6 +185,7 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
             "q" to query, "band" to band, "genre" to genre,
             "province" to where.removePrefix("p:").takeIf { where.startsWith("p:") },
             "country" to where.removePrefix("c:").takeIf { where.startsWith("c:") },
+            "city" to city,
         )
         listJob = act.lifecycleScope.launch {
             try {
@@ -226,10 +229,26 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     }
 
     private fun paintChips() {
+        paint(cityChip, city != null, city?.let { "📍 $it" } ?: "📍 Ma ville")
         paint(placeChip, place != FAVORITES && query.isEmpty(), if (query.isEmpty()) placeName(place) else "Monde entier")
         paint(favoriteChip, place == FAVORITES && query.isEmpty())
         BANDS.forEachIndexed { i, (key, _) -> paint(bandChips[i], band == key) }
         paint(genreChip, genre != null, genre ?: "Genre")
+    }
+
+    /** Avec une ville, tout le Canada classé par distance (Ottawa est tout près de Gatineau) ; sans ville, le Québec. */
+    private fun startPlace() = if (city == null) "p:QC" else "c:CA"
+
+    private fun pickCity() {
+        val cities = home?.cities?.takeIf { it.isNotEmpty() } ?: return
+        val entries = listOf(PickEntry("Aucune (les plus écoutées d'abord)")) + cities.map { PickEntry(it) }
+        act.pickPanel("Ma ville", entries, city?.let { cities.indexOf(it) + 1 } ?: 0) { i ->
+            city = if (i == 0) null else cities[i - 1]
+            Prefs(act).radioCity = city
+            place = startPlace()
+            typing?.cancel(); query = ""; field.setText("")
+            reload()
+        }
     }
 
     private fun pickPlace() {

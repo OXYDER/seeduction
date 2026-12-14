@@ -31,6 +31,7 @@ private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 private const val QUEBEC = "qc"
 private const val ALL = ""
 private const val FAVORITES = "favorites"
+private const val KEPT = "episodes"
 private const val RESUME = "resume"
 private const val DOWNLOADED = "downloaded"
 private const val CHART = "chart"
@@ -40,8 +41,8 @@ private val KINDS = listOf(null to "Audio et vidéo", "audio" to "Audio", "video
 private class Card(val id: String?, val piId: Int, val title: String, val line: String, val image: String?)
 
 /**
- * L'onglet Balados : le Québec d'abord, tous les balados du répertoire, les favoris, « Reprendre » et « Téléchargés » (utilisable hors ligne) ; recherche (au répertoire, ou partout
- * dans le monde). Un appui ouvre le balado et ses épisodes ; un épisode audio joue en arrière-plan, un épisode vidéo en plein écran.
+ * L'onglet Balados : le Québec d'abord, tous les balados du répertoire, les balados et les épisodes favoris, « Reprendre » et « Téléchargés » (utilisable hors ligne) ; recherche (au répertoire, ou partout
+ * dans le monde). Un appui ouvre le balado et ses épisodes, un appui long le met en favori (ou l'en retire) ; un épisode audio joue en arrière-plan, un épisode vidéo en plein écran.
  */
 class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private val tv = act.isTv()
@@ -59,6 +60,10 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private var world = false
 
     private val cards = ArrayList<Card>()
+    private val favorites = HashSet<String>()
+    private val keptEpisodes = HashSet<String>()
+    /** Les résultats de la recherche mondiale déjà entrés au répertoire (numéro mondial → balado). */
+    private val opened = HashMap<Int, String>()
     private val resume = ArrayList<PodcastEpisode>()
     private var page = 0
     private var more = false
@@ -116,7 +121,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         addView(detailVeil, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
-    private val places = listOf(QUEBEC to "Québec", ALL to "Tous", FAVORITES to "★ Favoris", RESUME to "▶ Reprendre", DOWNLOADED to "⬇ Téléchargés")
+    private val places = listOf(QUEBEC to "Québec", ALL to "Tous", FAVORITES to "★ Favoris", KEPT to "★ Épisodes", RESUME to "▶ Reprendre", DOWNLOADED to "⬇ Téléchargés")
     private val placeChips = places.map { (key, name) -> act.chip(name, key == QUEBEC) { if (place != key || world) { place = key; world = false; reload() } } }
     private val categoryChip = act.chip("Catégorie", false, withArrow = true) { pickCategory() }
     private val kindChip = act.chip("Audio et vidéo", false, withArrow = true) { pickKind() }
@@ -140,7 +145,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     delay(if (world) 800 else 450)
                     query = text
                     if (text.length < 2) world = false
-                    if (place == RESUME || place == DOWNLOADED) place = ALL
+                    if (onEpisodes()) place = ALL
                     reload()
                 }
             }
@@ -190,7 +195,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
 
     override fun onShow() {
         if (home == null && place != DOWNLOADED) { if (homeJob?.isActive != true) loadHome(); return }
-        if (openId == null && (place == RESUME || place == DOWNLOADED)) reload() else refreshRows()
+        if (openId == null && onEpisodes()) reload() else refreshRows()
     }
 
     override fun onBack(): Boolean {
@@ -221,6 +226,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             try {
                 val data = VodApi.podcastHome(token)
                 home = data
+                favorites.clear(); favorites.addAll(data.favorites)
+                keptEpisodes.clear(); keptEpisodes.addAll(data.favoriteEpisodes)
                 PodcastMemory.sync(act)
                 if (data.quebec == 0 && place == QUEBEC) place = ALL
                 reload()
@@ -246,7 +253,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         cards.clear(); resume.clear(); page = 0; more = false; loading = false
         message.visibility = View.GONE
         shows.notifyDataSetChanged(); resumeRows.notifyDataSetChanged()
-        val resuming = (place == RESUME || place == DOWNLOADED) && !world
+        val resuming = onEpisodes() && !world
         grid.visibility = if (resuming) View.GONE else View.VISIBLE
         resumeList.visibility = if (resuming) View.VISIBLE else View.GONE
         if (place == DOWNLOADED && !world) {
@@ -274,6 +281,14 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                     more = false
                     shows.notifyDataSetChanged()
                     if (cards.isEmpty()) say("Aucun balado trouvé avec ces mots.")
+                } else if (place == KEPT) {
+                    val found = VodApi.podcastFavoriteEpisodes(token)
+                    if (asked != generation) return@launch
+                    resume.addAll(found)
+                    keptEpisodes.addAll(found.map { it.id })
+                    more = false
+                    resumeRows.notifyDataSetChanged()
+                    if (resume.isEmpty()) say("Aucun épisode favori. Touche ☆ à côté d'un épisode pour le garder.")
                 } else if (place == RESUME) {
                     val found = VodApi.podcastsInProgress(token)
                     if (asked != generation) return@launch
@@ -308,7 +323,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     private fun emptyText(): String = when {
         query.length >= 2 && home?.search == true -> "Rien au répertoire. « Chercher partout » fouille les balados du monde entier."
         place == CHART -> "Rien à ce palmarès pour ce genre."
-        place == FAVORITES -> "Aucun favori. Ouvre un balado et touche « Favori »."
+        place == FAVORITES -> "Aucun favori. Un appui long sur un balado le garde."
         home?.total == 0 -> "Le répertoire des balados n'est pas encore prêt. Reviens un peu plus tard."
         else -> "Aucun balado ne correspond. Essaie d'autres filtres."
     }
@@ -373,7 +388,10 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
     }
 
     /** Un filtre de balados n'a pas de sens sur les épisodes à reprendre : on revient à la grille. */
-    private fun leaveResume() { if (place == RESUME || place == DOWNLOADED) place = ALL; world = false }
+    private fun leaveResume() { if (onEpisodes()) place = ALL; world = false }
+
+    /** Les listes faites d'épisodes, pas de balados. */
+    private fun onEpisodes() = place == KEPT || place == RESUME || place == DOWNLOADED
 
     // ------------------------------------------------------------------ la page d'un balado
 
@@ -410,7 +428,8 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         openId = null; open = null
         detail.visibility = View.GONE
         column.visibility = View.VISIBLE
-        if (place == FAVORITES || place == RESUME || place == DOWNLOADED) reload() else refreshRows()
+        if (shows.itemCount > 0) shows.notifyItemRangeChanged(0, shows.itemCount, "etat")
+        if (place == FAVORITES || onEpisodes()) reload() else refreshRows()
         focusBefore?.requestFocus()
     }
 
@@ -426,6 +445,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                 episodes.addAll(data.episodes); episodePage = next; moreEpisodes = data.hasMore
                 if (next == 1) {
                     open = data; openFavorite = data.favorite
+                    mark(id, data.favorite)
                     detailRows.notifyDataSetChanged()
                     cover(detailVeil, null)
                     if (tv) detailList.post { detailList.findViewHolderForAdapterPosition(if (episodes.isEmpty()) 0 else 1)?.itemView?.requestFocus() }
@@ -445,6 +465,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         val id = openId ?: return
         val on = !openFavorite
         openFavorite = on
+        mark(id, on)
         detailRows.notifyItemChanged(0, "etat")
         act.lifecycleScope.launch {
             try {
@@ -453,8 +474,59 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                mark(id, !on)
                 if (openId == id) { openFavorite = !on; detailRows.notifyItemChanged(0, "etat") }
                 Toast.makeText(act, userMessage(e), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun mark(id: String, on: Boolean) { if (on) favorites.add(id) else favorites.remove(id) }
+
+    private fun idOf(card: Card): String? = card.id ?: opened[card.piId]
+
+    /** Appui long sur un balado, comme sur une station : le garder dans les favoris, ou l'en retirer, sans ouvrir sa page. */
+    private fun toggleCardFavorite(card: Card) {
+        val token = Prefs(act).vodToken ?: return
+        act.lifecycleScope.launch {
+            try {
+                // Un résultat de la recherche mondiale entre d'abord au répertoire.
+                val id = idOf(card) ?: VodApi.podcastOpen(token, card.piId).also { opened[card.piId] = it }
+                val on = id !in favorites
+                VodApi.podcastFavorite(token, id, on)
+                mark(id, on)
+                val i = cards.indexOf(card)
+                if (i >= 0 && place == FAVORITES && !world && !on) {
+                    cards.removeAt(i); shows.notifyItemRemoved(i)
+                    if (cards.isEmpty()) say(emptyText())
+                } else if (i >= 0) shows.notifyItemChanged(i, "etat")
+                Toast.makeText(act, if (on) "Ajouté aux favoris" else "Retiré des favoris", Toast.LENGTH_SHORT).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(act, userMessage(e), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Garder un épisode, ou le retirer de « ★ Épisodes ». */
+    private fun toggleEpisodeFavorite(e: PodcastEpisode) {
+        val token = Prefs(act).vodToken ?: return
+        val on = e.id !in keptEpisodes
+        act.lifecycleScope.launch {
+            try {
+                VodApi.podcastEpisodeFavorite(token, e.id, on)
+                if (on) keptEpisodes.add(e.id) else keptEpisodes.remove(e.id)
+                val i = resume.indexOfFirst { it.id == e.id }
+                if (!on && openId == null && place == KEPT && i >= 0) {
+                    resume.removeAt(i); resumeRows.notifyItemRemoved(i)
+                    if (resume.isEmpty()) say("Aucun épisode favori.")
+                } else refreshRows()
+                Toast.makeText(act, if (on) "Épisode ajouté aux favoris" else "Épisode retiré des favoris", Toast.LENGTH_SHORT).show()
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Toast.makeText(act, userMessage(ex), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -489,7 +561,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
 
     // ------------------------------------------------------------------ les balados
 
-    private inner class ShowRow(val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView) : RecyclerView.ViewHolder(box)
+    private inner class ShowRow(val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView, val star: TextView) : RecyclerView.ViewHolder(box)
 
     private inner class Shows : RecyclerView.Adapter<ShowRow>() {
         override fun getItemCount() = cards.size
@@ -501,13 +573,15 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             val box = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(8), act.dp(8), act.dp(8), act.dp(8))
                 background = roundRect(Fx.alpha(Ui.SURFACE, 0.72f), act.dpf(10f), Ui.LINE, act.dp(1))
-                isClickable = true; isFocusable = true
+                isClickable = true; isFocusable = true; isLongClickable = true
                 tvFocus(10f)
             }
             box.addView(art, LinearLayout.LayoutParams(act.dp(66), act.dp(66)))
             box.addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(act.dp(10), 0, 0, 0); addView(name); addView(line) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            val star = act.label("★", 16f, Ui.GOLD2).apply { setPadding(act.dp(6), 0, act.dp(2), 0) }
+            box.addView(star)
             box.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(act.dp(4), act.dp(4), act.dp(4), act.dp(4)) }
-            return ShowRow(box, art, name, line)
+            return ShowRow(box, art, name, line, star)
         }
 
         override fun onBindViewHolder(holder: ShowRow, position: Int) {
@@ -516,6 +590,17 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             holder.name.text = c.title
             holder.line.text = c.line
             holder.box.setOnClickListener { pick(c) }
+            holder.box.setOnLongClickListener { toggleCardFavorite(c); true }
+            star(holder, c)
+        }
+
+        /** Un changement de favori ne redessine pas la carte : la sélection de la télécommande reste où elle est. */
+        override fun onBindViewHolder(holder: ShowRow, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isEmpty()) onBindViewHolder(holder, position) else cards.getOrNull(position)?.let { star(holder, it) }
+        }
+
+        private fun star(holder: ShowRow, c: Card) {
+            holder.star.visibility = if (idOf(c)?.let { it in favorites } == true) View.VISIBLE else View.GONE
         }
     }
 
@@ -525,7 +610,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
         val box: LinearLayout, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val star: View, val order: View,
     ) : RecyclerView.ViewHolder(box)
 
-    private inner class EpisodeRow(val box: LinearLayout, val main: View, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val keep: TextView) : RecyclerView.ViewHolder(box)
+    private inner class EpisodeRow(val box: LinearLayout, val main: View, val art: FrameLayout, val name: TextView, val line: TextView, val about: TextView, val keep: TextView, val star: TextView) : RecyclerView.ViewHolder(box)
 
     private inner class EpisodeRows(private val list: List<PodcastEpisode>, private val header: Boolean) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private val offset = if (header) 1 else 0
@@ -566,7 +651,7 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             val name = act.label("", 13.5f, Ui.TEXT, Ui.bold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
             val line = act.label("", 11f, Ui.MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, act.dp(2), 0, 0) }
             val about = act.label("", 11.5f, Ui.MUTED).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, act.dp(3), 0, 0) }
-            // Deux cibles côte à côte (écouter, télécharger) : à la télécommande, la flèche droite va au bouton.
+            // Des cibles côte à côte (écouter, favori, télécharger) : à la télécommande, la flèche droite va aux boutons.
             val main = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(act.dp(10), act.dp(9), act.dp(6), act.dp(9))
                 isClickable = true; isFocusable = true
@@ -579,11 +664,17 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
                 background = roundRect(Fx.alpha(Color.WHITE, 0.07f), act.dpf(22f), Fx.alpha(Color.WHITE, 0.12f), act.dp(1))
                 tvFocus(22f)
             }
+            val star = act.label("", 17f, Ui.TEXT, Ui.bold).apply {
+                gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                background = roundRect(Fx.alpha(Color.WHITE, 0.07f), act.dpf(22f), Fx.alpha(Color.WHITE, 0.12f), act.dp(1))
+                tvFocus(22f)
+            }
             val box = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
             box.addView(main, LinearLayout.LayoutParams(0, WRAP, 1f))
+            box.addView(star, LinearLayout.LayoutParams(act.dp(44), act.dp(44)).apply { marginEnd = act.dp(8) })
             box.addView(keep, LinearLayout.LayoutParams(act.dp(44), act.dp(44)).apply { marginEnd = act.dp(8) })
             box.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(act.dp(4), act.dp(3), act.dp(4), act.dp(3)) }
-            return EpisodeRow(box, main, art, name, line, about, keep)
+            return EpisodeRow(box, main, art, name, line, about, keep, star)
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -597,7 +688,16 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             row.about.text = if (header) e.description?.replace('\n', ' ') ?: "" else e.showTitle
             row.about.visibility = if (row.about.text.isEmpty()) View.GONE else View.VISIBLE
             row.main.setOnClickListener { play(e) }
-            if (!header) row.main.setOnLongClickListener { if (place == DOWNLOADED) askDelete(e) else forget(e); true }
+            // L'appui long garde son sens dans « Reprendre » (retirer) et « Téléchargés » (effacer) ; ailleurs, il met en favori.
+            row.main.setOnLongClickListener {
+                when {
+                    header || place == KEPT -> toggleEpisodeFavorite(e)
+                    place == DOWNLOADED -> askDelete(e)
+                    else -> forget(e)
+                }
+                true
+            }
+            row.star.setOnClickListener { toggleEpisodeFavorite(e) }
             row.keep.setOnClickListener { keep(e) }
             state(row, e)
         }
@@ -632,6 +732,10 @@ class PodcastScreen(private val act: VodHomeActivity) : VodScreen {
             val kept = PodcastDownloads.shelf(act).get(e.id)
             val progress = PodcastDownloads.progressOf(e.id)
             holder.line.text = episodeLine(dateLabel(e.date), e.duration, at, heard.done && !playing, e.video) + (kept?.let { " · " + sizeText(it.bytes) } ?: "")
+            val favorite = e.id in keptEpisodes
+            holder.star.text = if (favorite) "★" else "☆"
+            holder.star.setTextColor(if (favorite) Ui.GOLD2 else Ui.TEXT)
+            holder.star.contentDescription = if (favorite) "Retirer des favoris" else "Mettre en favori"
             holder.keep.text = when {
                 progress == -1 -> "…"
                 progress != null -> "$progress %"

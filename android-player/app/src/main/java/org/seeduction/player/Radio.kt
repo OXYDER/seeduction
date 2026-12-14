@@ -29,6 +29,7 @@ class RadioHome(
     val provinces: List<RadioPlace>,
     val genres: List<String>,
     val favorites: List<RadioStation>,
+    val cities: List<String> = emptyList(),
 )
 
 fun playableStream(url: String): Boolean {

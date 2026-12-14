@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
 import { safeUrl } from '../radio/radio-clean';
@@ -10,6 +10,8 @@ import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, hashId, inList,
 import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
 import { BaladoQuebecService } from './baladoquebec.service';
 import { QC_LIST } from './qc-list';
+import { notifyPodcastNews } from '../favorites/favorite-news';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** Épisodes gardés par balado. */
 export const MAX_EPISODES = 300;
@@ -44,7 +46,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
   applePause = 3500;
   onDone: () => void = () => {};
 
-  constructor(private prisma: PrismaService, private settings: SettingsService, private index: PodcastIndexService, private baladoQuebec: BaladoQuebecService) {}
+  constructor(private prisma: PrismaService, private settings: SettingsService, private index: PodcastIndexService, private baladoQuebec: BaladoQuebecService, @Optional() private notifications?: NotificationsService) {}
 
   /** Chaque nuit à 3 h 30 : les nouveaux épisodes et les liens. Le lundi, on cherche aussi les nouveaux balados et on vérifie tout. */
   @Cron('30 3 * * *', { timeZone: 'America/Toronto' })
@@ -331,7 +333,8 @@ export class PodcastSyncService implements OnApplicationBootstrap {
   // ------------------------------------------------------------------ épisodes et liens
 
   private async refreshMany(all: boolean, done: Counters): Promise<void> {
-    const favorites = [...new Set((await this.prisma.podcastFavorite.findMany({ select: { podcastId: true } })).map((f) => f.podcastId))];
+    const select = { podcastId: true };
+    const favorites = [...new Set([...(await this.prisma.podcastFavorite.findMany({ select })), ...(await this.prisma.podcastEpisodeFavorite.findMany({ select }))].map((f) => f.podcastId))];
     // Chaque nuit : les favoris, les nouveaux et, parmi les balados d'ici ou ajoutés à la main, ceux qui publient. Les autres se rafraîchissent quand on les ouvre.
     // Le lundi : tous, y compris ceux qui dorment ou sont en panne.
     // Les balados venus d'un palmarès (des milliers) ne sont relus qu'à l'ouverture, sauf s'ils sont en favori.
@@ -491,9 +494,13 @@ export class PodcastSyncService implements OnApplicationBootstrap {
       else if (old.title !== e.title || old.url !== e.url || (e.duration != null && old.duration !== e.duration)) await this.prisma.podcastEpisode.update({ where: { id }, data: e });
     }
     const added = add.length ? (await this.prisma.podcastEpisode.createMany({ data: add, skipDuplicates: true })).count : 0;
+    // Un balado lu pour la première fois n'a rien de « nouveau » à annoncer.
+    if (added && known.size && this.notifications) await notifyPodcastNews(this.prisma, this.notifications, podcast, add).catch((e) => this.log.warn(`avis de nouvel épisode : ${e?.message}`));
     if (known.size + added > MAX_EPISODES) {
       const extra = await this.prisma.podcastEpisode.findMany({ where: { podcastId: podcast }, orderBy: { publishedAt: 'desc' }, skip: MAX_EPISODES, select: { id: true } });
-      await this.prisma.podcastEpisode.deleteMany({ where: { id: { in: extra.map((e) => e.id) } } });
+      // Un épisode gardé en favori reste, même devenu vieux.
+      const kept = new Set((await this.prisma.podcastEpisodeFavorite.findMany({ where: { podcastId: podcast }, select: { episodeId: true } })).map((f) => f.episodeId));
+      await this.prisma.podcastEpisode.deleteMany({ where: { id: { in: extra.map((e) => e.id).filter((e) => !kept.has(e)) } } });
     }
     return added;
   }

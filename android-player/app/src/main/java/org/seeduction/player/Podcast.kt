@@ -38,7 +38,7 @@ data class PodcastEpisode(
 /** Un pays ou un genre des palmarès. */
 class ChartChoice(val id: String, val name: String)
 
-class PodcastHome(val total: Int, val quebec: Int, val favorites: List<String>, val categories: List<String>, val search: Boolean, val chartCountries: List<ChartChoice> = emptyList(), val chartGenres: List<ChartChoice> = emptyList())
+class PodcastHome(val total: Int, val quebec: Int, val favorites: List<String>, val categories: List<String>, val search: Boolean, val chartCountries: List<ChartChoice> = emptyList(), val chartGenres: List<ChartChoice> = emptyList(), val favoriteEpisodes: List<String> = emptyList())
 
 /** Un résultat de la recherche dans tous les balados du monde : pas encore au répertoire. */
 class PodcastFound(val piId: Int, val title: String, val author: String?, val image: String?, val episodeCount: Int)

@@ -81,7 +81,7 @@ const response = (body: string, init: { status?: number; headers?: Record<string
 const FEED = 'https://feeds.feedburner.com/annees';
 
 function world() {
-  const prisma: any = { podcast: table(podcastDefaults), podcastEpisode: table(), podcastFavorite: table(), podcastProgress: table(), user: table(), podcastChart: table(), radioListen: table(), radioFavorite: table(), radioStation: table(() => ({ hidden: false, offline: false, genres: [] })) };
+  const prisma: any = { podcast: table(podcastDefaults), podcastEpisode: table(), podcastFavorite: table(), podcastEpisodeFavorite: table(), podcastProgress: table(), user: table(), podcastChart: table(), radioListen: table(), vodEpisodeFavorite: table(), radioFavorite: table(), radioStation: table(() => ({ hidden: false, offline: false, genres: [] })) };
   const store: Record<string, any> = {};
   const settings: any = { get: async (k: string) => store[k] ?? null, set: async (k: string, v: any) => { store[k] = v; } };
   const index = new PodcastIndexService(settings);
@@ -454,5 +454,20 @@ describe('écoute', () => {
     ]);
     expect(home.popular.length).toBeGreaterThan(0);
     expect(mix([1, 2, 3, 4], [9, 8])).toEqual([1, 2, 9, 3, 4, 8]);
+  });
+});
+
+describe('épisodes favoris', () => {
+  it('se gardent par profil, survivent à la limite d’épisodes, et se retirent', async () => {
+    const w = world();
+    const viewer = { userId: 'u1', accountId: 'u1', username: 'u', role: 'USER', fam: false } as any;
+    w.prisma.podcast.rows.push({ id: 'a', title: 'Émission', hidden: false });
+    w.prisma.podcastEpisode.rows.push({ id: 'e1', podcastId: 'a', title: 'Un', publishedAt: new Date(1) }, { id: 'e2', podcastId: 'a', title: 'Deux', publishedAt: new Date(2) });
+    await w.service.favoriteEpisode(viewer, 'e1', true);
+    await w.service.favoriteEpisode(viewer, 'e2', true);
+    await w.service.favoriteEpisode(viewer, 'e2', false);
+    expect((await w.service.favoriteEpisodes(viewer)).items.map((e: any) => [e.id, e.show.title])).toEqual([['e1', 'Émission']]);
+    await expect(w.service.favoriteEpisode(viewer, 'inconnu', true)).rejects.toThrow('introuvable');
+    expect((await w.service.favoriteEpisodes({ ...viewer, userId: 'u2' })).items).toEqual([]);
   });
 });

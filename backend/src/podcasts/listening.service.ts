@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { loadPerms } from '../common/utils/family-perms';
+import { NEWS_WINDOW } from '../favorites/favorite-news';
 import { STATION_CARD } from '../radio/radio.service';
 import { VodService, type VodViewer } from '../vod/vod.service';
 import { CHART_GENRES, appleList, trendingList } from './podcast-charts';
@@ -60,7 +61,24 @@ export class ListeningService {
       this.forYou(myShowIds.map((id) => myShows.get(id)).filter(Boolean), myStationIds.map((id) => myStations.get(id)).filter(Boolean), myShowIds, myStationIds),
       this.popular(),
     ]);
-    return { resume, forYou, popular };
+    return { resume, forYou, popular, news: await this.news(userId, favorites, progress) };
+  }
+
+  /** Le dernier épisode pas encore commencé de chaque balado gardé (ou dont on garde un épisode), sorti depuis la mise en favori. */
+  private async news(userId: string, favorites: any[], progress: any[]) {
+    const kept = await this.prisma.podcastEpisodeFavorite.findMany({ where: { userId } });
+    const since = new Map<string, Date>();
+    for (const f of [...favorites, ...kept]) { const old = since.get(f.podcastId); if (!old || f.createdAt < old) since.set(f.podcastId, f.createdAt); }
+    if (!since.size) return [];
+    const rows = await this.prisma.podcastEpisode.findMany({ where: { podcastId: { in: [...since.keys()] }, publishedAt: { gt: new Date(Date.now() - NEWS_WINDOW) } }, orderBy: { publishedAt: 'desc' }, take: 300 });
+    const begun = new Set(progress.filter((p) => p.done || p.position > 10).map((p) => p.episodeId));
+    const latest = new Map<string, any>();
+    for (const e of rows) if (!latest.has(e.podcastId) && e.publishedAt > since.get(e.podcastId)! && !begun.has(e.id)) latest.set(e.podcastId, e);
+    const shows = await this.shows([...latest.keys()]);
+    return [...latest.values()].slice(0, 12).flatMap((e) => {
+      const s = shows.get(e.podcastId);
+      return s ? [{ kind: 'episode', reason: '🔔 Nouveau', episode: { ...e, position: 0, done: false, show: { id: s.id, title: s.title, image: s.image } } }] : [];
+    });
   }
 
   private async resume(progress: any[], listens: any[], shows: Map<string, any>, stations: Map<string, any>) {

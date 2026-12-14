@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.30.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Radios : choisis ta ville (📍 Ma ville) pour voir les stations les plus proches en premier.",
+      "Balados : un appui long sur un balado le met dans les favoris (ou l'en retire), comme pour les stations.",
+      "Balados : des épisodes en favoris (☆), réunis dans « ★ Épisodes ».",
+      "Séries : appui long sur un épisode pour le mettre en favori ; retrouve-les à l'accueil dans « ★ Mes épisodes ».",
+      "Accueil : « Nouveau dans tes favoris » et les nouveaux épisodes de tes balados."
+    ]
+  },
+  {
     "version": "1.29.0",
     "date": "2026-12-13",
     "notes": [

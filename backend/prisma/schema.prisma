@@ -3037,6 +3037,8 @@ model RadioStation {
   countryCode String?  @db.VarChar(2)
   province    String?  @db.VarChar(60) // code de province au Canada (QC...), sinon région telle que déclarée
   city        String?  @db.VarChar(60)
+  latitude    Float? // coordonnées déclarées par la base communautaire (souvent absentes)
+  longitude   Float?
   languages   String[]
   genres      String[]
   codec       String?  @db.VarChar(20)
@@ -3149,6 +3151,34 @@ model RadioListen {
 }
 
 /// Où chaque profil est rendu dans un épisode.
+model PodcastEpisodeFavorite {
+  userId    String
+  episodeId String   @db.VarChar(40)
+  podcastId String   @db.VarChar(40)
+  createdAt DateTime @default(now())
+
+  @@id([userId, episodeId])
+  @@index([userId, createdAt])
+  @@index([podcastId])
+}
+
+model VodEpisodeFavorite {
+  userId    String
+  series    String   @db.VarChar(200) // groupKeyOf de la série
+  slot      String   @db.VarChar(80) // « 2x5 », ou « f<torrent>:<fichier> » sans numéro
+  torrentId String
+  fileIndex Int      @default(0)
+  season    Int?
+  episode   Int?
+  title     String   @db.VarChar(160)
+  cover     String?
+  createdAt DateTime @default(now())
+
+  @@id([userId, series, slot])
+  @@index([userId, createdAt])
+  @@index([series])
+}
+
 model PodcastProgress {
   userId    String
   episodeId String   @db.VarChar(40)

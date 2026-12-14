@@ -7,6 +7,7 @@ export interface RawStation {
   stationuuid?: string; name?: string; url?: string; url_resolved?: string; homepage?: string; favicon?: string; tags?: string;
   countrycode?: string; iso_3166_2?: string | null; state?: string; language?: string; languagecodes?: string;
   codec?: string; bitrate?: number; votes?: number; clickcount?: number; lastcheckok?: number;
+  geo_lat?: number | null; geo_long?: number | null;
 }
 
 export type Band = 'fm' | 'am' | 'web';
@@ -28,6 +29,8 @@ export interface CleanStation {
   frequency: number | null;
   callSign: string | null;
   popularity: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 export const plain = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -163,6 +166,14 @@ export function searchText(s: Pick<CleanStation, 'name' | 'callSign' | 'city' | 
     .replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
+/** Les coordonnées, seulement quand la base en donne de plausibles (sans elles, la fiche ne change pas). */
+function coordinates(lat: unknown, lon: unknown): { latitude?: number; longitude?: number } {
+  if (lat == null || lon == null) return {};
+  const a = Number(lat), b = Number(lon);
+  if (!(Math.abs(a) <= 90 && Math.abs(b) <= 180) || (a === 0 && b === 0)) return {};
+  return { latitude: Math.round(a * 1000) / 1000, longitude: Math.round(b * 1000) / 1000 };
+}
+
 /** La fiche telle qu'elle sera enregistrée, ou null si la station ne peut pas être proposée. */
 export function cleanStation(raw: RawStation): CleanStation | null {
   const id = String(raw.stationuuid ?? '').trim();
@@ -190,6 +201,7 @@ export function cleanStation(raw: RawStation): CleanStation | null {
     frequency: found?.frequency ?? null,
     callSign: null,
     popularity: Math.max(0, Math.floor((Number(raw.votes) || 0) + 5 * (Number(raw.clickcount) || 0))),
+    ...coordinates(raw.geo_lat, raw.geo_long),
   };
 }
 

@@ -4,6 +4,7 @@ import { PrismaService } from '../common/prisma.service';
 import { loadPerms } from '../common/utils/family-perms';
 import { VodService, type VodViewer } from '../vod/vod.service';
 import { CleanStation, GENRES, PROVINCES, plain, safeUrl, searchText, tidyName, urlKey } from './radio-clean';
+import { CITY_NAMES, cityNamed, nearestFirst } from './radio-near';
 import { RadioSyncService } from './radio-sync.service';
 
 const PAGE = 60;
@@ -15,7 +16,7 @@ export const STATION_CARD = {
 const ORDER = [{ popularity: 'desc' as const }, { name: 'asc' as const }, { id: 'asc' as const }];
 const KIDS_REFUSAL = 'La radio n’est pas offerte sur ce profil.';
 
-export interface RadioFilters { q?: string; country?: string; province?: string; band?: string; genre?: string; state?: string; page?: string }
+export interface RadioFilters { q?: string; country?: string; province?: string; band?: string; genre?: string; state?: string; page?: string; city?: string }
 
 /** Les filtres communs à l'application et à la page de gestion. */
 export function radioWhere(f: RadioFilters): any {
@@ -130,15 +131,28 @@ export class RadioService {
     return {
       total: totals.total, countries: totals.countries, bands: totals.bands,
       provinces: totals.provinces.map((p) => ({ ...p, name: PROVINCES[p.code] })),
-      genres: GENRES.map(([g]) => g), favorites, quebec,
+      genres: GENRES.map(([g]) => g), favorites, quebec, cities: CITY_NAMES,
     };
   }
 
   async list(viewer: VodViewer, filters: RadioFilters) {
     await this.gate(viewer);
     const page = pageOf(filters.page);
-    const rows = await this.prisma.radioStation.findMany({ where: { ...radioWhere(filters), ...VISIBLE }, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: STATION_CARD });
+    const where = { ...radioWhere(filters), ...VISIBLE };
+    const home = cityNamed(filters.city);
+    // La proximité ne vaut qu'au Canada : ailleurs (et dans le monde entier), les plus écoutées d'abord.
+    const rows = home && where.countryCode === 'CA'
+      ? await this.nearby(where, home, (page - 1) * PAGE, PAGE + 1)
+      : await this.prisma.radioStation.findMany({ where, orderBy: ORDER, skip: (page - 1) * PAGE, take: PAGE + 1, select: STATION_CARD });
     return { items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
+  }
+
+  /** Le classement par distance se fait ici (la base ne sait pas le faire) ; seules les fiches de la page sont ensuite lues en entier. */
+  private async nearby(where: any, home: NonNullable<ReturnType<typeof cityNamed>>, skip: number, take: number) {
+    const all = await this.prisma.radioStation.findMany({ where, select: { id: true, name: true, province: true, city: true, latitude: true, longitude: true, band: true, popularity: true } });
+    const ids = nearestFirst(all, home).slice(skip, skip + take).map((s) => s.id);
+    const found = new Map((await this.prisma.radioStation.findMany({ where: { id: { in: ids } }, select: STATION_CARD })).map((s) => [s.id, s]));
+    return ids.map((id) => found.get(id)).filter((s): s is NonNullable<typeof s> => !!s);
   }
 
   async favorite(viewer: VodViewer, stationId: string, on: boolean) {

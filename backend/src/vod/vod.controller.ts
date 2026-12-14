@@ -84,6 +84,13 @@ export class VodController {
   }
 
 
+  /** Un épisode précis d'une série en favori (« Ma liste » garde la série entière). */
+  @UseGuards(JwtAuthGuard)
+  @Post('episode-favorite')
+  episodeFavorite(@Body() body: { torrentId?: string; fileIndex?: number; season?: number; episode?: number; on?: boolean }, @Req() req: any) {
+    return this.vod.setEpisodeFavorite(viewerOf(req), body ?? {});
+  }
+
   /** Repères « Passer l'intro » et « Passer le générique » du fichier qu'on lit (TheIntroDB, filtrés) ; tout est nul quand rien de sûr n'est connu. */
   @UseGuards(JwtAuthGuard)
   @Get('segments/:torrentId')

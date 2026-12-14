@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Param, Put, Request, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Put, Query, Request, UseGuards } from '@nestjs/common';
 import { FavoritesService } from './favorites.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
@@ -16,6 +16,17 @@ export class FavoritesController {
   @Get('ids')
   ids(@Request() req: any) {
     return this.favoritesService.ids(req.user.userId);
+  }
+
+  /** Tout ce qui est gardé ailleurs que dans les torrents : épisodes de séries, radios, balados et leurs épisodes. */
+  @Get('media')
+  media(@Request() req: any) {
+    return this.favoritesService.media(req.user.userId);
+  }
+
+  @Delete('media/:type')
+  removeMedia(@Param('type') type: string, @Query('ref') ref: string, @Request() req: any) {
+    return this.favoritesService.removeMedia(req.user.userId, type, ref);
   }
 
   @Put(':torrentId')

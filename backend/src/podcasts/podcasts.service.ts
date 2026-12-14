@@ -51,18 +51,23 @@ export class PodcastsService {
     return (await this.prisma.podcastFavorite.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 500 })).map((f) => f.podcastId);
   }
 
+  private async favoriteEpisodeIds(userId: string): Promise<string[]> {
+    return (await this.prisma.podcastEpisodeFavorite.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 500 })).map((f) => f.episodeId);
+  }
+
   async home(viewer: VodViewer) {
     await this.gate(viewer);
-    const [total, quebec, favorites, ranked, search] = await Promise.all([
+    const [total, quebec, favorites, ranked, search, favoriteEpisodes] = await Promise.all([
       this.prisma.podcast.count({ where: SHOWN }),
       this.prisma.podcast.count({ where: { ...SHOWN, quebec: true } }),
       this.favoriteIds(viewer.userId),
       this.prisma.podcastChart.count(),
       this.index.configured(),
+      this.favoriteEpisodeIds(viewer.userId),
     ]);
     // Les palmarès n'apparaissent qu'une fois lus ; les « tendances » viennent de Podcast Index, qui demande une clé.
     const charts = ranked ? { countries: CHART_COUNTRIES.filter((c) => search || c.code !== 'tendances'), genres: CHART_GENRES.map(({ id, name }) => ({ id, name })) } : null;
-    return { total, quebec, favorites, categories: PODCAST_CATEGORIES, search, charts };
+    return { total, quebec, favorites, favoriteEpisodes, categories: PODCAST_CATEGORIES, search, charts };
   }
 
   async list(viewer: VodViewer, filters: PodcastFilters) {
@@ -114,6 +119,39 @@ export class PodcastsService {
         return e && s ? [{ ...e, position: r.position, done: false, show: { id: s.id, title: s.title, image: s.image } }] : [];
       }),
     };
+  }
+
+  /** « ★ Épisodes » : ceux que le profil garde, le dernier ajouté d'abord. */
+  async favoriteEpisodes(viewer: VodViewer) {
+    await this.gate(viewer);
+    const ids = await this.favoriteEpisodeIds(viewer.userId);
+    if (!ids.length) return { items: [] };
+    const episodes = await this.prisma.podcastEpisode.findMany({ where: { id: { in: ids } } });
+    const [shows, progress] = await Promise.all([
+      this.prisma.podcast.findMany({ where: { id: { in: [...new Set(episodes.map((e) => e.podcastId))] }, hidden: false }, select: CARD }),
+      this.prisma.podcastProgress.findMany({ where: { userId: viewer.userId, episodeId: { in: ids } } }),
+    ]);
+    const byId = new Map(episodes.map((e) => [e.id, e]));
+    const show = new Map(shows.map((s) => [s.id, s]));
+    const heard = new Map(progress.map((r) => [r.episodeId, r]));
+    return {
+      items: ids.flatMap((id) => {
+        const e = byId.get(id), s = e ? show.get(e.podcastId) : undefined;
+        return e && s ? [{ ...e, position: heard.get(id)?.position ?? 0, done: heard.get(id)?.done ?? false, show: { id: s.id, title: s.title, image: s.image } }] : [];
+      }),
+    };
+  }
+
+  async favoriteEpisode(viewer: VodViewer, episode: string, on: boolean) {
+    await this.gate(viewer);
+    const key = { userId: viewer.userId, episodeId: episode };
+    if (!on) await this.prisma.podcastEpisodeFavorite.deleteMany({ where: key });
+    else {
+      const e = await this.prisma.podcastEpisode.findUnique({ where: { id: episode }, select: { podcastId: true } });
+      if (!e) throw new NotFoundException('Épisode introuvable.');
+      await this.prisma.podcastEpisodeFavorite.upsert({ where: { userId_episodeId: key }, create: { ...key, podcastId: e.podcastId }, update: {} });
+    }
+    return { favorite: on };
   }
 
   /**
@@ -320,6 +358,7 @@ export class PodcastsService {
     if (!p.manual) throw new BadRequestException('Ce balado vient de la découverte : cache-le plutôt.');
     await this.prisma.podcastProgress.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcastFavorite.deleteMany({ where: { podcastId: id } });
+    await this.prisma.podcastEpisodeFavorite.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcastChart.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcastEpisode.deleteMany({ where: { podcastId: id } });
     await this.prisma.podcast.delete({ where: { id } });

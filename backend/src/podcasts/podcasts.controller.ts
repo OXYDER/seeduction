@@ -56,6 +56,21 @@ export class PodcastsController {
     return this.podcasts.favorite(viewerOf(req), id, false);
   }
 
+  @Get('episode-favorites')
+  favoriteEpisodes(@Req() req: any) {
+    return this.podcasts.favoriteEpisodes(viewerOf(req));
+  }
+
+  @Put('episodes/:id/favorite')
+  keepEpisode(@Param('id') id: string, @Req() req: any) {
+    return this.podcasts.favoriteEpisode(viewerOf(req), id, true);
+  }
+
+  @Delete('episodes/:id/favorite')
+  dropEpisode(@Param('id') id: string, @Req() req: any) {
+    return this.podcasts.favoriteEpisode(viewerOf(req), id, false);
+  }
+
   @Get('episodes/:id/next')
   next(@Param('id') id: string, @Query('older') older: string | undefined, @Req() req: any) {
     return this.podcasts.next(viewerOf(req), id, older === '1');

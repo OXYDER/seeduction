@@ -683,6 +683,9 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `La radio dans Seeduction TV\n` +
         `L'onglet [b]Radios[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les stations du monde entier, le Québec d'abord. Les [url=/wiki/guide-balados]balados[/url] ont leur propre onglet. Avant la version 1.27, les radios sont dans l'onglet « Radio » ou « Audio ».\n` +
         `\n` +
+        `[b]Les stations près de chez toi[/b]\n` +
+        `Le bouton [b]📍 Ma ville[/b] (version 1.30) sert à choisir ta ville. Les stations les plus proches passent alors en premier : les antennes FM et AM avant les radios Internet, puis les plus écoutées. Au-delà de 200 km, ou quand le lieu d'une station n'est pas connu, ta province vient d'abord. Ta ville reste sur ton appareil : aucun GPS ni permission n'est demandé.\n` +
+        `\n` +
         `[b]Trouver une station[/b]\n` +
         `• [b]Le lieu[/b] : Québec, tout le Canada, une province, le monde entier ou un pays.\n` +
         `• [b]FM, AM ou Internet[/b] : les trois boutons filtrent la liste. Une station dont la fréquence n'est pas connue est rangée sous « Internet ».\n` +
@@ -709,7 +712,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `L'onglet [b]Balados[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les balados audio et vidéo, ceux du Québec d'abord. Il faut la version 1.26 de l'application ou plus récente (avant la 1.27, les balados sont dans l'onglet « Audio »).\n` +
         `\n` +
         `[b]Trouver un balado[/b]\n` +
-        `• [b]Québec, Tous, ★ Favoris, ▶ Reprendre[/b] : les quatre boutons choisissent la liste.\n` +
+        `• [b]Québec, Tous, ★ Favoris, ★ Épisodes, ▶ Reprendre[/b] : ces boutons choisissent la liste.\n` +
         `• [b]Catégorie[/b] (actualités, humour, histoire, sports…) et [b]Audio ou vidéo[/b].\n` +
         `• [b]Recherche[/b] : un titre, un producteur ou un sujet. S'il n'est pas au répertoire, le bouton « Chercher partout » fouille les balados du monde entier.\n` +
         `\n` +
@@ -719,7 +722,8 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]L'écoute continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (reculer de 15 secondes, pause, avancer de 30, arrêter).\n` +
         `• [b]Les balados filmés[/b] jouent en plein écran. À la télécommande : OK met en pause, les flèches reculent ou avancent.\n` +
         `• [b]Reprise[/b] : chaque profil retrouve l'épisode où il l'a laissé. Dans « ▶ Reprendre », un appui long retire un épisode.\n` +
-        `• [b]Favoris[/b] : ouvre un balado et touche « Favori ».\n` +
+        `• [b]Balados favoris[/b] : un appui long sur un balado le garde dans « ★ Favoris » (ou l'en retire), comme pour les stations. Le bouton « Favori » de sa page fait la même chose.\n` +
+        `• [b]Épisodes favoris[/b] : touche ☆ à côté d'un épisode (ou appui long dans la page du balado). Tu les retrouves dans « ★ Épisodes ».\n` +
         `• [b]🏆 Palmarès[/b] : les plus populaires par pays et par genre (True crime, humour, sports…), relus chaque semaine. « Québec » réunit les balados d'ici du palmarès canadien et ceux que les membres écoutent (version 1.29).\n` +
         `• [b]Sur l'accueil[/b] : « Continuer à écouter », « Pour toi » (avec la raison) et « Populaires au Québec ».\n` +
         `• [b]Enchaînement[/b] : à la fin d'un épisode, le suivant plus récent non écouté démarre, puis on redescend vers les plus vieux. La page d'un balado permet d'inverser l'ordre ; Réglages permet de tout couper.\n` +
@@ -1027,6 +1031,10 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `Pour retrouver un torrent plus tard sans le chercher de nouveau, Seeduction propose trois outils.\n\n` +
         `[b]Ma liste et les favoris (★)[/b]\n` +
         `Sur la fiche d'un torrent, les boutons [b]★ Ma liste[/b] (et l'étoile des favoris) gardent le torrent de côté. Tu les retrouves dans le menu : [b]Favoris[/b]. C'est une liste rapide, idéale pour « à regarder plus tard ».\n\n` +
+        `[b]Tous tes favoris au même endroit[/b]\n` +
+        `La page [b]Favoris[/b] réunit les films, les séries, les épisodes, les stations de radio, les balados et les épisodes de balado, ceux du site comme ceux de Seeduction TV. Tu peux les retirer, et ajouter des radios ou des balados en les cherchant.\n\n` +
+        `[b]Être prévenu des nouveautés[/b]\n` +
+        `La cloche (et ton appareil, si les notifications y sont activées) t'avertit d'un nouvel épisode d'un balado ou d'une série que tu gardes, ou d'un autre film de la saga d'un film de ta liste. Pour couper : Notifications > préférences > « Nouveautés de mes favoris ». Les balados sont relus chaque nuit : l'avis d'un nouvel épisode arrive le lendemain matin au plus tard. Dans Seeduction TV (1.30), l'accueil montre « Nouveau dans tes favoris ».\n\n` +
         `[b]Collections[/b]\n` +
         `Une collection est une liste thématique que tu organises toi-même : une saga, une sélection, des films à voir un soir… Sur une fiche, clique sur [b]« Collection »[/b] pour ajouter le torrent à l'une des tiennes (ou en créer une). Chaque collection a sa page, que tu peux partager.\n\n` +
         `[b]Pourquoi c'est utile[/b]\n` +

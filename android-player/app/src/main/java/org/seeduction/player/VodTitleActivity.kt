@@ -185,6 +185,10 @@ class VodTitleActivity : AppCompatActivity() {
             chooseQuality(epSub(e), e.options, minutesOf(e), always = true) { o -> if (o != null) warnThenPlay(o, e.options, minutesOf(e)) { play(it.torrentId, it.fileIndex, "", epSub(e)) } }
         })
         if ((data?.episodes?.size ?: 0) > 1) more.add("Lire à la suite à partir d'ici" to { playEpisode(e, if (season != null) "season" else "all") })
+        val token = Prefs(this).vodToken
+        if (token != null) more.add((if (e.favorite) "Retirer des épisodes favoris" else "Ajouter aux épisodes favoris") to {
+            siteAction(if (e.favorite) "Retiré des épisodes favoris" else "Ajouté aux épisodes favoris", { load() }) { VodApi.setEpisodeFavorite(token, e.torrentId, e.fileIndex, e.season, e.episode, !e.favorite) }
+        })
         playedMenu(epSub(e), e.torrentId, e.fileIndex, e.percent, more) { playEpisode(e) }
     }
 
@@ -763,7 +767,7 @@ class VodTitleActivity : AppCompatActivity() {
         card.addView(thumb, LinearLayout.LayoutParams(tw, th).apply { rightMargin = dp(8) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun line(text: String, size: Float, color: Int, face: android.graphics.Typeface) = col.addView(label(text, size, color, face).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        line(if (n != null) (e.name?.let { "$n. $it" } ?: "Épisode $n") else e.label, 12.5f, Ui.TEXT, Ui.bold)
+        line((if (e.favorite) "★ " else "") + (if (n != null) (e.name?.let { "$n. $it" } ?: "Épisode $n") else e.label), 12.5f, Ui.TEXT, Ui.bold)
         val quality = e.quality.ifEmpty { e.resolution ?: "" }
         line(listOfNotNull(e.runtime?.let { runtimeText(it) }, quality.ifEmpty { null }, languagesText(e.audioLanguages, e.language), formatSize(e.size)).joinToString("  ·  "), 10.5f, Ui.MUTED, Ui.medium)
         val fit = e.fit ?: "good"
