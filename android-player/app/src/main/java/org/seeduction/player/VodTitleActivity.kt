@@ -56,7 +56,7 @@ class VodTitleActivity : AppCompatActivity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         // noir uni : le décor se fond dedans, sans démarcation sous l'image
         scroll = ScrollView(this).apply { addView(content, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); setBackgroundColor(Ui.BG); isVerticalScrollBarEnabled = false; isFillViewport = true }
-        setContentView(scroll)
+        setContentView(withNowBar(scroll))
         showLoader()
     }
 

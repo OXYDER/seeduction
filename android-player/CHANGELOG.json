@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.27.0",
+    "date": "2026-12-13",
+    "notes": [
+      "Nouveau menu principal : de grandes cases avec le titre de chaque section dessous, à la télé comme au téléphone.",
+      "Les radios et les balados ont maintenant chacun leur onglet.",
+      "La barre « à l'écoute » reste affichée dans toutes les sections tant que la radio ou un balado joue."
+    ]
+  },
+  {
     "version": "1.26.0",
     "date": "2026-12-13",
     "notes": [

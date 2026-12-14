@@ -1,13 +1,14 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma.service';
 import { safeUrl } from '../radio/radio-clean';
 import { assertPublicHost } from '../importer/net-guard';
 import { SettingsService } from '../settings/settings.service';
 import { searchApple } from './apple-search';
-import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, knownHost, parseFeed, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
+import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, hashId, inList, knownHost, parseFeed, parseList, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
 import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
 import { BaladoQuebecService } from './baladoquebec.service';
+import { QC_LIST } from './qc-list';
 
 /** Épisodes gardés par balado. */
 export const MAX_EPISODES = 300;
@@ -22,15 +23,20 @@ class DeadLink extends Error {}
 class UnknownHost extends Error {}
 
 export interface PodcastSyncResult { startedAt: string; finishedAt: string; job: string; added: number; episodes: number; offline: number; checked: number; error: string | null }
-export type PodcastJob = { kind: 'discover' } | { kind: 'baladoquebec' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
+export type PodcastJob = { kind: 'discover' } | { kind: 'baladoquebec' } | { kind: 'list' } | { kind: 'refresh'; all?: boolean } | { kind: 'one'; value: string };
 
 type Counters = { added: number; episodes: number; offline: number; checked: number };
+
+/** Les façons de reconnaître une fiche déjà au répertoire : adresse, numéros, ou même titre du même producteur. */
+const sameAs = (show: Show): any[] => [
+  { id: podcastId(show.feedUrl) }, ...(show.piId ? [{ piId: show.piId }] : []), ...(show.itunesId ? [{ itunesId: show.itunesId }] : []), ...(show.author ? [{ title: show.title, author: show.author }] : []),
+];
 
 /** Podcast Index dit que le lien ne répond plus. */
 const broken = (feed: any): boolean => Number(feed.dead) === 1 || Number(feed.lastHttpStatus) >= 400;
 
 @Injectable()
-export class PodcastSyncService {
+export class PodcastSyncService implements OnApplicationBootstrap {
   private readonly log = new Logger('Balados');
   running: { job: string; step: string; startedAt: string } | null = null;
   /** Apple limite le nombre de recherches par minute : on les espace. */
@@ -44,9 +50,34 @@ export class PodcastSyncService {
   async nightly(): Promise<void> {
     if (this.running) return;
     const monday = new Date().toLocaleDateString('en-US', { timeZone: 'America/Toronto', weekday: 'long' }) === 'Monday';
-    // Sans clé, pas de découverte ; les balados ajoutés par leur adresse se mettent quand même à jour.
-    if (monday && (await this.index.configured())) await this.run({ kind: 'discover' });
+    // Sans clé, seule la liste d'ici est cherchée (chez Apple) ; les balados ajoutés par leur adresse se mettent quand même à jour.
+    if (monday) await this.run({ kind: (await this.index.configured()) ? 'discover' : 'list' });
     await this.run({ kind: 'refresh', all: monday });
+  }
+
+  /** Une liste nouvelle ou changée (première mise en ligne comprise) est cherchée peu après le démarrage du site. */
+  onApplicationBootstrap(): void {
+    setTimeout(() => void this.listIfNew().catch((e) => this.log.warn(e?.message)), 90_000).unref?.();
+  }
+
+  async listIfNew(): Promise<void> {
+    if (this.running || (await this.settings.get<string>('podcastCreatorsDone')) === hashId(await this.list())) return;
+    await this.run({ kind: 'list' });
+  }
+
+  /** La liste des créateurs et balados d'ici : celle de l'équipe, sinon celle de départ. */
+  async list(): Promise<string> {
+    return (await this.settings.get<string>('podcastCreators')) ?? QC_LIST;
+  }
+
+  async saveList(text: unknown): Promise<{ entries: number; running: boolean }> {
+    if (typeof text !== 'string' || text.length > 30_000) throw new BadRequestException('La liste est trop longue (30 000 caractères au plus).');
+    const entries = parseList(text).length;
+    if (entries > 600) throw new BadRequestException('La liste est trop longue (600 lignes au plus).');
+    await this.settings.set('podcastCreators', text);
+    if (this.running) return { entries, running: false };
+    void this.run({ kind: 'list' });
+    return { entries, running: true };
   }
 
   last(): Promise<PodcastSyncResult | null> {
@@ -63,13 +94,14 @@ export class PodcastSyncService {
 
   async run(job: PodcastJob): Promise<PodcastSyncResult> {
     const startedAt = new Date().toISOString();
-    const name = job.kind === 'discover' ? 'recherche de balados québécois' : job.kind === 'baladoquebec' ? 'découverte BaladoQuébec' : job.kind === 'one' ? 'un balado' : 'nouveaux épisodes';
+    const name = { discover: 'recherche de balados québécois', baladoquebec: 'découverte BaladoQuébec', list: 'liste des créateurs d’ici', one: 'un balado', refresh: 'nouveaux épisodes' }[job.kind];
     this.running = { job: name, step: 'Préparation', startedAt };
     const done: Counters = { added: 0, episodes: 0, offline: 0, checked: 0 };
     let error: string | null = null;
     try {
       if (job.kind === 'discover') await this.discover(done);
       else if (job.kind === 'baladoquebec') await this.discoverBaladoQuebec(done);
+      else if (job.kind === 'list') await this.fromList(done);
       else if (job.kind === 'one') await this.one(job.value, done);
       else await this.refreshMany(!!job.all, done);
     } catch (e: any) {
@@ -110,10 +142,52 @@ export class PodcastSyncService {
     }
     try { await this.discoverApple(done); } catch (e) { failure ??= e; }
     try { await this.discoverBaladoQuebec(done); } catch (e) { failure ??= e; }
-    // Les nouveaux venus : ils n'ont pas encore d'épisodes.
+    try { await this.searchList(done); } catch (e) { failure ??= e; }
+    await this.refreshNew(done);
+    if (failure) throw failure;
+  }
+
+  private async fromList(done: Counters): Promise<void> {
+    let failure: unknown = null;
+    try { await this.searchList(done); } catch (e) { failure = e; }
+    await this.refreshNew(done);
+    if (failure) throw failure;
+  }
+
+  /** Les nouveaux venus : ils n'ont pas encore d'épisodes. */
+  private async refreshNew(done: Counters): Promise<void> {
     const fresh = await this.prisma.podcast.findMany({ where: { checkedAt: null }, select: { id: true } });
     await this.refreshIds(fresh.map((p) => p.id), done);
-    if (failure) throw failure;
+  }
+
+  /** Chaque ligne de la liste, dans Podcast Index (avec la clé) puis chez Apple ; seuls les balados qu'elle désigne sont gardés. */
+  private async searchList(done: Counters): Promise<void> {
+    const text = await this.list();
+    const entries = parseList(text);
+    const useIndex = await this.index.configured();
+    let failed = 0;
+    for (const [i, entry] of entries.entries()) {
+      this.step(`Liste d’ici, ${i + 1} sur ${entries.length} : « ${entry.name} »`);
+      if (i) await new Promise((r) => setTimeout(r, this.applePause));
+      const found: (Show | null)[] = [];
+      if (useIndex) {
+        try { found.push(...((await this.index.get('/search/byterm', { q: entry.name, max: 40 })).feeds ?? []).map(showOf)); }
+        catch { /* il reste Apple */ }
+      }
+      try { found.push(...(await searchApple(entry.name)).map(showOfApple)); failed = 0; }
+      catch (e) { if (++failed > 2) throw e; continue; }
+      for (const show of found) {
+        if (show && inList(show, entry)) await this.adopt(show, done);
+      }
+    }
+    await this.settings.set('podcastCreatorsDone', hashId(text));
+  }
+
+  /** Un balado de la liste : il entre au répertoire au besoin, et il est d'ici, sauf si l'équipe a tranché autrement. */
+  private async adopt(show: Show, done: Counters): Promise<void> {
+    const known = await this.prisma.podcast.findFirst({ where: { OR: sameAs(show) }, select: { id: true, quebec: true, locked: true } });
+    if (!known) { if (await this.storeFromApple(show, 'liste')) done.added++; }
+    else if (!known.quebec && !known.locked.includes('quebec')) await this.prisma.podcast.update({ where: { id: known.id }, data: { quebec: true, quebecWhy: 'liste' } });
   }
 
   /** Troisième fournisseur : BaladoQuébec fournit les fiches et leurs flux RSS. */
@@ -158,16 +232,15 @@ export class PodcastSyncService {
   }
 
   /** Vrai si le balado d'Apple était inconnu et vient d'entrer au répertoire. */
-  private async storeFromApple(show: Show): Promise<boolean> {
-    const same: any[] = [{ id: podcastId(show.feedUrl) }, ...(show.itunesId ? [{ itunesId: show.itunesId }] : []), ...(show.author ? [{ title: show.title, author: show.author }] : [])];
-    if (await this.prisma.podcast.findFirst({ where: { OR: same }, select: { id: true } })) return false;
+  private async storeFromApple(show: Show, why: string | null = quebecOf(show)): Promise<boolean> {
+    if (await this.prisma.podcast.findFirst({ where: { OR: sameAs(show) }, select: { id: true } })) return false;
     // Hébergeur inconnu : le serveur ne s'y connectera pas. Si Podcast Index le connaît, on prend sa fiche, qui permet d'avoir les épisodes.
     if (!knownHost(show.feedUrl) && show.itunesId && (await this.index.configured())) {
       let listed: Show | null = null;
       try { listed = showOf((await this.index.get('/podcasts/byitunesid', { id: show.itunesId })).feed); } catch { /* il reste la fiche d'Apple */ }
-      if (listed) return (await this.store({ ...listed, itunesId: show.itunesId }, { quebecWhy: quebecOf(show) })).added;
+      if (listed) return (await this.store({ ...listed, itunesId: show.itunesId }, { quebecWhy: why })).added;
     }
-    return (await this.store(show)).added;
+    return (await this.store(show, { quebecWhy: why })).added;
   }
 
   // ------------------------------------------------------------------ épisodes et liens

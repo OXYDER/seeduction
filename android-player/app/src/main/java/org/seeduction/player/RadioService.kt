@@ -327,7 +327,7 @@ class RadioService : Service() {
         session?.setPlaybackState(PlaybackState.Builder()
             .setActions(actions)
             .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, if (e != null) position else PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (playing) 1f else 0f).build())
-        val open = PendingIntent.getActivity(this, 4101, Intent(this, VodHomeActivity::class.java).putExtra(VodHomeActivity.EXTRA_TAB, "radio")
+        val open = PendingIntent.getActivity(this, 4101, Intent(this, VodHomeActivity::class.java).putExtra(VodHomeActivity.EXTRA_TAB, if (e != null) "balados" else "radio")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)

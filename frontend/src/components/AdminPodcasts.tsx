@@ -13,7 +13,7 @@ interface Status {
 }
 interface Found { piId: number; title: string; author: string | null; image: string | null; language: string | null; episodeCount: number }
 
-const WHY: Record<string, string> = { producteur: 'producteur connu', hebergeur: 'hébergé au Québec', indice: 'à confirmer', equipe: 'confirmé par l’équipe' };
+const WHY: Record<string, string> = { producteur: 'producteur connu', hebergeur: 'hébergé au Québec', indice: 'à confirmer', liste: 'liste d’ici', equipe: 'confirmé par l’équipe' };
 const n = (x: number) => x.toLocaleString('fr-CA');
 const when = (iso: string) => new Date(iso).toLocaleString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -160,6 +160,35 @@ function AddShow({ canSearch, onAdded }: { canSearch: boolean; onAdded: (message
   );
 }
 
+/** Les noms que le site cherche à coup sûr : le repérage automatique ne devine pas qu'un créateur indépendant est d'ici. */
+function CreatorList({ busy, onSaved }: { busy: boolean; onSaved: (message: string) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [saved, setSaved] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { api.get('/podcasts/admin/list').then((r) => { setText(r.data.text); setSaved(r.data.text); }).catch(() => setErr('Chargement impossible')); }, []);
+  async function save() {
+    setErr('');
+    try {
+      const r = (await api.put('/podcasts/admin/list', { text })).data;
+      setSaved(text ?? '');
+      onSaved(r.running ? `✓ Liste enregistrée, recherche des ${n(r.entries)} noms lancée` : '✓ Liste enregistrée ; elle sera cherchée après la mise à jour en cours');
+    } catch (e: any) { setErr(errorOf(e)); }
+  }
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Créateurs et balados d’ici</summary>
+      <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+        <span className="muted">Un nom par ligne : un créateur (« Victoria Charlton ») ou un balado avec son créateur (« Détours | CANADALAND »). Le site les cherche dans Podcast Index et chez Apple, les ajoute et les marque « d’ici ». Les lignes qui commencent par # sont des notes.</span>
+        {text == null ? <span className="muted">{err || 'Chargement…'}</span> : <textarea rows={16} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />}
+        {text != null && err && <div style={{ color: 'var(--danger)' }}>{err}</div>}
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" disabled={busy || text == null || text === saved} onClick={save}>Enregistrer et chercher</button>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 /** Admin > Balados : la clé, les mises à jour et les fiches du répertoire. */
 export default function AdminPodcasts() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -225,6 +254,7 @@ export default function AdminPodcasts() {
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <h3 style={{ margin: 0 }}>Ajouter un balado</h3>
         <AddShow canSearch={status.configured} onAdded={done} />
+        <CreatorList busy={busy} onSaved={done} />
       </div>
 
       <div className="panel" style={{ display: 'grid', gap: 10 }}>

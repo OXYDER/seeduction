@@ -43,7 +43,7 @@ class VodSettingsActivity : AppCompatActivity() {
         Journal.init(this)
         prefs = Prefs(this)
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(30)) }
-        setContentView(ScrollView(this).apply { addView(col); background = AmbientDrawable(); isVerticalScrollBarEnabled = false })
+        setContentView(withNowBar(ScrollView(this).apply { addView(col); isVerticalScrollBarEnabled = false }))
         render()
     }
 

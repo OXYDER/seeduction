@@ -1,7 +1,8 @@
 import { MAX_FAILURES, PodcastSyncService } from './podcast-sync.service';
 import { PodcastsService } from './podcasts.service';
 import { PodcastIndexService } from './podcast-index.service';
-import { categoriesOf, knownHost, parseFeed, plainText, podcastId, quebecOf, seconds, showOf, showOfApple } from './podcast-clean';
+import { categoriesOf, knownHost, parseFeed, plainText, podcastId, quebecOf, seconds, showOf, showOfApple, inList, parseList } from './podcast-clean';
+import { QC_LIST } from './qc-list';
 
 jest.mock('../importer/net-guard', () => ({ assertPublicHost: jest.fn(async () => {}) }));
 
@@ -229,6 +230,49 @@ describe('clé Podcast Index', () => {
     expect(await w.index.configured()).toBe(true);
     answers = () => response('', { status: 401 });
     await expect(w.index.save('a', 'b')).rejects.toThrow('refuse la clé');
+  });
+});
+
+// ------------------------------------------------------------------ la liste d'ici
+
+describe('liste des créateurs', () => {
+  it('lit les lignes et ne ramasse pas les homonymes', () => {
+    expect(parseList('# note\r\nVictoria Charlton\r\n\r\nDétours | CANADALAND\n')).toEqual([{ name: 'Victoria Charlton', author: null }, { name: 'Détours', author: 'CANADALAND' }]);
+    const list = parseList(QC_LIST);
+    expect(list.length).toBeGreaterThan(90);
+    expect(new Set(list.map((e) => `${e.name}|${e.author}`)).size).toBe(list.length);
+    const creator = { name: 'Victoria Charlton', author: null };
+    expect(inList({ title: 'Over n Out', author: 'Victoria Charlton' }, creator)).toBe(true);
+    expect(inList({ title: 'Post-Mortem avec Victoria Charlton', author: 'QUB radio et Studio SF' }, creator)).toBe(false);
+    const paired = { name: 'Le vrai du faux - Le balado', author: 'Marie-Christine Proulx' };
+    expect(inList({ title: 'Le vrai du faux - Le balado', author: 'Marie-Christine Proulx' }, paired)).toBe(true);
+    expect(inList({ title: 'Le vrai du faux', author: 'RTL' }, paired)).toBe(false);
+    expect(inList({ title: 'Ce n’est qu’une théorie', author: 'QUB radio' }, { name: "Ce n'est qu'une théorie", author: 'QUB radio' })).toBe(true);
+    const alone = { name: 'Tout le monde s’haït', author: null };
+    expect(inList({ title: "Tout le monde s'haït", author: 'X', language: 'fr-CA' }, alone)).toBe(true);
+    expect(inList({ title: "Tout le monde s'haït", author: 'X', language: 'en' }, alone)).toBe(false);
+  });
+
+  it('ajoute les balados de la liste et les marque d’ici, sans contredire l’équipe', async () => {
+    const w = world();
+    const apple = (collectionId: number, collectionName: string, artistName: string) => ({ collectionId, collectionName, artistName, feedUrl: `https://rss.acast.com/${collectionId}`, genres: ['True Crime'] });
+    answers = (url) => {
+      if (url.includes('itunes.apple.com')) return response(JSON.stringify({ results: [apple(1, 'Over n Out', 'Victoria Charlton'), apple(2, 'Trip de bouffe', 'Victoria Charlton'), apple(3, 'Autre chose', 'Quelqu’un')] }));
+      return response(feedXml([{ guid: 'a', title: 'Un' }]).replace('fr-CA', 'fr'));
+    };
+    await w.sync.store(showOfApple(apple(2, 'Trip de bouffe', 'Victoria Charlton'))!);
+    expect(await w.sync.saveList('Victoria Charlton')).toEqual({ entries: 1, running: true });
+    while (w.sync.running) await new Promise((r) => setTimeout(r, 5));
+    expect(w.prisma.podcast.rows.map((r: any) => [r.itunesId, r.quebec, r.quebecWhy])).toEqual([[2, true, 'liste'], [1, true, 'liste']]);
+    expect(await w.sync.last()).toMatchObject({ added: 1, error: null });
+    // « Pas d'ici », tranché par l'équipe : la liste n'y revient pas.
+    await w.service.edit(w.prisma.podcast.rows[0].id, { quebec: false });
+    await w.sync.run({ kind: 'list' });
+    expect(w.prisma.podcast.rows[0]).toMatchObject({ quebec: false });
+    // Une liste déjà cherchée n'est pas relancée au démarrage.
+    (global.fetch as jest.Mock).mockClear();
+    await w.sync.listIfNew();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });
 

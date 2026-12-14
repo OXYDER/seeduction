@@ -37,7 +37,7 @@ private val KINDS = listOf(null to "Audio et vidéo", "audio" to "Audio", "video
 private class Card(val id: String?, val piId: Int, val title: String, val line: String, val image: String?)
 
 /**
- * La partie Balados de l'onglet Audio : le Québec d'abord, tous les balados du répertoire, les favoris et « Reprendre » ; recherche (au répertoire, ou partout
+ * L'onglet Balados : le Québec d'abord, tous les balados du répertoire, les favoris et « Reprendre » ; recherche (au répertoire, ou partout
  * dans le monde). Un appui ouvre le balado et ses épisodes ; un épisode audio joue en arrière-plan, un épisode vidéo en plein écran.
  */
 class PodcastScreen(private val act: VodHomeActivity) : VodScreen {

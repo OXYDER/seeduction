@@ -100,7 +100,7 @@ class VodListActivity : AppCompatActivity() {
                 if (far()) { list.toTop(); pill.update(false); if (isTv()) backArrow.requestFocus() } else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
         })
-        setContentView(FrameLayout(this).apply { addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); pill.attachTo(this, 24) })
+        setContentView(withNowBar(FrameLayout(this).apply { addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); pill.attachTo(this, 24) }))
         if (xxx && !AdultGate.isOpen) unlockThenReload() else list.reset()
     }
 

@@ -79,6 +79,16 @@ export class PodcastsAdminController {
     return { ok: true };
   }
 
+  @Get('list')
+  async creators() {
+    return { text: await this.sync.list() };
+  }
+
+  @Put('list')
+  saveCreators(@Body() body: { text?: string }) {
+    return this.sync.saveList(body?.text);
+  }
+
   @Post('sync')
   run(@Body() body: { kind?: string; value?: string }) {
     const job: PodcastJob = body?.kind === 'one' ? { kind: 'one', value: String(body.value ?? '') } : body?.kind === 'discover' ? { kind: 'discover' } : body?.kind === 'baladoquebec' ? { kind: 'baladoquebec' } : { kind: 'refresh', all: true };

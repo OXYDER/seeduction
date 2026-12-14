@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -14,6 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,9 +42,11 @@ class VodHomeActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var root: FrameLayout
     private val screens = mutableMapOf<String, VodScreen>()
-    private class NavItem(val key: String, val box: View, val icon: ImageView, val text: TextView, val indicator: View)
+    private class NavItem(val key: String, val box: View, val tile: View, val icon: ImageView, val text: TextView)
     private var navItems: List<NavItem> = emptyList()
     private var nav: LinearLayout? = null
+    /** Au doigt, quand toutes les cases ne tiennent pas : le menu défile. */
+    private var navScroll: HorizontalScrollView? = null
     private var current = "home"
     private var holder: FrameLayout? = null
     private var deviceJob: Job? = null
@@ -166,8 +170,8 @@ class VodHomeActivity : AppCompatActivity() {
         i?.getStringExtra(EXTRA_TAB)?.let { tab ->
             i.removeExtra(EXTRA_TAB)
             if (tab == "hockey" && prefs.vodToken != null && hockeyVisible()) select(tab)
-            // La notification de la radio.
-            if (tab == "radio" && prefs.vodToken != null && !prefs.kids) select(tab)
+            // La notification de la radio ou d'un balado.
+            if ((tab == "radio" || tab == "balados") && prefs.vodToken != null && !prefs.kids) select(tab)
         }
         // Une carte de la rangée « Seeduction TV » de l'accueil de la télé : sa fiche.
         i?.getStringExtra(EXTRA_OPEN_TITLE)?.let { id ->
@@ -385,7 +389,7 @@ class VodHomeActivity : AppCompatActivity() {
         deviceJob?.cancel()
         root.removeAllViews()
         screens.clear()
-        holder = null; nav = null; navItems = emptyList(); topPill = null
+        holder = null; nav = null; navScroll = null; navItems = emptyList(); topPill = null
         gateShown = false
         if (prefs.vodToken == null) { AdultGate.lock(); ProfileGate.chosen = false; current = "home"; renderLogin(); return }
         if (ProfileGate.pending(prefs)) { renderGate(); return }
@@ -398,20 +402,26 @@ class VodHomeActivity : AppCompatActivity() {
         val bar = NavBar(this).apply {
             orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#101828"), Ui.NAV))
-            if (tv) { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(40), dp(9), dp(32), dp(9)) } else setPadding(0, 0, 0, dp(4))
+            if (tv) { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(32), dp(8), dp(28), dp(7)) } else setPadding(0, dp(8), 0, dp(6))
         }
         nav = bar
-        val line = View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.TRANSPARENT, Fx.alpha(Fx.EMERALD, 0.55f), Fx.alpha(Ui.GOLD2, 0.75f), Fx.alpha(Fx.EMERALD, 0.55f), Color.TRANSPARENT)) }
+        // La barre « à l'écoute » : visible dans toutes les sections tant que quelque chose joue.
+        val listening = NowBar(this, { RadioService.station?.let { s -> radios().takeIf { it.loaded }?.isFavorite(s) } }) { RadioService.station?.let { radios().toggleFavorite(it) } }
+        val area = FrameLayout(this).apply { addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+        val listeningParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(if (tv) 44 else 8), dp(if (tv) 8 else 2), dp(if (tv) 44 else 8), dp(6)) }
+        val line = View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.TRANSPARENT, Fx.alpha(Color.WHITE, 0.12f), Fx.alpha(Ui.GOLD2, 0.35f), Fx.alpha(Color.WHITE, 0.12f), Color.TRANSPARENT)) }
         if (tv) {
             col.addView(bar); col.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-            col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            col.addView(listening, listeningParams)
+            col.addView(area, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
-            col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            col.addView(area, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            col.addView(listening, listeningParams)
             col.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))); col.addView(bar)
         }
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // Au doigt : la pastille « Haut » par-dessus l'écran, au-dessus de la barre du bas.
-        topPill = if (tv) null else TopPill(this) { goToTop() }.also { it.attachTo(root, 76) }
+        // Au doigt : la pastille « Haut » par-dessus l'écran, au-dessus de la barre d'écoute et du menu.
+        topPill = if (tv) null else TopPill(this) { goToTop() }.also { it.attachTo(area, 12) }
         drawNav()
         if (current == "xxx" && !AdultGate.isOpen) current = "home"
         select(current)
@@ -419,64 +429,95 @@ class VodHomeActivity : AppCompatActivity() {
         checkOpening() // juste après la connexion : pose l'alarme du prochain regard
     }
 
+    /** Côté d'une case du menu, en dp : plus petite quand l'écran est peu haut (téléphone couché). */
+    private fun menuTile() = if (isTv() || screenH() / resources.displayMetrics.density >= 480) 48 else 40
+
+    /** Le menu principal : une case carrée par section, avec son titre dessous ; en haut sur une télé, en bas au doigt. */
     private fun drawNav() {
         val bar = nav ?: return
         val tv = isTv()
         // à la télécommande, la sélection reste sur son onglet quand le menu est redessiné
         val focused = navItems.firstOrNull { it.box.hasFocus() }?.key
         bar.removeAllViews()
-        if (tv) {
-            bar.addView(ImageView(this).apply { setImageBitmap(Fx.logo(this@VodHomeActivity)) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(8) })
-            // avec six onglets, le nom laisse sa place à l'avatar
-            if (listOf(kidsTabVisible(), hockeyVisible(), prefs.adultEnabled, !prefs.kids).count { it } < 2) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
-        }
         val tabs = listOfNotNull(
             Triple("home", "Accueil", R.drawable.ic_home), Triple("films", "Films", R.drawable.ic_movie), Triple("series", "Séries", R.drawable.ic_tv),
             if (kidsTabVisible()) Triple("kids", "Enfants", R.drawable.ic_kids) else null,
             if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
-            if (!prefs.kids) Triple("radio", "Audio", R.drawable.ic_radio) else null,
+            if (!prefs.kids) Triple("radio", "Radios", R.drawable.ic_radio) else null,
+            if (!prefs.kids) Triple("balados", "Balados", R.drawable.ic_podcast) else null,
             if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
-        // Les onglets visibles s'adaptent à l'écran pour garder l'avatar accessible.
-        val tight = tabs.size >= 7
-        if (tv) bar.setPadding(dp(if (tight) 28 else 40), dp(9), dp(if (tight) 24 else 32), dp(9))
+        if (tv) {
+            bar.addView(ImageView(this).apply { setImageBitmap(Fx.logo(this@VodHomeActivity)) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
+            // avec beaucoup de cases, le nom laisse sa place
+            if (tabs.size <= 6) bar.addView(wordmark(15f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(14) })
+        }
+        val widthDp = (screenW() / resources.displayMetrics.density).toInt()
+        val (cell, scrolls) = if (tv) 68 to false else phoneMenuCell(widthDp, tabs.size)
+        val side = if (tv) 46 else minOf(menuTile(), cell - 9)
+        // Au doigt : les cases sont dans leur propre rangée, qui défile s'il le faut.
+        val row: LinearLayout = if (tv) bar else LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
+        navScroll = null
+        if (!tv) {
+            if (scrolls) {
+                val scroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false
+                    isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(22))
+                    addView(row)
+                }
+                navScroll = scroll
+                bar.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            } else bar.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         navItems = tabs.map { (key, name, ic) ->
-            val img = ImageView(this).apply { setImageResource(ic); setColorFilter(Ui.MUTED); layoutParams = LinearLayout.LayoutParams(dp(if (tv) 20 else 23), dp(if (tv) 20 else 23)) }
-            val txt = label(name, if (tv) 12f else if (tabs.size > 7) 8.5f else if (tabs.size > 6) 9.5f else 10.5f, Ui.MUTED, Ui.bold).apply { setPadding(if (tv) dp(if (tight) 6 else 8) else 0, if (tv) 0 else dp(2), 0, 0); gravity = Gravity.CENTER_HORIZONTAL }
-            val indicator = View(this)
-            val item = LinearLayout(this).apply {
-                orientation = if (tv) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; contentDescription = name
-                if (tv) setPadding(dp(if (tight) 8 else 11), dp(8), dp(if (tight) 9 else 13), dp(8)) else setPadding(0, 0, 0, dp(2))
-                setOnClickListener { select(key) }
-                tvFocus(if (tv) 22f else 8f)
+            val img = ImageView(this).apply { setImageResource(ic) }
+            val tile = FrameLayout(this).apply { addView(img, FrameLayout.LayoutParams(dp(side / 2), dp(side / 2), Gravity.CENTER)) }
+            val txt = label(name, if (tv) 11.5f else if (cell < 62) 9.5f else 10.5f, Ui.MUTED, Ui.bold).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false; setPadding(0, dp(5), 0, 0)
             }
-            if (!tv) item.addView(indicator, LinearLayout.LayoutParams(dp(30), dp(3)).apply { bottomMargin = dp(6) })
-            item.addView(img); item.addView(txt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            bar.addView(item, if (tv) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(3) } else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            NavItem(key, item, img, txt, indicator)
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isClickable = true; contentDescription = name; clipChildren = false; clipToPadding = false
+                addView(tile, LinearLayout.LayoutParams(dp(side), dp(side)))
+                addView(txt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                setOnClickListener { select(key) }
+                // La lueur de la télécommande entoure la case, pas le titre.
+                tvFocus(side * 0.28f, 1.08f, ring = tile) { has -> if (key != current) txt.setTextColor(if (has) Ui.TEXT else menuColor(key)) }
+            }
+            row.addView(item, LinearLayout.LayoutParams(dp(cell), ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (tv) rightMargin = dp(2) })
+            NavItem(key, item, tile, img, txt)
         }
         // À la télécommande, on arrive toujours dans le menu par « Accueil ».
         (bar as? NavBar)?.entry = if (tv) navItems.firstOrNull { it.key == "home" }?.box else null
         if (tv) {
             bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            bar.addView(accountBadge(36))
+            bar.addView(accountBadge(40))
         }
         paintNav()
         if (focused != null) navItems.firstOrNull { it.key == focused }?.box?.requestFocus()
     }
 
-    /** L'onglet visité s'allume : or, avec sa lueur. */
+    private fun menuColor(key: String) = if (key == "hockey" && hockeyHot) Color.parseColor("#FF6B7A") else Ui.MUTED
+
+    /** La case de l'onglet visité s'allume en or ; celle du hockey rougit quand un match approche ou se joue. */
     private fun paintNav() {
-        val tv = isTv()
         for (n in navItems) {
             val on = n.key == current
-            val c = if (on) Ui.GOLD2 else if (n.key == "hockey" && hockeyHot) Color.parseColor("#FF6B7A") else Ui.MUTED
-            n.icon.setColorFilter(c); n.text.setTextColor(c)
-            if (on) n.text.setShadowLayer(14f, 0f, 0f, Fx.alpha(Ui.GOLD, 0.9f)) else n.text.setShadowLayer(0f, 0f, 0f, 0)
-            if (tv) n.box.background = if (on) GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Fx.alpha(Ui.GOLD, 0.26f), Fx.alpha(Fx.EMERALD, 0.14f))).apply { cornerRadius = dpf(22f); setStroke(dp(1), Fx.alpha(Ui.GOLD2, 0.65f)) } else null
-            else n.indicator.background = if (on) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Fx.EMERALD, Ui.GOLD2, Fx.EMERALD)).apply { cornerRadius = dpf(2f) } else null
-            n.icon.animate().scaleX(if (on) 1.12f else 1f).scaleY(if (on) 1.12f else 1f).setDuration(220).start()
+            val hot = n.key == "hockey" && hockeyHot
+            val radius = dpf(if (isTv()) 13f else 14f)
+            n.tile.background = when {
+                on -> GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.GOLD2, Ui.GOLD)).apply { cornerRadius = radius }
+                hot -> roundRect(Fx.alpha(menuColor(n.key), 0.16f), radius, Fx.alpha(menuColor(n.key), 0.6f), dp(1))
+                else -> roundRect(Fx.alpha(Color.WHITE, 0.06f), radius, Fx.alpha(Color.WHITE, 0.10f), dp(1))
+            }
+            n.icon.setColorFilter(if (on) Ui.INK else if (hot) menuColor(n.key) else Ui.TEXT)
+            n.text.setTextColor(if (on) Ui.GOLD2 else menuColor(n.key))
+        }
+        // La case choisie reste à l'écran quand le menu défile.
+        val scroll = navScroll ?: return
+        val box = navItems.firstOrNull { it.key == current }?.box ?: return
+        scroll.post {
+            if (box.left < scroll.scrollX || box.right > scroll.scrollX + scroll.width) scroll.smoothScrollTo(box.left - (scroll.width - box.width) / 2, 0)
         }
     }
 
@@ -501,12 +542,15 @@ class VodHomeActivity : AppCompatActivity() {
             "series" -> BrowseScreen(this, "serie", "Séries")
             "search" -> SearchScreen(this)
             "hockey" -> HockeyScreen(this)
-            "radio" -> AudioScreen(this)
+            "radio" -> AudioScreen(this, RadioScreen(this), "Radios")
+            "balados" -> AudioScreen(this, PodcastScreen(this), "Balados")
             "kids" -> CatalogScreen(this, kids = true)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)
         }
     }
+
+    private fun radios(): RadioScreen = (screen("radio") as AudioScreen).content as RadioScreen
 
     fun select(key: String) {
         val content = holder ?: return

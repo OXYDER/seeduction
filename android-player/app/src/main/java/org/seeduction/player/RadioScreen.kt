@@ -29,7 +29,7 @@ private const val FAVORITES = "fav"
 private val BANDS = listOf(null to "Tout", "fm" to "FM", "am" to "AM", "web" to "Internet")
 
 /**
- * La partie Radio de l'onglet Audio : le Québec d'abord, puis le reste du Canada et le monde ; filtres FM / AM / Internet et genres, recherche, favoris.
+ * L'onglet Radios : le Québec d'abord, puis le reste du Canada et le monde ; filtres FM / AM / Internet et genres, recherche, favoris.
  * Un appui écoute, un appui long met en favori.
  */
 class RadioScreen(private val act: VodHomeActivity) : VodScreen {
@@ -261,6 +261,9 @@ class RadioScreen(private val act: VodHomeActivity) : VodScreen {
     private fun nowPlaying() {
         if (adapter.itemCount > 0) adapter.notifyItemRangeChanged(0, adapter.itemCount, "etat")
     }
+
+    /** Faux tant que les favoris n'ont pas été reçus du site. */
+    val loaded: Boolean get() = home != null
 
     fun isFavorite(s: RadioStation) = s.id in favorites
 

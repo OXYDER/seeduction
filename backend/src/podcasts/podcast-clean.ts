@@ -80,6 +80,34 @@ export function quebecOf(p: { title: string; author?: string | null; description
   return null;
 }
 
+// ------------------------------------------------------------------ la liste d'ici
+
+/** Les mots d'un nom, sans accents ni ponctuation. */
+const words = (s: string | null | undefined): string => plain(s ?? '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+export interface ListEntry { name: string; author: string | null }
+
+/** La liste des créateurs et balados d'ici : une ligne par nom, ou « Titre | créateur ». Une ligne qui commence par # est une note. */
+export function parseList(text: string): ListEntry[] {
+  return String(text ?? '').split(/\r?\n/).map((raw) => raw.trim()).filter((raw) => raw && !raw.startsWith('#')).map((raw) => {
+    const bar = raw.indexOf('|');
+    return bar < 0 ? { name: raw, author: null } : { name: raw.slice(0, bar).trim(), author: raw.slice(bar + 1).trim() || null };
+  }).filter((e) => words(e.name).length > 1);
+}
+
+/**
+ * Ce balado est-il celui qu'une ligne de la liste désigne ? Avec « Titre | créateur », les deux doivent concorder. Avec un seul nom : le créateur
+ * (prénom et nom, ou sa signature exacte), ou le titre exact d'un balado en français (ou de langue inconnue), pour ne pas ramasser un homonyme étranger.
+ */
+export function inList(show: { title: string; author?: string | null; language?: string | null }, entry: ListEntry): boolean {
+  const name = words(entry.name);
+  const title = words(show.title);
+  const author = words(show.author);
+  if (entry.author) return (title === name || title.startsWith(`${name} `)) && ` ${author} `.includes(` ${words(entry.author)} `);
+  if (author === name || (name.includes(' ') && ` ${author} `.includes(` ${name} `))) return true;
+  return title === name && (!show.language || show.language.startsWith('fr'));
+}
+
 // ------------------------------------------------------------------ hébergeurs
 
 /**

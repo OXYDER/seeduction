@@ -681,7 +681,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
       keywords: 'radio, radios, stations, fm, am, internet, québec, musique, écouter, favoris, fréquence, indicatif, genres, pays, écran éteint, arrière-plan',
       content:
         `La radio dans Seeduction TV\n` +
-        `L'onglet [b]Audio[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url], partie [b]Radio[/b], donne les stations du monde entier, le Québec d'abord (dans la version 1.25, l'onglet s'appelle « Radio »). Les [url=/wiki/guide-balados]balados[/url] sont dans le même onglet.\n` +
+        `L'onglet [b]Radios[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les stations du monde entier, le Québec d'abord. Les [url=/wiki/guide-balados]balados[/url] ont leur propre onglet. Avant la version 1.27, les radios sont dans l'onglet « Radio » ou « Audio ».\n` +
         `\n` +
         `[b]Trouver une station[/b]\n` +
         `• [b]Le lieu[/b] : Québec, tout le Canada, une province, le monde entier ou un pays.\n` +
@@ -690,7 +690,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• [b]Recherche[/b] : un nom, une ville, un indicatif (CKOI) ou une fréquence (96,9). Elle porte sur le monde entier.\n` +
         `\n` +
         `[b]Écouter[/b]\n` +
-        `• [b]Un appui[/b] sur une station la fait jouer ; la barre « à l'écoute » permet de mettre en pause ou d'arrêter.\n` +
+        `• [b]Un appui[/b] sur une station la fait jouer ; la barre « à l'écoute » permet de mettre en pause ou d'arrêter. Elle reste affichée pendant que tu parcours les autres sections.\n` +
         `• [b]La radio continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (pause, arrêter). Elle se tait dès qu'une vidéo démarre.\n` +
         `• [b]Favoris[/b] : un appui long sur une station (ou l'étoile de la barre) la garde dans « ★ Favoris ». Chaque profil a les siens.\n` +
         `\n` +
@@ -706,7 +706,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
       keywords: 'balado, balados, podcast, podcasts, baladodiffusion, épisode, épisodes, émission, québec, favoris, reprendre, écran éteint, arrière-plan, vidéo, audio',
       content:
         `Les balados dans Seeduction TV\n` +
-        `L'onglet [b]Audio[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url], partie [b]Balados[/b], donne les balados audio et vidéo, ceux du Québec d'abord. Il faut la version 1.26 de l'application ou plus récente.\n` +
+        `L'onglet [b]Balados[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] donne les balados audio et vidéo, ceux du Québec d'abord. Il faut la version 1.26 de l'application ou plus récente (avant la 1.27, les balados sont dans l'onglet « Audio »).\n` +
         `\n` +
         `[b]Trouver un balado[/b]\n` +
         `• [b]Québec, Tous, ★ Favoris, ▶ Reprendre[/b] : les quatre boutons choisissent la liste.\n` +
@@ -715,6 +715,7 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `\n` +
         `[b]Écouter[/b]\n` +
         `• [b]Un appui[/b] sur un balado montre ses épisodes, les plus récents en haut ; un appui sur un épisode le fait jouer.\n` +
+        `• [b]La barre « à l'écoute »[/b] reste affichée pendant que tu parcours les autres sections : pause, recul, avance ou arrêt sans revenir aux balados.\n` +
         `• [b]L'écoute continue[/b] quand tu quittes l'application ou éteins l'écran, avec une notification (reculer de 15 secondes, pause, avancer de 30, arrêter).\n` +
         `• [b]Les balados filmés[/b] jouent en plein écran. À la télécommande : OK met en pause, les flèches reculent ou avancent.\n` +
         `• [b]Reprise[/b] : chaque profil retrouve l'épisode où il l'a laissé. Dans « ▶ Reprendre », un appui long retire un épisode.\n` +
