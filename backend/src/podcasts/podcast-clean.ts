@@ -92,7 +92,7 @@ export function parseList(text: string): ListEntry[] {
   return String(text ?? '').split(/\r?\n/).map((raw) => raw.trim()).filter((raw) => raw && !raw.startsWith('#')).map((raw) => {
     const bar = raw.indexOf('|');
     return bar < 0 ? { name: raw, author: null } : { name: raw.slice(0, bar).trim(), author: raw.slice(bar + 1).trim() || null };
-  }).filter((e) => words(e.name).length > 1);
+  }).filter((e) => words(e.name).split(' ').filter(Boolean).length > (e.author ? 0 : 1));
 }
 
 /**
