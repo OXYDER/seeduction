@@ -229,7 +229,7 @@ class TorrentService : Service(), StreamSource {
             coverImage = play.coverImage ?: existing?.coverImage, passkey = passkey ?: existing?.passkey, addedAt = existing?.addedAt ?: now,
             completedAt = existing?.completedAt ?: 0, adult = play.adult || existing?.adult == true,
             vod = announce?.contains("vod=1") == true, usedAt = now, progress = existing?.progress ?: 0f, size = map.size,
-            uploaded = existing?.uploaded ?: 0, seededSeconds = existing?.seededSeconds ?: 0, torrentSize = existing?.torrentSize ?: 0, label = existing?.label,
+            uploaded = existing?.uploaded ?: 0, seededSeconds = existing?.seededSeconds ?: 0, torrentSize = existing?.torrentSize ?: 0, label = existing?.label, album = existing?.album,
         )
         val entry = Entry(info, handle, map)
         known[id] = info
@@ -315,6 +315,13 @@ class TorrentService : Service(), StreamSource {
         Journal.log("lecture arrêtée avant la fin : téléchargement arrêté pour " + shown(e.info) + " (" + (st.progress * 100).toInt() + " % reçu)")
     }
 
+    /** Cette session est une piste de la section Musique. */
+    fun markMusic(id: String, album: String, title: String) {
+        val s = known[id] ?: return
+        s.album = album; s.label = title
+        saveAll()
+    }
+
     fun entry(id: String): Entry? = entries[id]
     fun streamUrl(id: String) = "http://127.0.0.1:$port/stream/$id"
     override fun streamEntry(id: String): Entry? = entries[id]?.takeIf { !it.closed }
@@ -385,27 +392,31 @@ class TorrentService : Service(), StreamSource {
      * Retire un élément de la liste, avec ou sans son fichier. Les autres fichiers du même torrent (épisodes d'un pack) restent et sont rechargés.
      * À appeler hors du fil principal.
      */
-    fun remove(id: String, deleteFiles: Boolean): Unit = synchronized(lock) {
-        val s = known.remove(id) ?: return@synchronized
-        val e = entries.remove(id)
-        e?.closed = true
-        val map = e?.map ?: mapOf(s)
-        val siblings = known.values.filter { it.infoHash == s.infoHash }
-        val loaded = siblings.filter { entries.containsKey(it.id) }
-        val handle = e?.handle ?: loaded.firstOrNull()?.let { entries[it.id]?.handle }
-        if (handle != null) {
-            // libtorrent doit lâcher le fichier avant qu'on le supprime.
-            for (o in loaded) entries.remove(o.id)?.closed = true
-            engine.remove(handle)
+    fun remove(id: String, deleteFiles: Boolean) = removeAll(listOf(id), deleteFiles)
+
+    /** Plusieurs éléments d'un coup (les pistes d'un album) : chaque torrent n'est retiré et rechargé qu'une fois. */
+    fun removeAll(ids: List<String>, deleteFiles: Boolean): Unit = synchronized(lock) {
+        val gone = ids.mapNotNull { id -> known.remove(id)?.let { s -> Triple(id, s, entries.remove(id)?.also { it.closed = true }) } }
+        if (gone.isEmpty()) return@synchronized
+        for ((hash, group) in gone.groupBy { it.second.infoHash }) {
+            val maps = group.map { (_, s, e) -> s to (e?.map ?: mapOf(s)) }
+            val siblings = known.values.filter { it.infoHash == hash }
+            val loaded = siblings.filter { entries.containsKey(it.id) }
+            val handle = group.firstNotNullOfOrNull { it.third?.handle } ?: loaded.firstOrNull()?.let { entries[it.id]?.handle }
+            if (handle != null) {
+                // libtorrent doit lâcher le fichier avant qu'on le supprime.
+                for (o in loaded) entries.remove(o.id)?.closed = true
+                engine.remove(handle)
+            }
+            engine.forgetResume(hash)
+            for ((s, map) in maps) if (deleteFiles && map != null && siblings.none { it.fileIndex == s.fileIndex }) {
+                deleteUnderSaveDir(engine.fileOf(map))
+                if (siblings.isEmpty()) File(saveDir, ".$hash.parts").delete()
+            }
+            for ((id, _, _) in group) torrentCopy(id).delete()
+            saveAll()
+            for (o in loaded) try { activate(o) } catch (ex: Exception) { Journal.log("reprise impossible : " + ex.message) }
         }
-        engine.forgetResume(s.infoHash)
-        if (deleteFiles && map != null && siblings.none { it.fileIndex == s.fileIndex }) {
-            deleteUnderSaveDir(engine.fileOf(map))
-            if (siblings.isEmpty()) File(saveDir, ".${s.infoHash}.parts").delete()
-        }
-        torrentCopy(id).delete()
-        saveAll()
-        for (o in loaded) try { activate(o) } catch (ex: Exception) { Journal.log("reprise impossible : " + ex.message) }
         applyPolicy()
         stopSelfIfIdle()
     }

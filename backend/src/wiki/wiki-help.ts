@@ -30,7 +30,7 @@ export const HELP_THEMES: HelpTheme[] = [
   { slug: 'aide-regarder', name: 'Regarder', icon: '📺', hint: 'Seeduction TV, télé et matchs en direct', groups: [
     { name: 'Commencer', slugs: ['guide-installer-sdtv', 'guide-cinema', 'guide-sdtv-tele'] },
     { name: 'Pendant la lecture', slugs: ['guide-sdtv-lecture', 'reprise-et-statut-en-train-de-regarder', 'guide-appareils'] },
-    { name: 'Le catalogue', slugs: ['guide-sdtv-catalogue', 'guide-radio', 'guide-balados', 'guide-sdtv-famille', 'guide-sdtv-xxx', 'guide-direct'] },
+    { name: 'Le catalogue', slugs: ['guide-sdtv-catalogue', 'guide-radio', 'guide-balados', 'guide-musique', 'guide-sdtv-famille', 'guide-sdtv-xxx', 'guide-direct'] },
   ] },
   { slug: 'aide-ratio', name: 'Ratio et points', icon: '📊', hint: 'Seed, hit & run, freeleech, boutique', groups: [
     { name: 'Ratio et seed', slugs: ['guide-ratio-seed', 'hit-and-run', 'guide-hit-and-run-reparer', 'guide-port-connectable', 'guide-vpn'] },
@@ -139,6 +139,7 @@ export const HELP_SUMMARIES: Record<string, string> = {
   'guide-cinema': 'Qui a accès à Seeduction TV, se connecter et lancer son premier titre.',
   'guide-radio': 'Les stations FM, AM et Internet dans Seeduction TV : trouver, écouter, garder en favori.',
   'guide-balados': 'Les balados audio et vidéo dans Seeduction TV : trouver, écouter, reprendre, garder en favori.',
+  'guide-musique': 'Écouter les albums des torrents de musique dans Seeduction TV.',
   'guide-sdtv-tele': 'La télécommande, l\'accueil de la télé, les autorisations et le hockey.',
   'guide-sdtv-lecture': 'Choisir la qualité et la langue, passer les génériques, régler une lecture qui bloque.',
   'reprise-et-statut-en-train-de-regarder': 'Reprendre où tu en étais, sur n\'importe lequel de tes appareils.',
@@ -240,6 +241,7 @@ export const HELP_ASKS: Record<string, string[]> = {
   'guide-direct': ['regarder le hockey', 'match en direct'],
   'guide-radio': ['écouter la radio', 'radio fm', 'station de radio'],
   'guide-balados': ['écouter un balado', 'podcasts québécois', 'reprendre un épisode de balado'],
+  'guide-musique': ['écouter un album', 'écouter de la musique sur la télé', 'lire un torrent de musique'],
   'guide-points-bonus': ['avoir des points', 'gagner des points', 'gagner de l upload', 'à quoi servent les points'],
 };
 

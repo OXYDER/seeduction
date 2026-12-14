@@ -47,10 +47,12 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
     }
     private val starIcon = act.label("☆", 20f, Ui.GOLD2)
     private val starButton = button(starIcon, "Favori") { star(); update() }
-    private val back = button(act.icon(R.drawable.ic_replay, 20, Ui.TEXT), "Reculer de 15 secondes") { RadioService.seek(act, RadioService.BACK_MS) }
+    private val backIcon = act.icon(R.drawable.ic_replay, 20, Ui.TEXT)
+    private val back = button(backIcon, "Reculer") { if (RadioService.music != null) RadioService.previousTrack(act) else RadioService.seek(act, RadioService.BACK_MS) }
     private val toggleIcon = act.icon(R.drawable.ic_pause, 22, Ui.INK)
     private val toggle = button(toggleIcon, "Pause ou reprendre", gold = true) { RadioService.toggle(act) }
-    private val forward = button(act.icon(R.drawable.ic_forward, 20, Ui.TEXT), "Avancer de 30 secondes") { RadioService.seek(act, RadioService.FORWARD_MS) }
+    private val forwardIcon = act.icon(R.drawable.ic_forward, 20, Ui.TEXT)
+    private val forward = button(forwardIcon, "Avancer") { if (RadioService.music != null) RadioService.nextTrack(act) else RadioService.seek(act, RadioService.FORWARD_MS) }
     private val soundIcon = act.label("≋", 22f, Ui.GOLD2)
     private val soundButton = button(soundIcon, "Spectre et égaliseur") { open() }
     private val close = button(act.icon(R.drawable.ic_close, 20, Ui.TEXT), "Arrêter l'écoute") { RadioService.stop(act) }
@@ -58,7 +60,7 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
     private val main = Handler(Looper.getMainLooper())
     private val watcher: () -> Unit = { update() }
     private val clock = object : Runnable {
-        override fun run() { if (RadioService.episode != null) position(); main.postDelayed(this, 1000) }
+        override fun run() { if (RadioService.episode != null || RadioService.music != null) position(); main.postDelayed(this, 1000) }
     }
 
     init {
@@ -101,14 +103,16 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
     fun update() {
         val s = RadioService.station
         val e = RadioService.episode
-        visibility = if (s == null && e == null) View.GONE else View.VISIBLE
-        if (s == null && e == null) return
-        val id = s?.id ?: e!!.id
-        if (art.tag != id) { art.tag = id; artwork(act, art, s?.logo ?: e?.image, s?.name ?: e!!.showTitle, 44, s != null) }
-        name.text = s?.name ?: e!!.title
+        val page = RadioService.music
+        val piece = RadioService.track
+        visibility = if (RadioService.idle) View.GONE else View.VISIBLE
+        if (RadioService.idle) return
+        val id = s?.id ?: e?.id ?: page?.album?.id ?: return
+        if (art.tag != id) { art.tag = id; artwork(act, art, s?.logo ?: e?.image ?: page?.album?.cover, s?.name ?: e?.showTitle ?: page!!.album.title, 44, s != null) }
+        name.text = s?.name ?: e?.title ?: piece?.title ?: ""
         val status = when (RadioService.state) {
-            RadioState.LOADING -> if (e == null) "Connexion à la station…" else "Chargement…"
-            RadioState.ERROR -> if (e == null) "La station ne répond pas. Appuie sur lecture pour réessayer." else "Impossible de lire l'épisode. Appuie sur lecture pour réessayer."
+            RadioState.LOADING -> if (page != null) RadioService.musicNote.ifEmpty { "Chargement de la piste…" } else if (e == null) "Connexion à la station…" else "Chargement…"
+            RadioState.ERROR -> if (page != null) RadioService.musicNote.ifEmpty { "Impossible de lire la piste." } else if (e == null) "La station ne répond pas. Appuie sur lecture pour réessayer." else "Impossible de lire l'épisode. Appuie sur lecture pour réessayer."
             else -> null
         }
         line.text = status ?: if (s != null) (if (RadioService.state == RadioState.PAUSED) "En pause" else onAirLine(s)) else line.text
@@ -116,18 +120,25 @@ class NowBar(private val act: Activity, private val starred: () -> Boolean? = { 
         val favorite = starred()
         starButton.visibility = if (favorite == null) View.GONE else View.VISIBLE
         starIcon.text = if (favorite == true) "★" else "☆"
-        listOf(back, forward, progress).forEach { it.visibility = if (e == null) View.GONE else View.VISIBLE }
-        if (e != null && status == null) position()
+        listOf(back, forward, progress).forEach { it.visibility = if (s != null) View.GONE else View.VISIBLE }
+        backIcon.setImageResource(if (page != null) R.drawable.ic_previous else R.drawable.ic_replay)
+        forwardIcon.setImageResource(if (page != null) R.drawable.ic_next else R.drawable.ic_forward)
+        back.contentDescription = if (page != null) "Piste précédente" else "Reculer de 15 secondes"
+        forward.contentDescription = if (page != null) "Piste suivante" else "Avancer de 30 secondes"
+        if (s == null && status == null) position()
     }
 
     private fun onAirLine(s: RadioStation): String = RadioService.onAir.song?.let { "♪ " + songLine(it) } ?: RadioService.onAir.show ?: stationLine(s)
 
     private fun position() {
-        val e = RadioService.episode ?: return
+        val e = RadioService.episode
+        val page = RadioService.music
+        val piece = RadioService.track
+        val from = e?.showTitle ?: if (page != null && piece != null) page.artistOf(piece).ifEmpty { page.album.title } else return
         if (RadioService.state == RadioState.LOADING || RadioService.state == RadioState.ERROR) return
         val at = RadioService.position
         val total = RadioService.length
-        line.text = clockLabel(at) + (if (total > 0) " / " + clockLabel(total) else "") + " · " + e.showTitle
+        line.text = clockLabel(at) + (if (total > 0) " / " + clockLabel(total) else "") + " · " + from
         progress.progress = if (total > 0) (at * 1000 / total).toInt() else 0
     }
 }

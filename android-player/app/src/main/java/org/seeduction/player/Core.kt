@@ -74,11 +74,13 @@ data class SessionInfo(
     var torrentSize: Long = 0,
     /** Le titre du catalogue (« Série · Saison 1 · Épisode 5 »), pour la liste « Disponible sur cet appareil ». */
     var label: String? = null,
+    /** Une piste de la section Musique : « Artiste — Album » (les pistes d'un album se gèrent ensemble). */
+    var album: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("infoHash", infoHash).put("name", name).put("torrentId", torrentId).put("fileIndex", fileIndex)
         .put("coverImage", coverImage).put("passkey", passkey).put("addedAt", addedAt).put("completedAt", completedAt).put("stopped", stopped).put("adult", adult)
-        .put("vod", vod).put("usedAt", usedAt).put("progress", progress.toDouble()).put("size", size).put("uploaded", uploaded).put("seededSeconds", seededSeconds).put("torrentSize", torrentSize).put("label", label)
+        .put("vod", vod).put("usedAt", usedAt).put("progress", progress.toDouble()).put("size", size).put("uploaded", uploaded).put("seededSeconds", seededSeconds).put("torrentSize", torrentSize).put("label", label).put("album", album)
 
     companion object {
         fun fromJson(o: JSONObject) = SessionInfo(
@@ -87,6 +89,7 @@ data class SessionInfo(
             addedAt = o.optLong("addedAt"), completedAt = o.optLong("completedAt"), stopped = o.optBoolean("stopped"), adult = o.optBoolean("adult"),
             vod = o.optBoolean("vod"), usedAt = o.optLong("usedAt"), progress = o.optDouble("progress", 0.0).toFloat(), size = o.optLong("size"),
             uploaded = o.optLong("uploaded"), seededSeconds = o.optLong("seededSeconds"), torrentSize = o.optLong("torrentSize"), label = o.optString("label").ifEmpty { null },
+            album = o.optString("album").ifEmpty { null },
         )
     }
 }

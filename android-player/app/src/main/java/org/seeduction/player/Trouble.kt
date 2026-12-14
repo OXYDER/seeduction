@@ -68,7 +68,7 @@ fun adjustPosition(position: Int, oldDuration: Int, newDuration: Int): Pair<Int,
 
 /** Les vidéos complètes qu'on peut regarder sans le site (jamais la section XXX : son NIP se vérifie en ligne). */
 fun watchableOffline(sessions: List<SessionInfo>): List<SessionInfo> =
-    sessions.filter { it.completedAt > 0 && !it.adult }.sortedByDescending { maxOf(it.usedAt, it.addedAt) }.distinctBy { (it.torrentId ?: it.id) to it.fileIndex }
+    sessions.filter { it.completedAt > 0 && !it.adult && it.album == null }.sortedByDescending { maxOf(it.usedAt, it.addedAt) }.distinctBy { (it.torrentId ?: it.id) to it.fileIndex }
 
 /** Le fichier complet de ce titre déjà sur l'appareil, s'il y en a un : la lecture n'a alors pas besoin du site. */
 fun completeCopy(sessions: List<SessionInfo>, torrentId: String, fileIndex: Int): SessionInfo? =

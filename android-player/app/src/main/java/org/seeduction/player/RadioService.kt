@@ -34,6 +34,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -55,6 +56,9 @@ class RadioService : Service() {
         private const val BACK = "back"
         private const val FORWARD = "forward"
         private const val EQUALIZE = "equalize"
+        private const val PREVIOUS = "previous"
+        private const val NEXT = "next"
+        private const val FOLLOW_EVERY = 2_000L
         private const val ASK_EVERY = 20_000L
         const val BACK_MS = -15_000L
         const val FORWARD_MS = 30_000L
@@ -73,6 +77,20 @@ class RadioService : Service() {
             private set
         @Volatile var length = 0L
             private set
+        /** L'album en écoute (jamais en même temps qu'une station ou un balado) et l'ordre de ses pistes. */
+        @Volatile var music: MusicAlbumPage? = null
+            private set
+        @Volatile var queue: PlayQueue? = null
+            private set
+        @Volatile var repeat = Repeat.OFF
+            private set
+        /** Où en est le téléchargement de la piste, ou pourquoi elle ne joue pas. */
+        @Volatile var musicNote = ""
+            private set
+        val track: MusicTrack? get() { val page = music ?: return null; val q = queue ?: return null; return page.tracks.getOrNull(q.current) }
+        /** Rien à l'écoute : ni station, ni balado, ni album. */
+        val idle: Boolean get() = station == null && episode == null && music == null
+
         /** Ce qui joue sur la station : la chanson, l'émission, les dernières chansons. */
         @Volatile var onAir = OnAir()
             private set
@@ -89,7 +107,48 @@ class RadioService : Service() {
             if (active) c.startService(Intent(c, RadioService::class.java).setAction(EQUALIZE))
         }
 
-        /** Une radio ou un balado joue ou se connecte : on ne lance pas de bande-annonce par-dessus. */
+        /** Écouter un album, à partir d'une piste (position dans sa liste). */
+        fun playAlbum(c: Context, page: MusicAlbumPage, start: Int, shuffle: Boolean = false) {
+            if (page.tracks.isEmpty()) return
+            remember(c)
+            station = null; episode = null; onAir = OnAir()
+            music = page
+            queue = PlayQueue(page.tracks.size, if (shuffle) page.tracks.indices.random() else start, shuffle)
+            restartTrack(c)
+        }
+
+        private fun restartTrack(c: Context) {
+            position = 0L; length = 0L; musicNote = ""
+            launch(c)
+        }
+
+        /** Une piste choisie dans l'album en cours. */
+        fun playTrack(c: Context, at: Int) {
+            val q = queue ?: return
+            if (q.current == at && active) return
+            q.jump(at); restartTrack(c)
+        }
+
+        fun nextTrack(c: Context) {
+            val q = queue ?: return
+            if (q.next(repeat) != null) restartTrack(c)
+        }
+
+        /** Après quelques secondes, « précédent » recommence d'abord la piste en cours. */
+        fun previousTrack(c: Context) {
+            val q = queue ?: return
+            if (position < 4_000) q.previous()
+            restartTrack(c)
+        }
+
+        fun toggleShuffle() { queue?.let { it.shuffle(!it.shuffled); changed() } }
+
+        fun cycleRepeat() { repeat = Repeat.entries[(repeat.ordinal + 1) % Repeat.entries.size]; changed() }
+
+        /** Aller à un moment précis d'un épisode ou d'une piste. */
+        fun seekTo(c: Context, ms: Long) { seek(c, ms - position) }
+
+        /** Une radio, un balado ou un album joue ou se connecte : on ne lance pas de bande-annonce par-dessus. */
         val active: Boolean get() = state == RadioState.LOADING || state == RadioState.PLAYING
 
         private val watchers = CopyOnWriteArraySet<() -> Unit>()
@@ -102,6 +161,7 @@ class RadioService : Service() {
         fun play(c: Context, s: RadioStation) {
             if (!playableStream(s.url)) return
             remember(c)
+            music = null; queue = null
             episode = null; station = s; onAir = OnAir()
             launch(c)
             // Retenu pour « Continuer à écouter » : une fois par station mise, jamais pendant l'écoute.
@@ -116,6 +176,7 @@ class RadioService : Service() {
         fun playEpisode(c: Context, e: PodcastEpisode) {
             if (!playableStream(e.url)) return
             remember(c)
+            music = null; queue = null
             station = null; episode = e; onAir = OnAir()
             val heard = PodcastMemory.of(c, e)
             position = resumeAt(heard.position, e.duration, heard.done) * 1000L
@@ -129,13 +190,13 @@ class RadioService : Service() {
         }
 
         fun toggle(c: Context) {
-            if (station == null && episode == null) return
+            if (idle) return
             if (active) c.startService(Intent(c, RadioService::class.java).setAction(TOGGLE)) else launch(c)
         }
 
-        /** Avancer ou reculer dans un épisode. */
+        /** Avancer ou reculer dans un épisode ou une piste. */
         fun seek(c: Context, deltaMs: Long) {
-            if (episode == null) return
+            if (episode == null && music == null) return
             val top = if (length > 0) length - 2000 else Long.MAX_VALUE
             position = (position + deltaMs).coerceIn(0L, top.coerceAtLeast(0L))
             changed()
@@ -144,9 +205,9 @@ class RadioService : Service() {
 
         /** Une vidéo démarre, le profil change, on se déconnecte : l'écoute se tait et sa notification disparaît. */
         fun stop(c: Context) {
-            if (station == null && episode == null) return
+            if (idle) return
             remember(c)
-            station = null; episode = null; state = RadioState.IDLE; onAir = OnAir(); changed()
+            station = null; episode = null; music = null; queue = null; state = RadioState.IDLE; onAir = OnAir(); changed()
             c.stopService(Intent(c, RadioService::class.java))
         }
 
@@ -169,6 +230,9 @@ class RadioService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var source: MusicSource? = null // le torrent derrière la piste écoutée
+    private var loading: Job? = null
+    @Volatile private var wanted = 0 // change dès qu'on demande autre chose : un chargement en retard ne fait plus rien
     private var airOf: String? = null // la station à laquelle se rapporte ce qui suit
     private var fromSite = OnAir() // ce que le site a trouvé chez le diffuseur
     private var fromStream: Song? = null // le titre glissé dans la diffusion
@@ -194,6 +258,24 @@ class RadioService : Service() {
                     if (found != null) { fromSite = found; misses = 0 } else if (++misses >= 3) fromSite = OnAir()
                     refreshAir()
                 }
+            }
+        }
+    }
+
+    /** Pendant qu'un album est à l'écoute : la piste suivante est préparée dès que la piste en cours est arrivée. */
+    private val followTorrent = object : Runnable {
+        override fun run() {
+            main.removeCallbacks(this)
+            val page = music ?: return
+            val q = queue ?: return
+            val from = source ?: return
+            main.postDelayed(this, FOLLOW_EVERY)
+            val asked = wanted
+            val next = q.peek(repeat)?.let { page.tracks.getOrNull(it) }
+            scope.launch {
+                try { from.follow(page, next) { asked == wanted } }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { Journal.log("écoute (suite) : " + e.message) }
             }
         }
     }
@@ -227,6 +309,8 @@ class RadioService : Service() {
                 override fun onRewind() { seek(this@RadioService, BACK_MS) }
                 override fun onFastForward() { seek(this@RadioService, FORWARD_MS) }
                 override fun onSeekTo(pos: Long) { seek(this@RadioService, pos - position) }
+                override fun onSkipToPrevious() { previousTrack(this@RadioService) }
+                override fun onSkipToNext() { nextTrack(this@RadioService) }
             })
             isActive = true
         }
@@ -239,12 +323,14 @@ class RadioService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android exige la notification tout de suite après le démarrage.
         show()
-        val playing = station != null || episode != null
+        val playing = !idle
         if (!playing || intent?.action == STOP) { if (playing) stop(this) else stopSelf(); return START_NOT_STICKY }
         when (intent?.action) {
             PLAY -> { retries = 0; lostAt = 0L; start() }
             TOGGLE -> if (active) pause(false) else resume()
             SEEK -> { player?.time = position; show(); remember(this) }
+            PREVIOUS -> previousTrack(this)
+            NEXT -> nextTrack(this)
             EQUALIZE -> player?.let { equalizeNow(it) }
             BACK -> seek(this, BACK_MS)
             FORWARD -> seek(this, FORWARD_MS)
@@ -253,7 +339,7 @@ class RadioService : Service() {
     }
 
     private fun resume() {
-        if (station == null && episode == null) return
+        if (idle) return
         pausedByFocus = false; retries = 0
         start()
     }
@@ -261,11 +347,52 @@ class RadioService : Service() {
     private fun start() {
         val s = station
         val e = episode
+        val asked = ++wanted
+        loading?.cancel()
+        if (music != null) { startTrack(asked); return }
+        closeSource()
         val url = s?.url ?: e?.url ?: return
         closePlayer()
         if (!askFocus()) { set(RadioState.PAUSED); return }
         set(RadioState.LOADING)
         wake?.acquire(12 * 3600_000L); wifi?.acquire()
+        // Un épisode téléchargé se lit sur l'appareil, avec ou sans réseau.
+        val kept = e?.let { PodcastDownloads.fileOf(this, it.id) }
+        open(if (kept != null) Uri.fromFile(kept) else Uri.parse(url), s, e != null)
+    }
+
+    /** La piste d'un album : le torrent d'abord (sur l'appareil ou à télécharger), puis VLC la lit sur le serveur local. */
+    private fun startTrack(asked: Int) {
+        val page = music ?: return
+        val piece = track ?: return
+        closePlayer()
+        if (!askFocus()) { set(RadioState.PAUSED); return }
+        musicNote = ""
+        set(RadioState.LOADING)
+        wake?.acquire(12 * 3600_000L); wifi?.acquire()
+        val from = source ?: MusicSource(this).also { source = it }
+        loading = scope.launch {
+            try {
+                val url = from.open(page, piece, { asked == wanted }) { note ->
+                    main.post { if (asked == wanted && note != musicNote) { musicNote = note; changed() } }
+                } ?: return@launch
+                main.post {
+                    if (asked != wanted || music !== page) return@post
+                    musicNote = ""
+                    open(Uri.parse(url), null, true)
+                    followTorrent.run()
+                }
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: Exception) {
+                Journal.log("écoute (piste) : " + x.message)
+                main.post { if (asked == wanted && music === page) { musicNote = userMessage(x); set(RadioState.ERROR); rest() } }
+            }
+        }
+    }
+
+    /** `resumable` : on peut reprendre où on était (épisode, piste), pas pour une station en direct. */
+    private fun open(uri: Uri, s: RadioStation?, resumable: Boolean) {
         try {
             val options = arrayListOf("--no-video", "--http-reconnect", "--network-caching=3000")
             audioSession(this).takeIf { it > 0 }?.let { options.add("--audiotrack-session-id=$it") }
@@ -279,15 +406,20 @@ class RadioService : Service() {
                 if (p !== player) return@setEventListener
                 when (ev.type) {
                     MediaPlayer.Event.Playing -> { if (station != null) retries = 0; set(RadioState.PLAYING); if (station != null) main.post(askSite) }
-                    MediaPlayer.Event.TimeChanged -> if (episode != null && ev.timeChanged > 0) tick(ev.timeChanged)
-                    MediaPlayer.Event.LengthChanged -> if (episode != null && ev.lengthChanged > 0) { length = ev.lengthChanged; main.post { if (player === p) show() } }
+                    MediaPlayer.Event.TimeChanged -> if (station == null && ev.timeChanged > 0) tick(ev.timeChanged)
+                    MediaPlayer.Event.LengthChanged -> if (station == null && ev.lengthChanged > 0) { length = ev.lengthChanged; main.post { if (player === p) { show(); changed() } } }
                     MediaPlayer.Event.EncounteredError -> main.post { lost(p) }
-                    MediaPlayer.Event.EndReached -> main.post { if (player === p && episode != null && reachedEnd(position, length)) finished() else lost(p) }
+                    MediaPlayer.Event.EndReached -> main.post {
+                        if (player !== p) return@post
+                        when {
+                            music != null && trackEnded(position, length) -> trackFinished()
+                            episode != null && reachedEnd(position, length) -> finished()
+                            else -> lost(p)
+                        }
+                    }
                 }
             }
-            // Un épisode téléchargé se lit sur l'appareil, avec ou sans réseau.
-            val kept = e?.let { PodcastDownloads.fileOf(this, it.id) }
-            val media = Media(lib, if (kept != null) Uri.fromFile(kept) else Uri.parse(url))
+            val media = Media(lib, uri)
             media.addOption(":no-video")
             if (s != null) {
                 if (airOf != s.id) { airOf = s.id; fromSite = OnAir(); heard = emptyList(); misses = 0 }
@@ -301,7 +433,7 @@ class RadioService : Service() {
                     refreshAir()
                 }
             }
-            if (e != null && position > 0) media.addOption(":start-time=${position / 1000}")
+            if (resumable && position > 0) media.addOption(":start-time=${position / 1000}")
             p.media = media
             media.release()
             p.play()
@@ -344,6 +476,13 @@ class RadioService : Service() {
         if (now - savedAt >= SAVE_EVERY) { savedAt = now; remember(this) }
     }
 
+    private fun trackFinished() {
+        val q = queue ?: return
+        if (q.advance(repeat) == null) { stop(this); return }
+        position = 0L; length = 0L; retries = 0; lostAt = 0L
+        start()
+    }
+
     private fun finished() {
         val e = episode ?: return
         PodcastMemory.save(this, e, length.coerceAtLeast(position), length, true)
@@ -380,7 +519,7 @@ class RadioService : Service() {
 
     /** La diffusion s'est coupée : on se rebranche quelques fois avant de le dire. */
     private fun lost(p: MediaPlayer) {
-        if (station == null && episode == null) return
+        if (idle) return
         if (p !== player) return
         if (retries < 3) {
             retries++
@@ -393,10 +532,12 @@ class RadioService : Service() {
     }
 
     private fun pause(byFocus: Boolean) {
-        if (station == null && episode == null) return
+        if (idle) return
         pausedByFocus = byFocus
         remember(this)
         main.removeCallbacksAndMessages(null)
+        wanted++; loading?.cancel()
+        if (music != null) main.post(followTorrent) // le téléchargement de la piste continue : la suite de son suivi aussi
         closePlayer()
         set(RadioState.PAUSED)
         rest()
@@ -428,8 +569,13 @@ class RadioService : Service() {
         return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
+    private fun closeSource() {
+        main.removeCallbacks(followTorrent)
+        source?.close(); source = null
+    }
+
     private fun set(next: RadioState) {
-        if (station == null && episode == null) return
+        if (idle) return
         state = next
         show()
         changed()
@@ -445,9 +591,16 @@ class RadioService : Service() {
         val s = station
         val e = episode
         val playing = active
-        val title = s?.name ?: e?.title ?: "Radio"
+        val piece = track
+        val page = music
+        val title = piece?.title ?: s?.name ?: e?.title ?: "Radio"
         val air = if (s != null && state == RadioState.PLAYING) onAir else OnAir()
-        val text = when (state) {
+        val text = if (page != null && piece != null) when (state) {
+            RadioState.LOADING -> musicNote.ifEmpty { "Chargement de la piste…" }
+            RadioState.ERROR -> musicNote.ifEmpty { "Impossible de lire la piste" }
+            RadioState.PAUSED -> "En pause · " + page.artistOf(piece)
+            else -> listOf(page.artistOf(piece), page.album.title).filter { it.isNotEmpty() }.joinToString(" · ")
+        } else when (state) {
             RadioState.LOADING -> if (e == null) "Connexion à la station…" else "Chargement de l'épisode…"
             RadioState.ERROR -> if (e == null) "La station ne répond pas" else "Impossible de lire l'épisode"
             RadioState.PAUSED -> "En pause" + if (e == null) "" else " · " + e.showTitle
@@ -458,19 +611,21 @@ class RadioService : Service() {
         val metadata = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, playingSong?.title ?: title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, if (playingSong == null) text else listOf(playingSong.artist, title).filter { it.isNotEmpty() }.joinToString(" · "))
-        if (e != null && length > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, length)
+        if (page != null && piece != null) metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, page.artistOf(piece)).putString(MediaMetadata.METADATA_KEY_ALBUM, page.album.title)
+        if (s == null && length > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, length)
         session?.setMetadata(metadata.build())
         var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
         if (e != null) actions = actions or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD
+        if (page != null) actions = actions or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SKIP_TO_NEXT
         session?.setPlaybackState(PlaybackState.Builder()
             .setActions(actions)
-            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, if (e != null) position else PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (playing) 1f else 0f).build())
-        val open = PendingIntent.getActivity(this, 4101, Intent(this, VodHomeActivity::class.java).putExtra(VodHomeActivity.EXTRA_TAB, if (e != null) "balados" else "radio")
+            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, if (s == null) position else PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (playing) 1f else 0f).build())
+        val open = PendingIntent.getActivity(this, 4101, Intent(this, VodHomeActivity::class.java).putExtra(VodHomeActivity.EXTRA_TAB, if (page != null) "musique" else if (e != null) "balados" else "radio")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         builder
-            .setSmallIcon(R.drawable.ic_radio)
+            .setSmallIcon(if (page != null) R.drawable.ic_music else R.drawable.ic_radio)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
@@ -478,10 +633,12 @@ class RadioService : Service() {
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (e != null) builder.addAction(action(R.drawable.ic_replay, "Reculer de 15 secondes", BACK, 4104))
+        if (page != null) builder.addAction(action(R.drawable.ic_previous, "Piste précédente", PREVIOUS, 4106))
         builder.addAction(action(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Écouter", TOGGLE, 4102))
         if (e != null) builder.addAction(action(R.drawable.ic_forward, "Avancer de 30 secondes", FORWARD, 4105))
+        if (page != null) builder.addAction(action(R.drawable.ic_next, "Piste suivante", NEXT, 4107))
         builder.addAction(action(R.drawable.ic_close, "Arrêter", STOP, 4103))
-        val compact = if (e != null) intArrayOf(0, 1, 2) else intArrayOf(0, 1)
+        val compact = if (e != null || page != null) intArrayOf(0, 1, 2) else intArrayOf(0, 1)
         val notice = builder.setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(*compact)).build()
         try {
             ServiceCompat.startForeground(this, NOTICE, notice, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
@@ -492,6 +649,8 @@ class RadioService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        wanted++; loading?.cancel()
+        closeSource()
         closePlayer()
         rest()
         if (Build.VERSION.SDK_INT >= 26) focus?.let { audio.abandonAudioFocusRequest(it) } else @Suppress("DEPRECATION") audio.abandonAudioFocus(onFocus)
@@ -500,7 +659,7 @@ class RadioService : Service() {
         vlc?.let { lib -> thread { try { lib.release() } catch (_: Exception) {} } }
         vlc = null
         // Android a arrêté le service de lui-même : l'écran ne doit pas croire que ça joue encore.
-        if (station != null || episode != null) { remember(this); state = RadioState.PAUSED; changed() }
+        if (!idle) { remember(this); state = RadioState.PAUSED; changed() }
         super.onDestroy()
     }
 }

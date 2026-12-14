@@ -753,6 +753,30 @@ export const GUIDES_SITE: WikiSeedCategory = {
         `• Les balados ont les mêmes accès que le reste de Seeduction TV. Ils ne sont pas offerts sur un profil « enfant seulement ».`,
     },
     {
+      title: 'La musique dans Seeduction TV',
+      slug: 'guide-musique',
+      keywords: 'musique, album, albums, chanson, chansons, pistes, artiste, mp3, flac, écouter, lecteur audio, au hasard, répéter, spectre, égaliseur, torrents de musique, seeduction tv',
+      content:
+        `La musique dans Seeduction TV\n` +
+        `L'onglet [b]Musique[/b] de [url=/wiki/guide-cinema]Seeduction TV[/url] fait écouter les albums des torrents de musique du site, sans passer par un autre logiciel. Il faut la version 1.32 de l'application ou plus récente.\n` +
+        `\n` +
+        `[b]Trouver un album[/b]\n` +
+        `• [b]Recherche[/b] : un artiste, un album ou le titre d'une chanson.\n` +
+        `• [b]Catégories[/b], [b]Genre[/b] et tri ([b]Ajouts récents, Populaires, Artiste A–Z[/b]), avec le nombre d'albums pour chaque choix.\n` +
+        `• Seuls les albums qui ont au moins un partageur et des fichiers audio sont montrés. Un album envoyé en archive (.zip, .rar) n'apparaît donc pas. Un nouvel envoi peut prendre une dizaine de minutes à paraître.\n` +
+        `\n` +
+        `[b]Écouter[/b]\n` +
+        `• Un appui sur un album montre ses pistes : [b]Écouter[/b], [b]Au hasard[/b], ou touche une piste.\n` +
+        `• La piste est téléchargée par torrent puis jouée ; la suivante est préparée d'avance. Avec peu de partageurs, le début peut prendre un moment.\n` +
+        `• L'écoute continue quand tu quittes l'application ou éteins l'écran, avec une notification (piste précédente, pause, suivante, arrêter).\n` +
+        `• Le bouton ≋ de la barre « à l'écoute » ouvre la lecture en cours : position, au hasard, répéter, spectre et égaliseur.\n` +
+        `\n` +
+        `[b]Ratio et partage[/b]\n` +
+        `• Comme pour les films, ce que l'application télécharge pour l'écoute n'est [b]pas compté[/b] dans ton ratio, et il n'y a pas d'obligation de partage.\n` +
+        `• Les pistes écoutées restent sur l'appareil et continuent d'être partagées. « Mes téléchargements » les regroupe par album : arrêter ou supprimer agit sur tout l'album. S'il manque de place, les plus anciens fichiers sont effacés.\n` +
+        `• La musique a les mêmes accès que le reste de Seeduction TV. Elle n'est pas offerte sur un profil « enfant seulement ».`,
+    },
+    {
       title: 'Seeduction TV (SDTV) : films et séries sur Android et télé',
       slug: 'guide-cinema',
       supersedes: ['guide-lecteur', 'installer-le-lecteur', 'fonctionnement-du-lecteur'],

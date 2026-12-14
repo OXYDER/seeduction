@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -27,7 +29,7 @@ private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 /**
- * « Lecture en cours » : la station ou l'épisode, ce qui joue, le spectre avec ses effets, les dernières chansons et l'égaliseur.
+ * « Lecture en cours » : la station, l'épisode ou la piste d'un album, ce qui joue, le spectre avec ses effets, les dernières chansons (ou les pistes de l'album) et l'égaliseur.
  * Le spectre lit le son de l'application ; Android exige pour ça l'autorisation « micro », demandée ici seulement. Rien n'est enregistré ni envoyé.
  */
 class ListenActivity : AppCompatActivity() {
@@ -41,6 +43,19 @@ class ListenActivity : AppCompatActivity() {
     private lateinit var effects: LinearLayout
     private lateinit var recent: LinearLayout
     private lateinit var recentBox: View
+    private lateinit var trackBox: LinearLayout
+    private lateinit var trackList: LinearLayout
+    private lateinit var trackModes: LinearLayout
+    private lateinit var skips: LinearLayout
+    private lateinit var seekRow: LinearLayout
+    private lateinit var seekBar: SeekBar
+    private lateinit var elapsed: TextView
+    private lateinit var total: TextView
+    private var seeking = false
+    private var shownTrack = -2
+    private var shownAlbum: MusicAlbumPage? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val clock = object : Runnable { override fun run() { progress(); main.postDelayed(this, 1000) } }
     private lateinit var presets: LinearLayout
     private lateinit var sliders: LinearLayout
     private lateinit var onOff: LinearLayout
@@ -74,10 +89,38 @@ class ListenActivity : AppCompatActivity() {
             addView(art, LinearLayout.LayoutParams(dp(84), dp(84)))
             addView(column().apply { setPadding(dp(12), 0, 0, 0); addView(name); addView(song); addView(detail) }, LinearLayout.LayoutParams(0, WRAP, 1f))
         })
+        // où on en est dans la piste ou l'épisode
+        elapsed = label("", 11f, Ui.MUTED)
+        total = label("", 11f, Ui.MUTED).apply { gravity = Gravity.END }
+        seekBar = SeekBar(this).apply {
+            max = 1000; keyProgressIncrement = 20; contentDescription = "Position"
+            progressTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD2)
+            thumbTintList = android.content.res.ColorStateList.valueOf(Ui.GOLD2)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar?, value: Int, fromUser: Boolean) {
+                    // À la télécommande, chaque appui déplace tout de suite ; au doigt, on attend qu'il lâche.
+                    if (fromUser && !seeking) jump(value)
+                }
+                override fun onStartTrackingTouch(b: SeekBar?) { seeking = true }
+                override fun onStopTrackingTouch(b: SeekBar?) { seeking = false; jump(progress) }
+            })
+        }
+        seekRow = row().apply {
+            setPadding(0, dp(8), 0, 0)
+            addView(elapsed, LinearLayout.LayoutParams(dp(44), WRAP))
+            addView(seekBar, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(total, LinearLayout.LayoutParams(dp(44), WRAP))
+        }
+        left.addView(seekRow)
+
         toggle = row()
+        skips = row()
         left.addView(row().apply {
             setPadding(0, dp(10), 0, dp(10))
             addView(toggle)
+            skips.addView(chip("⏮", false) { RadioService.previousTrack(this@ListenActivity) }.apply { contentDescription = "Piste précédente" }, spaced())
+            skips.addView(chip("⏭", false) { RadioService.nextTrack(this@ListenActivity) }.apply { contentDescription = "Piste suivante" }, spaced())
+            addView(skips)
             addView(chip("Arrêter", false) { RadioService.stop(this@ListenActivity) }, spaced())
             addView(chip("Retour", false) { finish() }, spaced())
         })
@@ -106,6 +149,16 @@ class ListenActivity : AppCompatActivity() {
         recentBox = column().apply { addView(sectionTitle("Dernières chansons").apply { setPadding(0, dp(14), 0, dp(6)) }); addView(recent) }
         left.addView(recentBox)
 
+        // les pistes de l'album
+        trackModes = row()
+        trackList = column()
+        trackBox = column().apply {
+            addView(sectionTitle("Pistes de l'album").apply { setPadding(0, dp(14), 0, dp(6)) })
+            addView(scroller(trackModes))
+            addView(trackList)
+        }
+        left.addView(trackBox)
+
         // égaliseur
         right.addView(sectionTitle("Égaliseur").apply { setPadding(0, if (two) 0 else dp(18), 0, dp(6)) })
         onOff = row()
@@ -132,14 +185,16 @@ class ListenActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (RadioService.station == null && RadioService.episode == null) { finish(); return }
+        if (RadioService.idle) { finish(); return }
         RadioService.watch(watcher)
         update()
+        main.post(clock)
         if (allowed()) listen() else paintAllow("Pour dessiner le spectre, Android demande l'autorisation « micro ». Seeduction ne lit que son propre son : rien n'est enregistré ni envoyé.")
     }
 
     override fun onStop() {
         RadioService.unwatch(watcher)
+        main.removeCallbacks(clock)
         release()
         super.onStop()
     }
@@ -156,19 +211,25 @@ class ListenActivity : AppCompatActivity() {
     private fun update() {
         val s = RadioService.station
         val e = RadioService.episode
-        if (s == null && e == null) { finish(); return }
-        val id = s?.id ?: e!!.id
-        if (art.tag != id) { art.tag = id; artwork(this, art, s?.logo ?: e?.image, s?.name ?: e!!.showTitle, 84, s != null) }
+        val page = RadioService.music
+        val piece = RadioService.track
+        if (RadioService.idle) { finish(); return }
+        val id = s?.id ?: e?.id ?: page?.album?.id ?: return
+        if (art.tag != id) { art.tag = id; artwork(this, art, s?.logo ?: e?.image ?: page?.album?.cover, s?.name ?: e?.showTitle ?: page!!.album.title, 84, s != null) }
         val air = RadioService.onAir.takeIf { s != null } ?: OnAir()
-        name.text = s?.name ?: e!!.showTitle
-        song.text = if (s != null) air.song?.let { "♪ " + songLine(it) } ?: air.show ?: "" else e!!.title
+        name.text = s?.name ?: e?.showTitle ?: piece?.title ?: ""
+        song.text = if (s != null) air.song?.let { "♪ " + songLine(it) } ?: air.show ?: "" else e?.title ?: page?.let { p -> piece?.let { p.artistOf(it) } } ?: ""
         song.visibility = if (song.text.isEmpty()) View.GONE else View.VISIBLE
         detail.text = when (RadioService.state) {
-            RadioState.LOADING -> "Connexion…"
-            RadioState.ERROR -> if (s != null) "La station ne répond pas." else "Impossible de lire l'épisode."
+            RadioState.LOADING -> if (page != null) RadioService.musicNote.ifEmpty { "Chargement de la piste…" } else "Connexion…"
+            RadioState.ERROR -> if (page != null) RadioService.musicNote.ifEmpty { "Impossible de lire la piste." } else if (s != null) "La station ne répond pas." else "Impossible de lire l'épisode."
             RadioState.PAUSED -> "En pause"
-            else -> if (s == null) "Balado" else listOfNotNull(air.show.takeIf { air.song != null }, stationLine(s)).joinToString("  •  ")
+            else -> if (page != null) page.album.title else if (s == null) "Balado" else listOfNotNull(air.show.takeIf { air.song != null }, stationLine(s)).joinToString("  •  ")
         }
+        skips.visibility = if (page == null) View.GONE else View.VISIBLE
+        seekRow.visibility = if (s != null) View.GONE else View.VISIBLE
+        paintTracks()
+        progress()
         val playing = RadioService.active
         if (playing != shownPlaying) {
             shownPlaying = playing
@@ -190,6 +251,65 @@ class ListenActivity : AppCompatActivity() {
                 })
             }
             recentBox.visibility = if (air.recent.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun progress() {
+        if (!::seekBar.isInitialized || RadioService.station != null || seeking) return
+        val at = RadioService.position
+        val length = RadioService.length
+        elapsed.text = clockLabel(at)
+        total.text = if (length > 0) clockLabel(length) else ""
+        seekBar.progress = if (length > 0) (at * 1000 / length).toInt() else 0
+        seekBar.isEnabled = length > 0
+    }
+
+    private fun jump(value: Int) {
+        val length = RadioService.length
+        if (length > 0) RadioService.seekTo(this, length * value / 1000)
+    }
+
+    /** La liste n'est refaite que si l'album change ; la piste en cours est seulement repeinte (la sélection de la télécommande reste). */
+    private fun paintTracks() {
+        val page = RadioService.music
+        trackBox.visibility = if (page == null) View.GONE else View.VISIBLE
+        val queue = RadioService.queue
+        if (page == null || queue == null) { shownAlbum = null; return }
+        val mixed = if (queue.shuffled) "Au hasard : oui" else "Au hasard : non"
+        val again = when (RadioService.repeat) { Repeat.OFF -> "Répéter : non"; Repeat.ALL -> "Répéter : l'album"; Repeat.ONE -> "Répéter : la piste" }
+        paintModes(listOf(mixed to queue.shuffled, again to (RadioService.repeat != Repeat.OFF)))
+        if (page !== shownAlbum) {
+            shownAlbum = page; shownTrack = -2
+            trackList.removeAllViews()
+            page.tracks.forEachIndexed { i, t ->
+                trackList.addView(label("", 12.5f, Ui.TEXT).apply {
+                    text = listOfNotNull((t.number ?: (i + 1)).toString() + ".", t.title, t.artist?.takeIf { it != page.album.artist }?.let { "· $it" }).joinToString(" ")
+                    setPadding(dp(10), dp(8), dp(10), dp(8)); maxLines = 2
+                    isClickable = true; isFocusable = true; tvFocus(6f, 1.02f)
+                    setOnClickListener { RadioService.playTrack(this@ListenActivity, i) }
+                })
+            }
+        }
+        if (shownTrack != queue.current) {
+            shownTrack = queue.current
+            for (i in 0 until trackList.childCount) {
+                val row = trackList.getChildAt(i) as TextView
+                row.setTextColor(if (i == shownTrack) Ui.GOLD2 else Ui.TEXT)
+                row.typeface = if (i == shownTrack) Ui.black else Ui.medium
+            }
+        }
+    }
+
+    /** Les deux boutons « au hasard » et « répéter », repeints sur place. */
+    private fun paintModes(modes: List<Pair<String, Boolean>>) {
+        if (trackModes.childCount == 0) {
+            val clicks = listOf({ RadioService.toggleShuffle() }, { RadioService.cycleRepeat() })
+            modes.forEachIndexed { i, (text, on) -> trackModes.addView(chip(text, on) { clicks[i]() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
+        }
+        modes.forEachIndexed { i, (text, on) ->
+            val box = trackModes.getChildAt(i) as LinearLayout
+            box.background = sharpGlass(if (on) Ui.GOLD else android.graphics.Color.parseColor("#8A97B8"), 3f, if (on) 0.30f else 0.10f)
+            (box.getChildAt(0) as TextView).apply { this.text = text; setTextColor(if (on) Ui.GOLD2 else Ui.TEXT) }
         }
     }
 

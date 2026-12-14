@@ -480,6 +480,28 @@ object VodApi {
             stringsOf(o.optJSONArray("favoriteEpisodes")), if (o.has("resume")) o.optInt("resume") else null)
     }
 
+    private fun albumOf(o: JSONObject) = MusicAlbum(
+        o.getString("id"), o.optString("title"), o.str("artist"), o.intOrNull("year"), o.str("cover"),
+        o.optInt("tracks"), o.optString("format"), o.optLong("size"), o.optInt("seeders"), o.optString("category"),
+    )
+
+    suspend fun music(token: String, params: Map<String, String?>, page: Int): MusicList = withContext(Dispatchers.IO) {
+        val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page"
+        val o = call("/music?$qs", token)
+        val facets = o.optJSONObject("facets")?.let { f ->
+            MusicFacets(f.optInt("count"), objectsOf(f.optJSONArray("categories")) { MusicCategory(it.getString("id"), it.optString("name"), it.optInt("count")) },
+                f.optInt("allCategories"), countsOf(f.optJSONObject("genres")), f.optInt("allGenres"))
+        }
+        MusicList(objectsOf(o.optJSONArray("items"), ::albumOf), o.optBoolean("hasMore"), facets)
+    }
+
+    suspend fun musicAlbum(token: String, id: String): MusicAlbumPage = withContext(Dispatchers.IO) {
+        val o = call("/music/" + SiteApi.enc(id), token)
+        MusicAlbumPage(albumOf(o), objectsOf(o.optJSONArray("list")) {
+            MusicTrack(it.optInt("index"), it.optString("title"), it.str("artist"), it.intOrNull("number"), it.intOrNull("disc"), it.optLong("size"), it.optString("format"))
+        })
+    }
+
     suspend fun podcasts(token: String, params: Map<String, String?>, page: Int): PodcastList = withContext(Dispatchers.IO) {
         val qs = params.filterValues { !it.isNullOrEmpty() }.entries.joinToString("&") { it.key + "=" + SiteApi.enc(it.value!!) } + "&page=$page"
         val o = call("/podcasts/list?$qs", token)

@@ -54,6 +54,7 @@ import { StreamModule } from './stream/stream.module';
 import { VodModule } from './vod/vod.module';
 import { RadioModule } from './radio/radio.module';
 import { PodcastsModule } from './podcasts/podcasts.module';
+import { MusicModule } from './music/music.module';
 import { WikiModule } from './wiki/wiki.module';
 import { MessengerModule } from './messenger/messenger.module';
 import { FamilyModule } from './family/family.module';
@@ -138,6 +139,7 @@ import { MemberMailModule } from './member-mail/member-mail.module';
     VodModule,
     RadioModule,
     PodcastsModule,
+    MusicModule,
     WikiModule,
     MessengerModule,
     FamilyModule,

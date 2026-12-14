@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.32.0",
+    "date": "2026-12-14",
+    "notes": [
+      "Nouvel onglet Musique : les albums des torrents de musique, avec recherche, catégories, genres et tri.",
+      "Écoute en arrière-plan : piste suivante préparée d'avance, au hasard, répétition, spectre et égaliseur.",
+      "Les pistes écoutées sont gardées sur l'appareil ; « Mes téléchargements » les regroupe par album."
+    ]
+  },
+  {
     "version": "1.31.0",
     "date": "2026-12-14",
     "notes": [

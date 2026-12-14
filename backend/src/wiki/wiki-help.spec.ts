@@ -64,6 +64,7 @@ describe('recherche sur le contenu réel', () => {
     ['comment brancher sonarr', 'guide-sonarr'],
     ['écouter la radio', 'guide-radio'],
     ['écouter un balado', 'guide-balados'],
+    ['écouter un album', 'guide-musique'],
     ['référence api torznab', 'guide-api-reference'],
   ])('« %s »', (question, slug) => {
     expect(top(question)).toContain(slug);

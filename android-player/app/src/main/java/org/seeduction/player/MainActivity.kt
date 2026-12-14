@@ -80,7 +80,10 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         // Pas de « Rien pour l'instant » le temps que le service réponde.
         empty.visibility = if (rows.isEmpty() && (svc != null || Prefs(this).sessions().isEmpty())) View.VISIBLE else View.GONE
-        for ((info, st) in rows) list.addView(row(svc!!, info, st))
+        // Les pistes d'un album de musique ne font qu'une ligne.
+        val (music, videos) = rows.partition { it.first.album != null }
+        for ((info, st) in videos) list.addView(row(svc!!, info, st))
+        for (tracks in music.groupBy { it.first.infoHash }.values) list.addView(albumRow(svc!!, tracks))
     }
 
     /** Une action sur le service (elle touche au disque), puis la liste à jour. */
@@ -123,6 +126,46 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setTitle("Supprimer ?").setMessage("Arrêter le partage de « " + shownName + " » ?$warn")
                 .setPositiveButton("Supprimer le fichier") { _, _ -> act { svc.remove(info.id, true) } }
                 .setNeutralButton("Garder le fichier") { _, _ -> act { svc.remove(info.id, false) } }
+                .setNegativeButton("Annuler", null).show()
+        })
+        box.addView(buttons)
+        return box
+    }
+
+    /** Un album : ses pistes gardées sur l'appareil se reprennent, s'arrêtent et se suppriment ensemble. */
+    private fun albumRow(svc: TorrentService, tracks: List<Pair<SessionInfo, SessionStats>>): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = roundRect(Ui.SURFACE, dpf(10f)); setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(16), dp(6), dp(16), dp(6)) }
+        }
+        val name = tracks.first().first.album ?: prettyTitle(tracks.first().first.name)
+        val ids = tracks.map { it.first.id }
+        val off = tracks.all { it.first.stopped }
+        val waiting = tracks.filter { !it.second.finished && !it.first.stopped }
+        box.addView(label("♪ $name", 15f, Ui.TEXT, Ui.bold).apply { maxLines = 2 })
+        val state = when {
+            off -> "Partage arrêté"
+            waiting.any { !it.second.paused } -> "Téléchargement"
+            else -> "Partage en cours"
+        }
+        val size = formatSize(tracks.sumOf { (it.second.fileSize * it.second.progress).toLong() })
+        // Les débits sont ceux du torrent entier : les mêmes pour chaque piste.
+        box.addView(label(state + " · " + countLine(tracks.size, "piste", "pistes") + " · " + size + " · ↓ " + formatSpeed(tracks.maxOf { it.second.downRate }) + " · ↑ " + formatSpeed(tracks.maxOf { it.second.upRate }), 12f, Ui.MUTED).apply { setPadding(0, dp(6), 0, 0) })
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        buttons.addView(chip("Écouter", true) {
+            startActivity(Intent(this, VodHomeActivity::class.java).putExtra(VodHomeActivity.EXTRA_TAB, "musique").putExtra(VodHomeActivity.EXTRA_ALBUM, tracks.first().first.torrentId)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        buttons.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        buttons.addView(chip(if (off) "Reprendre" else "Arrêter", false) { act { for (id in ids) if (off) svc.resume(id) else svc.pause(id, true) } })
+        buttons.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        buttons.addView(chip("Supprimer", false) {
+            AlertDialog.Builder(this).setTitle("Supprimer ?").setMessage("Arrêter le partage de « $name » (" + countLine(tracks.size, "piste", "pistes") + ") ?")
+                .setPositiveButton("Supprimer les fichiers") { _, _ ->
+                    if (RadioService.music?.album?.id == tracks.first().first.torrentId) RadioService.stop(this)
+                    act { svc.removeAll(ids, true) }
+                }
+                .setNeutralButton("Garder les fichiers") { _, _ -> act { svc.removeAll(ids, false) } }
                 .setNegativeButton("Annuler", null).show()
         })
         box.addView(buttons)

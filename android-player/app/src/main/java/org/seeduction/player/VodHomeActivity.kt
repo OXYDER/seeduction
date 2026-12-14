@@ -170,8 +170,14 @@ class VodHomeActivity : AppCompatActivity() {
         i?.getStringExtra(EXTRA_TAB)?.let { tab ->
             i.removeExtra(EXTRA_TAB)
             if (tab == "hockey" && prefs.vodToken != null && hockeyVisible()) select(tab)
-            // La notification de la radio ou d'un balado.
-            if ((tab == "radio" || tab == "balados") && prefs.vodToken != null && !prefs.kids) select(tab)
+            // La notification de la radio, d'un balado ou d'un album.
+            if ((tab == "radio" || tab == "balados" || tab == "musique") && prefs.vodToken != null && !prefs.kids) select(tab)
+            val album = i.getStringExtra(EXTRA_ALBUM)
+            i.removeExtra(EXTRA_ALBUM)
+            if (tab == "musique" && album != null && prefs.vodToken != null && !prefs.kids) {
+                val target = (screen("musique") as AudioScreen).content as MusicScreen
+                target.view.post { target.show(album) }
+            }
         }
         // Une carte de la rangée « Seeduction TV » de l'accueil de la télé : sa fiche.
         i?.getStringExtra(EXTRA_OPEN_TITLE)?.let { id ->
@@ -445,6 +451,7 @@ class VodHomeActivity : AppCompatActivity() {
             if (hockeyVisible()) Triple("hockey", "Hockey", R.drawable.ic_hockey) else null,
             if (!prefs.kids) Triple("radio", "Radios", R.drawable.ic_radio) else null,
             if (!prefs.kids) Triple("balados", "Balados", R.drawable.ic_podcast) else null,
+            if (!prefs.kids) Triple("musique", "Musique", R.drawable.ic_music) else null,
             if (prefs.adultEnabled && !prefs.kids) Triple("xxx", "XXX", R.drawable.ic_lock) else null,
             Triple("search", "Recherche", R.drawable.ic_search),
         )
@@ -544,6 +551,7 @@ class VodHomeActivity : AppCompatActivity() {
             "hockey" -> HockeyScreen(this)
             "radio" -> AudioScreen(this, RadioScreen(this), "Radios")
             "balados" -> AudioScreen(this, PodcastScreen(this), "Balados")
+            "musique" -> AudioScreen(this, MusicScreen(this), "Musique")
             "kids" -> CatalogScreen(this, kids = true)
             "xxx" -> CatalogScreen(this, xxx = true)
             else -> CatalogScreen(this)
@@ -817,6 +825,7 @@ class VodHomeActivity : AppCompatActivity() {
         const val EXTRA_PLAY_FILE = "playFile"
         const val EXTRA_PLAY_TITLE = "playTitle"
         const val EXTRA_TAB = "tab"
+        const val EXTRA_ALBUM = "album"
         const val EXTRA_OPEN_TITLE = "openTitle"
     }
 }
