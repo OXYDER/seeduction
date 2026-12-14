@@ -1,6 +1,7 @@
 import { deflateRawSync } from 'zlib';
 import { cleanStation, dedupe, frequencyFromName, genresOf, safeUrl, urlKey, RawStation } from './radio-clean';
 import { cityNamed, nearestFirst, positionOf, Placed } from './radio-near';
+import { LOCAL_STATIONS, callSignInUrl } from './radio-local';
 import { officialStations, withOfficial, zipEntry } from './radio-ised';
 import { patchOf, radioWhere, RadioService } from './radio.service';
 import { RadioSyncService, scopeOf } from './radio-sync.service';
@@ -243,5 +244,44 @@ describe('radios près de chez moi', () => {
     expect(cleanStation(raw(1, { geo_lat: 45.40123456, geo_long: -71.89 }))).toMatchObject({ latitude: 45.401, longitude: -71.89 });
     expect(cleanStation(raw(1, { geo_lat: 0, geo_long: 0 }))).not.toHaveProperty('latitude');
     expect(cleanStation(raw(1))).not.toHaveProperty('latitude');
+  });
+});
+
+describe('stations d’ici absentes de la base', () => {
+  it('sont ajoutées une seule fois, et ne reviennent pas une fois effacées', async () => {
+    const db = fakeDb();
+    const store: Record<string, any> = {};
+    const sync = new RadioSyncService(db.prisma, { get: async (k: string) => store[k] ?? null, set: async (k: string, v: any) => { store[k] = v; } } as any);
+    expect(await sync.seedLocal()).toBe(LOCAL_STATIONS.length);
+    const estrie = [...db.rows.values()].find((r: any) => r.callSign === 'CIMO-FM');
+    expect(estrie).toMatchObject({ name: 'Énergie 106,1 Estrie', province: 'QC', city: 'Sherbrooke', band: 'fm', frequency: 106.1, manual: true });
+    expect(estrie.search).toContain('energie');
+    expect(new Set(LOCAL_STATIONS.map((s) => s.callSign)).size).toBe(LOCAL_STATIONS.length);
+    expect(new Set(LOCAL_STATIONS.map((s) => urlKey(s.url))).size).toBe(LOCAL_STATIONS.length);
+    // Chaque ville est connue du tri « près de chez moi ».
+    expect(LOCAL_STATIONS.filter((s) => !cityNamed(s.city)).map((s) => s.city)).toEqual([]);
+    db.rows.delete(estrie.id);
+    expect(await sync.seedLocal()).toBe(0);
+    expect(db.rows.size).toBe(LOCAL_STATIONS.length - 1);
+  });
+
+  it('n’ajoute pas celles que le répertoire a déjà', async () => {
+    const db = fakeDb();
+    const sync = new RadioSyncService(db.prisma, { get: async () => null, set: async () => undefined } as any);
+    for (const [id, name, url] of [
+      ['a', 'CKOI Montréal', 'https://playerservices.streamtheworld.com/api/livestream-redirect/CKOIFMAAC_SC.aac'],
+      ['b', 'Plaisir', 'https://26313.live.streamtheworld.com/CFDA_FM_SC'],
+      ['c', 'WKND', 'https://stream-cjec-rr01.leclerccom.com/cjec.mp3'],
+      ['d', 'CHOX 97.5 FM', 'https://example.com/autre'],
+    ]) await db.prisma.radioStation.create({ data: { id, name, url, urlKey: urlKey(url), countryCode: 'CA', manual: false, offline: false } });
+    expect(await sync.seedLocal()).toBe(LOCAL_STATIONS.length - 4);
+  });
+
+  it('classe au Québec une station sans province qui nomme sa ville, ou dont le flux donne l’indicatif', () => {
+    expect(cleanStation(raw(1, { name: 'CKOI Montréal', iso_3166_2: null, state: '' }))?.province).toBe('QC');
+    expect(cleanStation(raw(1, { name: 'Vancouver Hits', iso_3166_2: null, state: '' }))?.province).toBeNull();
+    expect(callSignInUrl('https://playerservices.streamtheworld.com/api/livestream-redirect/CFOMFMAAC_SC')).toBe('CFOM-FM');
+    expect(callSignInUrl('https://stream-cjec-rr01.leclerccom.com/cjec.mp3')).toBe('CJEC-FM');
+    expect(callSignInUrl('https://stream1.example.com/live.mp3')).toBeNull();
   });
 });

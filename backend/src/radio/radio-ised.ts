@@ -4,6 +4,7 @@
  */
 import { inflateRawSync } from 'zlib';
 import { CleanStation, PROVINCES } from './radio-clean';
+import { callSignInUrl } from './radio-local';
 
 export const ISED_URL = 'https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip';
 
@@ -76,8 +77,8 @@ const CALL_SIGN = /(?<![\p{L}\p{N}])(C[BFGHIJKMVY][A-Z]{1,2}(?:-\d{1,2})?(?:-FM)
  */
 export function withOfficial(s: CleanStation, official: Map<string, OfficialStation>): CleanStation {
   if (s.countryCode !== 'CA') return s;
-  for (const m of s.name.matchAll(CALL_SIGN)) {
-    const token = m[1];
+  const inUrl = callSignInUrl(s.url);
+  for (const token of [...[...s.name.matchAll(CALL_SIGN)].map((m) => m[1]), ...(inUrl ? [inUrl] : [])]) {
     const bare = token.replace(/-FM/, '');
     const fm = official.get(token.includes('-FM') ? token : `${bare}-FM`);
     const am = token.includes('-FM') ? undefined : official.get(token);

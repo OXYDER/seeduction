@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { CleanStation, GENRES, PROVINCES, RawStation, cleanStation, dedupe, searchText, urlKey } from './radio-clean';
+import { LOCAL_STATIONS, callSignInUrl } from './radio-local';
 import { ISED_URL, OfficialStation, officialStations, withOfficial } from './radio-ised';
 
 /** Ce qu'on met à jour : tout, ou seulement une section, une station, ou les fréquences officielles. */
@@ -48,6 +49,35 @@ export class RadioSyncService {
   onDone: () => void = () => {};
 
   constructor(private prisma: PrismaService, private settings: SettingsService) {}
+
+  onApplicationBootstrap(): void {
+    setTimeout(() => void this.seedLocal().catch((e) => this.log.warn(`stations d’ici : ${e?.message}`)), 45_000).unref?.();
+  }
+
+  /** Ajoute les stations commerciales du Québec absentes de la base communautaire ; chacune une seule fois (effacée par l'équipe, elle ne revient pas). */
+  async seedLocal(): Promise<number> {
+    const seeded = new Set((await this.settings.get<string[]>('radioSeeded')) ?? []);
+    const todo = LOCAL_STATIONS.filter((s) => !seeded.has(s.callSign));
+    if (!todo.length) return 0;
+    // Déjà au répertoire (même flux, ou indicatif dans sa fiche, son nom ou son adresse) : on n'ajoute pas de double.
+    const rows = await this.prisma.radioStation.findMany({ where: { countryCode: 'CA', offline: false }, select: { callSign: true, name: true, url: true, urlKey: true } });
+    const known = new Set<string>();
+    for (const r of rows) {
+      for (const call of [r.callSign, callSignInUrl(r.url ?? ''), ...(r.name?.match(/\bC[BFHIJK][A-Z]{2}(?:-FM(?:-\d)?)?\b/g) ?? [])]) {
+        if (call) known.add(call).add(call.includes('-FM') ? call : `${call}-FM`);
+      }
+    }
+    const urls = new Set(rows.map((r) => r.urlKey));
+    const data = todo.filter((s) => !known.has(s.callSign) && !urls.has(urlKey(s.url))).map((s) => {
+      const english = ['CHOM-FM', 'CJFM-FM', 'CKBE-FM', 'CKGM', 'CFQR', 'CJAD', 'CKKI-FM'].includes(s.callSign);
+      const station = { name: s.name, url: s.url, countryCode: 'CA', province: 'QC', city: s.city, languages: [english ? 'en' : 'fr'], genres: s.genres, band: s.band, frequency: s.frequency, callSign: s.callSign };
+      return { ...station, id: `m-${randomUUID()}`, manual: true, locked: [], logo: null, homepage: null, codec: null, popularity: 300, urlKey: urlKey(s.url), search: searchText(station) };
+    });
+    const added = data.length ? (await this.prisma.radioStation.createMany({ data, skipDuplicates: true })).count : 0;
+    await this.settings.set('radioSeeded', [...seeded, ...todo.map((s) => s.callSign)]);
+    if (added) this.onDone();
+    return added;
+  }
 
   /** Chaque lundi à 3 h (heure de Montréal). */
   @Cron('0 3 * * 1', { timeZone: 'America/Toronto' })

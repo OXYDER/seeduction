@@ -181,7 +181,10 @@ export function cleanStation(raw: RawStation): CleanStation | null {
   const url = safeUrl(raw.url_resolved) ?? safeUrl(raw.url);
   if (!/^[0-9a-f-]{20,40}$/i.test(id) || !name || !url || raw.lastcheckok === 0) return null;
   const countryCode = /^[A-Za-z]{2}$/.test(String(raw.countrycode ?? '')) ? String(raw.countrycode).toUpperCase() : null;
-  const province = countryCode === 'CA' ? canadianProvince(raw.iso_3166_2, raw.state) : tidyName(raw.state).slice(0, 60) || null;
+  // Sans province déclarée, une ville d'ici dans le nom (« CKOI Montréal ») suffit pour la classer au Québec.
+  const province = countryCode === 'CA'
+    ? canadianProvince(raw.iso_3166_2, raw.state) ?? (PROVINCE_HINTS[0][1].test(plain(name)) ? 'QC' : null)
+    : tidyName(raw.state).slice(0, 60) || null;
   const found = frequencyFromName(name);
   const codec = String(raw.codec ?? '').trim().toUpperCase();
   return {
