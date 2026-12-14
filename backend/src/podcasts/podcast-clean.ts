@@ -214,8 +214,8 @@ export interface Show {
   language: string | null; categories: string[]; explicit: boolean;
 }
 
-/** Un numéro Apple utilisable (la colonne est un entier de 32 bits). */
-const appleNumber = (value: unknown): number | null => {
+/** Un numéro Apple utilisable (la colonne est un entier de 32 bits ; les plus récents d’Apple la dépassent). */
+export const appleNumber = (value: unknown): number | null => {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : null;
 };

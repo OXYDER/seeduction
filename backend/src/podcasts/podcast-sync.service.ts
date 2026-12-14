@@ -6,7 +6,7 @@ import { assertPublicHost } from '../importer/net-guard';
 import { SettingsService } from '../settings/settings.service';
 import { searchApple } from './apple-search';
 import { APPLE_COUNTRIES, CHART_GENRES, appleList, fetchChart, lookupApple, trendingList } from './podcast-charts';
-import { Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, hashId, inList, knownHost, parseFeed, parseList, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
+import { appleNumber, Episode, Feed, QC_SEARCHES, Show, episodeId, episodeOf, hashId, inList, knownHost, parseFeed, parseList, podcastId, quebecOf, showOf, showOfApple, showSearch } from './podcast-clean';
 import { PodcastIndexError, PodcastIndexService } from './podcast-index.service';
 import { BaladoQuebecService } from './baladoquebec.service';
 import { QC_LIST } from './qc-list';
@@ -302,7 +302,9 @@ export class PodcastSyncService implements OnApplicationBootstrap {
     }
     const numbers = [...new Set(wanted.flatMap((w) => w.ids))];
     const known = new Map<number, string>();
-    for (const p of await this.prisma.podcast.findMany({ where: { itunesId: { in: numbers } }, select: { id: true, itunesId: true } })) known.set(p.itunesId!, p.id);
+    // Un numéro trop grand ferait refuser toute la requête par la base : ces balados-là sont reconnus par l’adresse de leur flux.
+    const stored = numbers.filter((n) => appleNumber(n) !== null);
+    for (const p of await this.prisma.podcast.findMany({ where: { itunesId: { in: stored } }, select: { id: true, itunesId: true } })) known.set(p.itunesId!, p.id);
     const missing = numbers.filter((n) => !known.has(n));
     failed = 0;
     for (let i = 0; i < missing.length; i += 150) {
@@ -313,7 +315,7 @@ export class PodcastSyncService implements OnApplicationBootstrap {
       catch (e) { if (++failed > 3) throw e; continue; }
       for (const raw of found) {
         const show = showOfApple(raw);
-        if (show?.itunesId) known.set(show.itunesId, await this.storeListed(show, done));
+        if (show) known.set(Number(raw.collectionId), await this.storeListed(show, done));
       }
     }
     for (const w of wanted) await this.saveChart(w.list, w.ids.map((n) => known.get(n)));
@@ -453,8 +455,10 @@ export class PodcastSyncService implements OnApplicationBootstrap {
         viaIndex = true;
         let piId = p.piId;
         // Venu d'un palmarès d'Apple : on demande à Podcast Index son numéro, seulement maintenant qu'on en a besoin.
-        if (!piId && p.itunesId && (await this.index.configured())) {
-          piId = showOf((await this.index.get('/podcasts/byitunesid', { id: p.itunesId })).feed)?.piId ?? null;
+        if (!piId && (await this.index.configured())) {
+          // Sans numéro d’Apple (trop grand pour la colonne, ou venu d’ailleurs), Podcast Index le retrouve par son adresse.
+          const asked = p.itunesId ? this.index.get('/podcasts/byitunesid', { id: p.itunesId }) : this.index.get('/podcasts/byfeedurl', { url: p.feedUrl });
+          piId = showOf((await asked).feed)?.piId ?? null;
           if (piId) await this.prisma.podcast.update({ where: { id }, data: { piId } });
         }
         if (piId) episodes = await this.fromIndex(piId);

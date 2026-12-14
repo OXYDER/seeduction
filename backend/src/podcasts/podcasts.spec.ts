@@ -419,6 +419,26 @@ describe('palmarès', () => {
     expect(quebec.items.map((p: any) => p.title)).toEqual(['Une enquête au Québec']);
   });
 
+  it('accepte les numéros d’Apple trop grands pour la colonne', async () => {
+    const w = world();
+    const big = 6_781_494_332;
+    const asked: any[] = [];
+    const findMany = w.prisma.podcast.findMany.bind(w.prisma.podcast);
+    w.prisma.podcast.findMany = async (args: any) => { asked.push(...(args?.where?.itunesId?.in ?? [])); return findMany(args); };
+    answers = (url) => {
+      if (url.includes('/lookup?')) return new Response(JSON.stringify({ results: [card(1, 'Ancien', []), card(big, 'Tout neuf', [])] }));
+      return url.includes('/fr/rss/') && url.includes('genre=1488') ? rss([big, 1]) : rss([]);
+    };
+    expect((await w.sync.run({ kind: 'charts' })).error).toBeNull();
+    expect(asked).toEqual([1]);
+    const byName = new Map(w.prisma.podcast.rows.map((p: any) => [p.title, p]));
+    expect((byName.get('Tout neuf') as any).itunesId).toBeNull();
+    expect(w.prisma.podcastChart.rows.map((r: any) => r.podcastId)).toEqual([(byName.get('Tout neuf') as any).id, (byName.get('Ancien') as any).id]);
+    // Au passage suivant, il n’est pas ajouté deux fois.
+    await w.sync.run({ kind: 'charts' });
+    expect(w.prisma.podcast.rows.length).toBe(2);
+  });
+
   it('ne relit pas chaque nuit les milliers de balados des palmarès, sauf les favoris', async () => {
     const w = world();
     apple();
