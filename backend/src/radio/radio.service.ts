@@ -166,6 +166,14 @@ export class RadioService {
     return { favorite: on };
   }
 
+  /** La station qu'on écoute, pour demander à son diffuseur ce qui joue. */
+  async playing(viewer: VodViewer, stationId: string) {
+    await this.gate(viewer);
+    const station = await this.prisma.radioStation.findUnique({ where: { id: stationId }, select: { url: true, callSign: true } });
+    if (!station) throw new NotFoundException('Station introuvable.');
+    return station;
+  }
+
   /** Le profil vient de mettre une station : une écriture par écoute, pour « Continuer à écouter ». */
   async listened(viewer: VodViewer, stationId: string) {
     await this.gate(viewer);

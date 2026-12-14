@@ -3,6 +3,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import type { VodViewer } from '../vod/vod.service';
+import { RadioNowService } from './radio-now.service';
 import { RadioFilters, RadioService } from './radio.service';
 import { RadioSyncService, scopeOf } from './radio-sync.service';
 
@@ -12,7 +13,7 @@ const viewerOf = (req: any): VodViewer => ({ userId: req.user.userId, accountId:
 @UseGuards(JwtAuthGuard)
 @Controller('vod/radio')
 export class RadioController {
-  constructor(private radio: RadioService) {}
+  constructor(private radio: RadioService, private live: RadioNowService) {}
 
   @Get()
   home(@Req() req: any) {
@@ -22,6 +23,12 @@ export class RadioController {
   @Get('stations')
   stations(@Query() query: RadioFilters, @Req() req: any) {
     return this.radio.list(viewerOf(req), query);
+  }
+
+  /** Ce qui joue en ce moment ; l'application le redemande pendant l'écoute. */
+  @Get('now/:id')
+  async now(@Param('id') id: string, @Req() req: any) {
+    return this.live.of(await this.radio.playing(viewerOf(req), id));
   }
 
   @Post('listened/:id')
