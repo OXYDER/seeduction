@@ -44,7 +44,7 @@ export default function TvInviteBar() {
         ) : (
           <>
             <b className="pot-bar-title">Tu as accès à Seeduction TV</b>
-            <span className="pot-bar-left">Films et séries en lecture directe sur ton téléphone ou ta télé Android. Tu ne l'as pas encore essayée.</span>
+            <span className="pot-bar-left">Films, séries, musique, radios et balados sur ton téléphone ou ta télé Android. Tu ne l'as pas encore essayée.</span>
           </>
         )}
         <Link to="/application" className="pot-bar-more">{temporary ? "Voir l'application" : 'Essayer'} <span aria-hidden="true">›</span></Link>

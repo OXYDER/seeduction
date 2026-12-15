@@ -23,13 +23,13 @@ export function AppPromoBanner({ promo }: { promo: VodPromo | null }) {
       <Wall covers={promo?.covers ?? []} />
       <div className="apppromo-in">
         <div className="sc-kicker">Nouveau · Seeduction TV (SDTV)</div>
-        <h3>Ton cinéma privé, sur ton téléphone et ta télé.</h3>
-        <p>Des films et des séries à portée de pouce, lecture instantanée, <strong>sans ratio à gérer</strong>. Réservé aux donateurs, aux fondateurs et aux uploaders.</p>
+        <h3>Films, séries, musique et radios, sur ton téléphone et ta télé.</h3>
+        <p>Les films et les séries en lecture instantanée, les albums de musique du site, des radios et des balados, <strong>sans ratio à gérer</strong>. Réservé aux donateurs, aux fondateurs et aux uploaders, et ouvert à tous pendant les freeleechs.</p>
         {promo && titles > 0 && (
           <div className="apppromo-chips">
-            <span>{titles.toLocaleString('fr-CA')} titres prêts à lire</span>
+            <span>{titles.toLocaleString('fr-CA')} films et séries prêts à lire</span>
             {promo.fresh > 0 && <span>+{promo.fresh} cette semaine</span>}
-            <span>0 pub · 0 abonnement tiers</span>
+            <span>Aucune pub ajoutée · aucun abonnement tiers</span>
           </div>
         )}
         <div className="apppromo-cta">
@@ -122,10 +122,11 @@ export function AppPerk() {
       <h3>👑 Tous les avantages du statut Donateur VIP</h3>
       <div className="perk-grid">
         <article className="perk-card perk-tv">
-          <strong>📺 Seeduction TV : ton cinéma privé</strong>
+          <strong>📺 Seeduction TV : films, séries, musique et radios</strong>
           <ul>
             <li>{titles > 0 ? `${titles.toLocaleString('fr-CA')} films et séries` : 'Tous les films et séries'} à lancer en un clic, sur téléphone, tablette, télé et box Android</li>
-            <li><strong>Zéro ratio</strong> : ce que tu regardes n'est jamais compté</li>
+            <li>Les albums de musique du site, les radios du monde entier et les balados, avec favoris, spectre et égaliseur</li>
+            <li><strong>Zéro ratio</strong> : les films, les séries et la musique que tu lis ne sont jamais comptés</li>
             <li>Lecteur de cinéma, casting, bandes-annonces, notes des membres, reprise sur tous tes appareils</li>
             <li>Télécommande sur le site : vois et pilote ce qui joue chez toi, salon, chambre ou ailleurs</li>
           </ul>
