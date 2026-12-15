@@ -146,21 +146,21 @@ class ListenActivity : AppCompatActivity() {
 
         // dernières chansons
         recent = column()
-        recentBox = column().apply { addView(sectionTitle("Dernières chansons").apply { setPadding(0, dp(14), 0, dp(6)) }); addView(recent) }
+        recentBox = column().apply { addView(sectionTitle("Dernières chansons").apply { setPadding(paddingLeft, dp(14), 0, dp(6)) }); addView(recent) }
         left.addView(recentBox)
 
         // les pistes de l'album
         trackModes = row()
         trackList = column()
         trackBox = column().apply {
-            addView(sectionTitle("Pistes de l'album").apply { setPadding(0, dp(14), 0, dp(6)) })
+            addView(sectionTitle("Pistes de l'album").apply { setPadding(paddingLeft, dp(14), 0, dp(6)) })
             addView(scroller(trackModes))
             addView(trackList)
         }
         left.addView(trackBox)
 
         // égaliseur
-        right.addView(sectionTitle("Égaliseur").apply { setPadding(0, if (two) 0 else dp(18), 0, dp(6)) })
+        right.addView(sectionTitle("Égaliseur").apply { setPadding(paddingLeft, if (two) 0 else dp(18), 0, dp(6)) })
         onOff = row()
         right.addView(onOff)
         presets = row()
@@ -202,8 +202,11 @@ class ListenActivity : AppCompatActivity() {
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
     private fun spaced() = LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) }
-    private fun scroller(inner: LinearLayout) = HorizontalScrollView(this).apply {
-        isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; setPadding(0, dp(8), 0, dp(4)); addView(inner)
+    // Le cadre coupe la rangée au bord de sa colonne : sans lui, à la télé, les boutons passaient par-dessus la colonne d'à côté.
+    private fun scroller(inner: LinearLayout) = FrameLayout(this).apply {
+        addView(HorizontalScrollView(this@ListenActivity).apply {
+            isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; setPadding(dp(3), dp(8), dp(3), dp(4)); addView(inner)
+        })
     }
 
     // ------------------------------------------------------------------ ce qui joue

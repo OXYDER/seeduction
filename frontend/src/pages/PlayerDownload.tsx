@@ -106,34 +106,87 @@ function VodPanel() {
   );
 }
 
+/** Une carte par onglet de l'application : ce qu'on y trouve. À tenir à jour quand une section arrive ou change. */
+const SECTIONS: { ic: string; t: string; d: string; list: string[]; wiki?: string }[] = [
+  { ic: '🏠', t: 'Accueil', d: 'Ce qui est à voir et à écouter pour toi, dès l\'ouverture.', list: [
+    'À l\'affiche, reprendre la lecture, Ma liste, nouveautés, Top 10 et genres',
+    'Continuer à écouter, « Pour toi » et « Populaires au Québec » pour les balados et les radios',
+    'Tes épisodes favoris et ce qui est nouveau dans tes favoris',
+    'Pendant les fêtes (Noël, Halloween…), une rangée et un catalogue spéciaux',
+  ] },
+  { ic: '🎬', t: 'Films et séries', d: 'Tout le catalogue du site, rangé pour le doigt et la télécommande.', list: [
+    'Catégories, tri, sagas dans l\'ordre de sortie et lettres A à Z',
+    '« ⚜️ Québec Only » pour les productions d\'ici, « 🎲 Surprends-moi » pour un titre au hasard',
+    'Affiches compactes (une dizaine par ligne à la télé) ou grandes affiches',
+    'Fiche avec distribution, « Où regarder », versions, langues et épisodes avec leur résumé',
+  ] },
+  { ic: '🔎', t: 'Recherche', d: 'Films, séries et sagas au même endroit.', list: [
+    'Suggestions pendant que tu écris, sans tenir compte des accents',
+    'Tes recherches récentes, gardées pour chaque profil',
+    'Résultats triés par Tout, Films ou Séries',
+  ] },
+  { ic: '📻', t: 'Radios', wiki: '/wiki/guide-radio', d: 'Les stations du monde entier, le Québec d\'abord.', list: [
+    'FM, AM ou Internet, genres, recherche par nom, ville, indicatif ou fréquence',
+    '« 📍 Ma ville » : les stations les plus proches en premier',
+    'La chanson et l\'artiste en direct, et les dernières chansons, quand la station les publie',
+    'Favoris, et le nombre de stations affiché pour chaque filtre',
+  ] },
+  { ic: '🎙️', t: 'Balados', wiki: '/wiki/guide-balados', d: 'Audio et vidéo, ceux du Québec d\'abord, et la recherche partout dans le monde.', list: [
+    'Palmarès par pays et par genre, catégories, audio ou vidéo',
+    'Reprise là où tu étais rendu, et épisodes qui s\'enchaînent',
+    'Balados et épisodes favoris',
+    'Téléchargement d\'épisodes pour écouter sans connexion',
+  ] },
+  { ic: '🎵', t: 'Musique', wiki: '/wiki/guide-musique', d: 'Les albums des torrents de musique du site, sans autre logiciel.', list: [
+    'Grille d\'albums, recherche par artiste, album ou chanson',
+    'Catégories, genres et tri, avec le nombre d\'albums',
+    'Écouter l\'album, au hasard, répéter, piste suivante préparée d\'avance',
+    'Comme pour les films, ce qui est écouté n\'est pas compté dans ton ratio',
+  ] },
+  { ic: '🧒', t: 'Enfants', d: 'Des titres familiaux et jeunesse seulement.', list: [
+    'Choisis selon les genres et la cote d\'âge (moins de 13 ans)',
+    'Un profil « contenu pour enfants seulement » ne voit rien d\'autre : ni radios, ni balados, ni musique',
+  ] },
+  { ic: '🏒', t: 'Hockey', d: 'Les Canadiens de Montréal.', list: [
+    'Prochain match, calendrier et résultats',
+    'Diffusion en direct quand elle est offerte, avec salle d\'attente',
+    'Rappels avant les matchs ; la section se masque si tu n\'en veux pas',
+  ] },
+];
+
 const FEATURES: { ic: string; t: string; d: string; hot?: boolean }[] = [
-  { ic: '🚫', t: 'Zéro ratio pour toi', d: "Ce que tu regardes n'est jamais compté dans ton ratio. Ni minimum à respecter, ni « hit & run » : tu regardes, c'est tout.", hot: true },
+  { ic: '🚫', t: 'Zéro ratio pour toi', d: "Ce que tu regardes et ce que tu écoutes en musique n'est jamais compté dans ton ratio. Ni minimum à respecter, ni « hit & run ».", hot: true },
   { ic: '⚡', t: 'Lecture instantanée', d: "Une affiche, un clic : ça démarre pendant le chargement. Un voyant te dit d'avance si le titre est rapide ou lent à démarrer.", hot: true },
-  { ic: '🎬', t: 'Un vrai catalogue de cinéma', d: 'Accueil façon Netflix, Top 10, nouveautés, sagas complètes dans l\'ordre de sortie, genres, A à Z, recherche : tout le catalogue du site, rangé pour la télé.' },
-  { ic: '🎞️', t: 'Un lecteur de cinéma', d: 'Langues audio, sous-titres avec décalage, vitesse, format de l\'image, luminosité et volume au glissement, avance de 10 s, reprise exacte et épisode suivant automatique.' },
-  { ic: '🎭', t: 'Casting et bandes-annonces', d: 'Chaque fiche : synopsis, distribution avec photos, réalisateurs, studios, bande-annonce. Touche un acteur : tous ses films disponibles.' },
-  { ic: '⭐', t: 'Les notes des membres', d: 'Donne de 1 à 5 étoiles à ce que tu vois. Les titres les mieux notés par la communauté ont leur propre rangée « Aimés par les membres ».' },
+  { ic: '🎞️', t: 'Un lecteur de cinéma', d: 'Langues audio, sous-titres avec décalage, vitesse, format de l\'image, chapitres avec leurs images, luminosité et volume au glissement, avance de 10 s.' },
+  { ic: '⏭️', t: 'Intros et génériques', d: '« Passer l\'intro » et « Passer le générique » quand le repère est connu, l\'épisode suivant offert à la fin, et des suggestions après un film.' },
+  { ic: '🎧', t: 'Écoute en arrière-plan', d: 'Radio, balados et musique continuent l\'écran éteint ou dans une autre application, avec les commandes dans la notification. La barre « à l\'écoute » te suit d\'une section à l\'autre.', hot: true },
+  { ic: '≋', t: 'Spectre et égaliseur', d: 'Six effets visuels, les préréglages de VLC ou dix bandes à ton goût, pour la radio, les balados et la musique.' },
+  { ic: '⭐', t: 'Favoris et nouveautés', d: 'Stations, balados, épisodes, films et séries : un appui long les garde. L\'accueil et le site te signalent ce qui est nouveau.' },
+  { ic: '🔁', t: 'Reprise partout', d: 'Commence sur le téléphone dans l\'autobus, finis sur la télé au salon : ta progression te suit, et « Transférer » envoie la lecture sur l\'autre appareil.' },
   { ic: '📺', t: 'Télé et box Android', d: 'Un mode TV pensé pour la télécommande, et une connexion sans clavier : scanne le QR code avec ton téléphone, c\'est branché.' },
-  { ic: '🎛️', t: 'Télécommande sur le site', d: 'Mes appareils : vois en direct ce qui joue et sur quel appareil, mets en pause, saute dans le film, ou lance un titre à distance.' },
-  { ic: '🔁', t: 'Reprise partout', d: 'Commence sur le téléphone dans l\'autobus, finis sur la télé au salon : ta progression te suit sur tous tes appareils.' },
+  { ic: '🎛️', t: 'Télécommande sur le site', d: 'Mon application : vois en direct ce qui joue et sur quel appareil, mets en pause, saute dans le film, ou lance un titre à distance.' },
+  { ic: '🎭', t: 'Casting et bandes-annonces', d: 'Synopsis, distribution avec photos, réalisateurs et studios. La bande-annonce se lance en aperçu sur l\'affiche (avec ou sans le son, au choix).' },
+  { ic: '📝', t: 'Ton avis compte', d: 'Étoiles sur les films et les séries, 👍 ou 👎 à la fin d\'un épisode. Les notes servent aux suggestions.' },
+  { ic: '🛠️', t: 'Quand ça bloque, elle le dit', d: 'L\'application explique en mots simples ce qui ne va pas, propose une autre version et repart seule après une coupure. Un film complet sur l\'appareil se lit même si le site ne répond pas.' },
   { ic: '👨‍👩‍👧', t: 'Profils famille', d: "À l'ouverture, « Qui regarde ? » : chaque profil a ses lectures en cours et ses favoris. NIP facultatif, et option « contenu pour enfants seulement »." },
-  { ic: '🧒', t: 'Section Enfants', d: "Des titres familiaux et jeunesse choisis selon les genres et la cote d'âge, affichée sur les films et les séries." },
-  { ic: '🏒', t: 'Les Canadiens', d: "Calendrier, résultats, rappels et diffusion en direct quand elle est offerte. La section se masque si tu n'en veux pas." },
   { ic: '📊', t: 'Tes statistiques', d: 'Heures regardées, jour par jour, genres et titres préférés, appareils les plus utilisés : un tableau de bord rien qu\'à toi.' },
-  { ic: '🔒', t: 'Chez nous, pas ailleurs', d: 'Aucune pub, aucun abonnement tiers, aucun pistage : ce sont les seeders de la communauté qui font vivre le catalogue.' },
+  { ic: '🔒', t: 'Chez nous', d: 'Seeduction n\'ajoute aucune publicité et ne demande aucun abonnement tiers. Les films, les séries et la musique viennent des membres qui les partagent.' },
 ];
 
 const FAQ: [string, string][] = [
-  ['Comment protéger les enfants ?', "Sur le site, page Famille, crée un profil et coche « contenu pour enfants seulement ». En choisissant ce profil au démarrage, l'application ne montre que du contenu pour enfants. Mets un NIP sur les autres profils pour qu'un enfant ne puisse pas les choisir. Cette limite vaut dans Seeduction TV."],
+  ['Comment protéger les enfants ?', "Sur le site, page Famille, crée un profil et coche « contenu pour enfants seulement ». En choisissant ce profil au démarrage, l'application ne montre que du contenu pour enfants : pas de radios, de balados ni de musique. Mets un NIP sur les autres profils pour qu'un enfant ne puisse pas les choisir. Cette limite vaut dans Seeduction TV."],
   ['Et le contenu pour adultes ?', "Si tu l'as activé dans ton compte (Profil > Compte), l'application a une section « XXX » à part, jamais mélangée au reste du catalogue, ouverte avec un NIP à quatre chiffres (0000 au départ, à changer dans l'application ou sur ton profil). Sinon, la section n'existe pas."],
-  ['C\'est quoi, exactement ?', "Un service de vidéo à la demande (VOD) basé sur le protocole BitTorrent : les films et les séries de Seeduction se lisent directement depuis les membres qui les partagent, sans serveur de streaming. Tu le contrôles sur ton appareil et depuis le site."],
-  ['Comment lancer un titre depuis le site ?', "Sur la fiche d'un film ou d'une série, clique sur « Jouer dans Seeduction TV » : si plusieurs de tes appareils ont l'application ouverte, tu choisis celui qui doit jouer. Mon espace Seeduction TV permet ensuite de piloter la lecture (pause, avance, arrêt)."],
-  ['Qui peut utiliser l\'application ?', "Les membres Donateurs (VIP) tant que leur soutien est actif, tout le monde lors de certains événements, et en plus les membres fondateurs, les uploaders et l'équipe. Si un don arrive à terme, l'accès se ferme tout seul, et se rouvre dès le prochain don : tes notes et ta progression sont gardées."],
-  ['Est-ce que ça touche à mon ratio ?', "Non. Ton téléchargement dans l'application n'est pas compté, ne crée aucune obligation de partage et n'apparaît pas dans « Mon activité ». Seul l'envoi (le partage) compte, et il compte en ta faveur."],
+  ['C\'est quoi, exactement ?', "Un service de vidéo à la demande (VOD) basé sur le protocole BitTorrent : les films et les séries de Seeduction se lisent directement depuis les membres qui les partagent, sans serveur de streaming. La musique fonctionne de la même façon. L'application réunit aussi des radios et des balados, qui viennent directement de leur diffuseur."],
+  ['Comment lancer un titre depuis le site ?', "Sur la fiche d'un film ou d'une série, clique sur « Jouer dans Seeduction TV » : si plusieurs de tes appareils ont l'application ouverte, tu choisis celui qui doit jouer. Mon application permet ensuite de piloter la lecture (pause, avance, arrêt)."],
+  ['Qui peut utiliser l\'application ?', "Les membres Donateurs (VIP) tant que leur soutien est actif, tout le monde pendant les freeleechs et certains événements (l'application t'avertit), et en plus les membres fondateurs, les uploaders et l'équipe. Les radios, les balados et la musique suivent les mêmes règles. Si un don arrive à terme, l'accès se ferme tout seul, et se rouvre dès le prochain don : tes notes et ta progression sont gardées."],
+  ['Est-ce que ça touche à mon ratio ?', "Non. Ce que l'application télécharge pour toi (films, séries, musique) n'est pas compté et ne crée aucune obligation de partage. Seul l'envoi (le partage) compte, et il compte en ta faveur."],
+  ['Est-ce que ça fonctionne sans Internet ?', "En partie. Les épisodes de balados téléchargés (⬇) s'écoutent hors ligne, et un film ou un épisode complet sur l'appareil se lit même si Seeduction ne répond pas. Les radios ont besoin d'Internet."],
+  ['D\'où vient le son des radios et des balados ?', "Directement de la station ou de l'éditeur du balado, avec leurs propres publicités s'ils en ont. Comme avec n'importe quelle radio en ligne, ils voient l'adresse IP de ton appareil. Sur données mobiles, l'écoute utilise ton forfait."],
+  ['Pourquoi l\'application demande-t-elle le « micro » ?', "Seulement pour dessiner le spectre du son : Android exige cette autorisation. L'application ne lit que son propre son, rien n'est enregistré ni envoyé. Tu peux refuser, tout le reste fonctionne."],
   ['Sur quels appareils ?', "Téléphones et tablettes Android, télévisions et box Android (mode TV avec télécommande). Le même fichier convient aux appareils 32 bits et 64 bits."],
-  ['Pourquoi des fichiers restent sur mon appareil ?', "L'application partage en arrière-plan ce qu'elle a téléchargé (en Wi-Fi seulement par défaut) : c'est ce qui permet aux autres membres de regarder à leur tour. Tu peux tout arrêter ou supprimer depuis Paramètres > Mes téléchargements."],
+  ['Pourquoi des fichiers restent sur mon appareil ?', "L'application partage en arrière-plan ce qu'elle a téléchargé (en Wi-Fi seulement par défaut) : c'est ce qui permet aux autres membres d'en profiter à leur tour. Tu peux tout arrêter ou supprimer depuis Paramètres > Mes téléchargements."],
   ['Et si le film est lent à démarrer ?', "La disponibilité d'un titre, c'est son nombre de seeders : ⚡ rapide à partir de 5, correct de 2 à 4, lent avec un seul. Seeder tes propres torrents aide tout le monde, toi compris."],
-  ['Puis-je utiliser VLC ou MX Player ?', "Oui : Paramètres > Lecteur externe. Le lecteur intégré reste conseillé : il garde ta progression et ton statut « en train de regarder »."],
+  ['Puis-je utiliser VLC ou MX Player ?', "Oui, pour la vidéo : Paramètres > Lecteur externe. Le lecteur intégré reste conseillé : il garde ta progression et ton statut « en train de regarder »."],
 ];
 
 function Phone({ covers }: { covers: string[] }) {
@@ -148,7 +201,7 @@ function Phone({ covers }: { covers: string[] }) {
           <div className="lbl">TOP 10 EN CE MOMENT</div>
           <div className="rail">{c.slice(1, 5).map((u) => <img key={u} src={thumb(u, 420)} alt="" loading="lazy" decoding="async" />)}</div>
         </div>
-        <div className="tabs"><b>Accueil</b><span>Films</span><span>Séries</span><span>Recherche</span></div>
+        <div className="tabs"><b>Accueil</b><span>Films</span><span>Séries</span><span>Radios</span><span>Musique</span></div>
       </div>
     </div>
   );
@@ -172,12 +225,13 @@ export default function PlayerDownload() {
         <div className="sc-wall" aria-hidden>{rows.map((r, i) => <div className="row" key={i}>{[...r, ...r, ...r, ...r].map((u, j) => <img key={`${u}-${j}`} src={thumb(u, 160)} alt="" loading="lazy" decoding="async" />)}</div>)}</div>
         <div className="sc-hero-in">
           <div className="sc-kicker">Seeduction TV · SDTV · Android, télé et box</div>
-          <h1>Ton cinéma privé. <em>Sans ratio.</em> Sur toutes tes télés.</h1>
-          <p>Seeduction TV est le <strong>service de vidéo à la demande (VOD) de Seeduction</strong>, basé sur le <strong>protocole BitTorrent</strong> : les films et les séries du site, rangés comme sur les grandes plateformes, se lisent directement depuis les membres qui les partagent. Une affiche, un clic, ça se lit. Pas de client BitTorrent à régler, pas de ratio à surveiller, pas de pub.</p>
+          <h1>Films, séries, musique, radios. <em>Sans ratio.</em> Sur toutes tes télés.</h1>
+          <p>Seeduction TV est l'application de <strong>divertissement de Seeduction</strong>. Les films, les séries et la musique du site, rangés comme sur les grandes plateformes, se lisent directement depuis les membres qui les partagent, grâce au <strong>protocole BitTorrent</strong>. S'y ajoutent les <strong>radios du monde entier</strong> et les <strong>balados</strong>. Pas de client BitTorrent à régler, pas de ratio à surveiller.</p>
           <div className="sc-cta">
             {eligible
               ? <a href="#installer" className="download-btn big">⬇ Installer l'application</a>
               : <Link to="/soutenir" className="download-btn big">❤️ Débloquer l'application</Link>}
+            <a href="#sections" className="ghost">Ce qu'il y a dedans</a>
             <a href="#visite" className="ghost">Voir l'application en images</a>
             <a href="#comment" className="ghost">Voir comment ça marche</a>
           </div>
@@ -196,16 +250,30 @@ export default function PlayerDownload() {
       <section className="sc-sec" id="quoi">
         <h2>C'est quoi, Seeduction TV ?</h2>
         <div className="sc-feats">
-          <article className="sc-feat hot"><span className="ic" aria-hidden>🎬</span><h3>Un service de VOD</h3><p>Un catalogue de films et de séries à la demande, sur téléphone, tablette, télé et box Android : tu choisis, ça se lit.</p></article>
-          <article className="sc-feat hot"><span className="ic" aria-hidden>🧲</span><h3>Propulsé par BitTorrent</h3><p>Rien n'est stocké sur un serveur de streaming : chaque titre vient des membres qui le partagent. Plus un titre est seedé, mieux il démarre. Ce que tu lis participe au partage.</p></article>
+          <article className="sc-feat hot"><span className="ic" aria-hidden>🎬</span><h3>Regarder et écouter</h3><p>Films et séries à la demande, albums de musique, radios et balados, sur téléphone, tablette, télé et box Android : tu choisis, ça joue.</p></article>
+          <article className="sc-feat hot"><span className="ic" aria-hidden>🧲</span><h3>Propulsé par BitTorrent</h3><p>Aucun serveur de streaming : chaque film, épisode ou album vient des membres qui le partagent. Plus un titre est seedé, mieux il démarre. Ce que tu lis participe au partage.</p></article>
           <article className="sc-feat hot"><span className="ic" aria-hidden>🎛️</span><h3>Deux télécommandes</h3><p>Le contrôle se fait <strong>sur l'appareil</strong> et <strong>depuis le site</strong> : lance un titre depuis une fiche (« Jouer dans Seeduction TV »), choisis l'appareil, mets en pause ou saute dans le film depuis Mon espace.</p></article>
-          <article className="sc-feat"><span className="ic" aria-hidden>🔑</span><h3>Qui peut en profiter ?</h3><p>Les membres <strong>Donateurs (VIP)</strong>, et <strong>tout le monde lors de certains événements</strong> (Noël, Halloween…). Les membres fondateurs, les uploaders et l'équipe y ont aussi accès.</p></article>
+          <article className="sc-feat"><span className="ic" aria-hidden>🔑</span><h3>Qui peut en profiter ?</h3><p>Les membres <strong>Donateurs (VIP)</strong>, et <strong>tout le monde pendant les freeleechs et certains événements</strong> (Noël, Halloween…). Les membres fondateurs, les uploaders et l'équipe y ont aussi accès.</p></article>
+        </div>
+      </section>
+
+      <section className="sc-sec" id="sections">
+        <h2>Section par section</h2>
+        <p>Le menu : de grandes cases avec leur titre, en haut sur la télé, en bas sur le téléphone.</p>
+        <div className="sc-feats">
+          {SECTIONS.map((x) => (
+            <article key={x.t} className="sc-feat">
+              <span className="ic" aria-hidden>{x.ic}</span><h3>{x.t}</h3><p>{x.d}</p>
+              <ul className="sc-list">{x.list.map((l) => <li key={l}>{l}</li>)}</ul>
+              {x.wiki && eligible && <Link to={x.wiki} className="sc-more">Le guide complet →</Link>}
+            </article>
+          ))}
         </div>
       </section>
 
       <section className="sc-sec">
         <h2>Tout ce que les grandes plateformes ont. Plus ce qu'elles n'ont pas.</h2>
-        <p>Une application pensée de A à Z pour regarder : rapide, belle, simple à la télécommande, et libérée de la contrainte du ratio.</p>
+        <p>Une application pensée de A à Z pour regarder et écouter : rapide, belle, simple à la télécommande, et libérée de la contrainte du ratio.</p>
         <div className="sc-feats">{FEATURES.map((f) => <article key={f.t} className={`sc-feat${f.hot ? ' hot' : ''}`}><span className="ic" aria-hidden>{f.ic}</span><h3>{f.t}</h3><p>{f.d}</p></article>)}</div>
       </section>
 
@@ -213,11 +281,12 @@ export default function PlayerDownload() {
 
       <section className="sc-sec sc-split">
         <div>
-          <h2>Regarder doit être simple.</h2>
+          <h2>Regarder et écouter doit être simple.</h2>
           <p style={{ color: 'var(--text-dim)', margin: '0 0 16px', lineHeight: 1.55 }}>Tu ouvres l'application, tu es sur ton accueil. Pas de menus de configuration, pas de fichier à choisir : l'application s'occupe du reste.</p>
           <ul className="sc-checks">
             <li><span><strong>Connexion en 10 secondes</strong> : identifiant et mot de passe, ou un QR code à scanner avec ton téléphone pour la télé.</span></li>
             <li><span><strong>Affiches qui défilent, Top 10, nouveautés</strong>, rangées par genres et sagas : il y a toujours quelque chose à lancer.</span></li>
+            <li><span><strong>Un appui long</strong> sur une affiche ou un épisode : lecture, fiche, bande-annonce, marquer comme vu, Ma liste.</span></li>
             <li><span><strong>La reprise là où tu t'es arrêté</strong>, sur n'importe quel appareil, et l'épisode suivant qui démarre tout seul.</span></li>
             <li><span><strong>Télécommande complète sur la télé</strong> : flèches, OK, touches multimédia, un anneau doré montre toujours où tu es.</span></li>
           </ul>
@@ -232,7 +301,7 @@ export default function PlayerDownload() {
           <div className="sc-step"><h3>Deviens Donateur (VIP)</h3><p>Un don (même modeste) ouvre l'application tant que ton soutien est actif. Elle s'ouvre aussi à tous lors de certains événements ; les fondateurs, les uploaders et l'équipe y ont droit d'office.</p></div>
           <div className="sc-step"><h3>Installe l'application</h3><p>Un seul fichier pour téléphone, tablette, télé et box Android. Sur une télé, l'application « Downloader » et un code suffisent. Tu l'installes une fois, les mises à jour se proposent toutes seules.</p></div>
           <div className="sc-step"><h3>Connecte-toi</h3><p>Identifiant et mot de passe, ou le QR code de la télé scanné avec ton téléphone. Double authentification et profils famille compris.</p></div>
-          <div className="sc-step"><h3>Regarde</h3><p>Choisis une affiche. Pendant que tu regardes, l'application partage : c'est ce qui fait vivre le catalogue pour tout le monde.</p></div>
+          <div className="sc-step"><h3>Regarde et écoute</h3><p>Choisis une affiche, un album, une station ou un balado. L'application partage ce qu'elle télécharge : c'est ce qui fait vivre le catalogue pour tout le monde.</p></div>
         </div>
       </section>
 
@@ -242,7 +311,7 @@ export default function PlayerDownload() {
           <h2>Pourquoi sans ratio ?</h2>
           <p style={{ color: 'var(--text-dim)', margin: '0 0 16px', lineHeight: 1.55 }}>Sur Seeduction, la vraie richesse, ce sont ceux qui seedent. L'application renverse la logique : le spectateur n'a rien à gérer, et ceux qui partagent restent récompensés comme d'habitude.</p>
           <ul className="sc-checks">
-            <li><span>Ton téléchargement dans l'application <strong>n'est pas compté</strong>, ne crée pas d'obligation de partage et reste invisible sur le site.</span></li>
+            <li><span>Ce que l'application télécharge pour toi <strong>n'est pas compté</strong> et ne crée pas d'obligation de partage.</span></li>
             <li><span>Le partage de l'application <strong>compte normalement en ta faveur</strong> (envoi, points, classements).</span></li>
             <li><span>La disponibilité d'un titre, c'est son nombre de seeders : plus on seede, mieux ça démarre pour tout le monde.</span></li>
           </ul>

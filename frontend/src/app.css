@@ -121,6 +121,8 @@
 .sc-feat .ic { font-size: 28px; }
 .sc-feat h3 { font-size: 16px; margin: 0; }
 .sc-feat p { margin: 0; font-size: 13.5px; color: var(--text-dim); line-height: 1.5; }
+.sc-list { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; display: grid; gap: 4px; }
+.sc-more { font-size: 13px; font-weight: 700; }
 .sc-feat.hot { border-color: var(--border-gold); background: linear-gradient(160deg, rgba(224, 184, 74, 0.14), var(--bg-panel)); }
 .sc-steps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); counter-reset: st; }
 .sc-step { position: relative; padding: 18px 18px 18px 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-panel); counter-increment: st; display: grid; gap: 6px; }

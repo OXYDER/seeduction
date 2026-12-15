@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.32.1",
+    "date": "2026-12-14",
+    "notes": [
+      "Sur téléphone, le titre « Radios » est de nouveau visible.",
+      "Écran d'écoute : la barre dorée ne chevauche plus la première lettre des titres de section.",
+      "À la télé, les boutons des effets et de l'égaliseur ne débordent plus sur la colonne voisine."
+    ]
+  },
+  {
     "version": "1.32.0",
     "date": "2026-12-14",
     "notes": [

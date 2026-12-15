@@ -21,7 +21,7 @@ const GROUPS: Group[] = [
     id: 'accueil', title: 'Accueil',
     intro: "La première page : ce qui est à l'affiche, ta lecture en cours, les nouveautés et le Top 10. En haut, le menu ; à droite, ton statut et ton avatar, qui ouvre les paramètres.",
     shots: [
-      { img: 'tv-accueil', t: "À l'affiche", d: "La sélection du moment défile avec son image, son année, sa qualité, ses genres et son résumé." },
+      { img: 'tv-accueil', t: "À l'affiche", d: "La sélection du moment défile avec son image, son année, sa qualité, ses genres et son résumé. Plus bas, « Continuer à écouter » reprend une radio ou un balado." },
       { img: 'tv-rangees', t: 'Les rangées', d: "Reprendre la lecture, Ma liste, Nouveautés, genres… Le ⚡ et son chiffre indiquent un démarrage rapide et le nombre de seeders. « Voir tout » ouvre la liste complète." },
       { img: 'tv-top10', t: 'Top 10 du moment', d: 'Les titres les plus populaires, numérotés.' },
     ],
@@ -46,6 +46,16 @@ const GROUPS: Group[] = [
       { img: 'tv-qualite', t: 'Choix de la qualité', d: "Quand plusieurs versions existent, tu vois la langue, la taille et les seeders de chacune. « Recommandé » tient compte de la vitesse mesurée de ta connexion." },
       { img: 'tv-serie', t: "La fiche d'une série", d: 'Reprendre là où tu en es, tout lire, ou ajouter à Ma liste (tes favoris).' },
       { img: 'tv-episodes', t: 'Saisons et épisodes', d: "Chaque épisode a son image, son titre et son résumé, avec une barre de progression. « Lire la saison » enchaîne les épisodes." },
+    ],
+  },
+  {
+    id: 'ecouter', title: 'Radios, balados et musique',
+    intro: "Trois onglets pour écouter. Le son continue d'une section à l'autre, dans une barre qui reste à l'écran, et l'écran éteint sur un téléphone.",
+    shots: [
+      { img: 'tv-radios', t: 'Radios', d: "FM, AM ou Internet, ta ville d'abord, et le nombre de stations de chaque filtre. Quand la station le publie, la chanson en cours s'affiche." },
+      { img: 'tv-spectre', t: 'Spectre et égaliseur', d: "Le bouton ≋ de la barre ouvre l'écran d'écoute : six effets visuels, les dernières chansons et l'égaliseur." },
+      { img: 'tv-balados', t: 'Balados', d: 'Palmarès, Québec ou partout, favoris, épisodes à reprendre et téléchargements.' },
+      { img: 'tv-musique', t: 'Musique', d: 'Les albums des torrents de musique : albums ou compilations, genres, tri et recherche par artiste, album ou chanson.' },
     ],
   },
   {
@@ -80,13 +90,19 @@ const GROUPS: Group[] = [
   },
   {
     id: 'telephone', title: 'Sur téléphone et tablette', phone: true,
-    intro: 'La même application, pensée pour le doigt, avec le menu en bas.',
+    intro: 'La même application, pensée pour le doigt, avec le menu en bas, qui se fait glisser de côté.',
     shots: [
       { img: 'tel-qui-regarde', t: 'Qui regarde ?', d: 'Les mêmes profils que sur la télé.' },
-      { img: 'tel-accueil', t: 'Accueil', d: "À l'affiche, puis ta lecture en cours." },
+      { img: 'tel-accueil', t: 'Accueil', d: "À l'affiche, ta lecture en cours, puis « Continuer à écouter »." },
       { img: 'tel-rangees', t: 'Les rangées', d: 'Fais défiler vers le bas, et de côté dans chaque rangée.' },
       { img: 'tel-films', t: 'Films', d: 'Catégories, tri et sagas.' },
       { img: 'tel-fiche', t: 'Fiche', d: 'Lecture, Ma liste, ta note et la distribution.' },
+      { img: 'tel-radios', t: 'Radios', d: 'La station qui joue et sa chanson, avec la barre d\'écoute au-dessus du menu.' },
+      { img: 'tel-spectre', t: 'Écran d\'écoute', d: 'Le spectre, les dernières chansons et l\'égaliseur.' },
+      { img: 'tel-balados', t: 'Balados', d: 'La liste, avec tes favoris marqués d\'une étoile.' },
+      { img: 'tel-balado', t: 'Les épisodes', d: 'Où tu en es, ce qui est déjà écouté, favori et téléchargement pour chaque épisode.' },
+      { img: 'tel-musique', t: 'Musique', d: 'La grille des albums et les filtres.' },
+      { img: 'tel-album', t: 'Un album', d: 'Écouter, au hasard, ou toucher une piste.' },
       { img: 'tel-enfant', t: 'Profil enfant', d: 'Un menu réduit et seulement du contenu pour enfants.' },
     ],
   },

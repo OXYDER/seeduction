@@ -206,9 +206,13 @@ class AmbientDrawable : Drawable() {
     }
 
     override fun draw(canvas: Canvas) {
+        // limité à sa zone : dans un parent qui ne coupe pas ses enfants, drawColor repeindrait aussi ce qui est au-dessus (le titre de l'onglet)
+        canvas.save()
+        canvas.clipRect(bounds)
         canvas.drawColor(Ui.BG)
         paint.shader = left; canvas.drawRect(bounds, paint)
         paint.shader = right; canvas.drawRect(bounds, paint)
+        canvas.restore()
     }
 
     override fun setAlpha(alpha: Int) {}
