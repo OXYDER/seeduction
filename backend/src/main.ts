@@ -46,7 +46,14 @@ async function bootstrap() {
   // Les navigateurs envoient les rapports de sécurité (CSP) avec un type de contenu particulier : on l'accepte en plus du JSON ordinaire.
   // (Ne pas ajouter un analyseur « json » avec app.use : Nest croirait le sien déjà installé et plus aucune requête JSON ne serait lue.)
   app.useBodyParser('json', { type: ['application/json', 'application/csp-report', 'application/reports+json'] });
-  app.enableCors({ origin: process.env.CORS_ORIGIN?.split(',') ?? '*' });
+  // RÉSOTIK lit uniquement les métadonnées publiques des reprises dans son widget Les Canadiens.
+  // On conserve les origines déjà configurées et on autorise aussi le domaine du portail; le mode
+  // '*' existant reste inchangé lorsqu'aucune liste CORS restrictive n'est configurée.
+  const configuredCorsOrigins = process.env.CORS_ORIGIN?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
+  const corsOrigin = configuredCorsOrigins.length === 0 || configuredCorsOrigins.includes('*')
+    ? '*'
+    : [...new Set([...configuredCorsOrigins, 'https://resotik.ca', 'https://www.resotik.ca'])];
+  app.enableCors({ origin: corsOrigin });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.setGlobalPrefix('api', { exclude: ['tracker/(.*)'] }); // le tracker BitTorrent reste hors /api
 

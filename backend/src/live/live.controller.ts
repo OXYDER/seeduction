@@ -27,6 +27,23 @@ export class LiveController {
   player() { return this.live.createPlayerToken(); }
 }
 
+/** Liste publique et limitée aux reprises terminées : le flux est déjà public sur le relais, mais les secrets de contrôle restent privés. */
+@Controller('live/public')
+export class LivePublicController {
+  constructor(private live: LiveService) {}
+
+  // Plusieurs widgets peuvent demander la même liste : une seule interrogation du relais toutes les 30 s.
+  private archivesMemo = createMemo(30_000, 1);
+
+  @Get('archives')
+  archives() {
+    return this.archivesMemo.get('archives', async () => {
+      const result = await this.live.archives();
+      return { items: (result.items ?? []).filter((item: any) => item.ready).slice(0, 3) };
+    });
+  }
+}
+
 /** Consommé une seule fois par le lecteur desktop (pas de session web : le jeton en tient lieu). */
 @Controller('live/player')
 export class LivePlayerController {
