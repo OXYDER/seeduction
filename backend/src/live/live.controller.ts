@@ -42,6 +42,18 @@ export class LivePublicController {
       return { items: (result.items ?? []).filter((item: any) => item.ready).slice(0, 3) };
     });
   }
+
+  /** État public minimal du relais : permet au widget RÉSOTIK d'activer le bouton
+   * dès qu'une diffusion démarre, même avant la mise au jeu du Canadien. */
+  private liveStatusMemo = createMemo(5_000, 1);
+
+  @Get('status')
+  status() {
+    return this.liveStatusMemo.get('status', async () => {
+      const state = await this.live.forMembers();
+      return { live: Boolean(state.live) };
+    });
+  }
 }
 
 /** Consommé une seule fois par le lecteur desktop (pas de session web : le jeton en tient lieu). */
