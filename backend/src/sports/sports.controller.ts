@@ -19,6 +19,28 @@ export class SportsController {
     return d && (d as any).enabled ? { ...d, goalSound: await this.sports.goalSoundUrl() } : d;
   }
 
+  /**
+   * Données NHL publiques pour le widget « Les Canadiens » de RÉSOTIK.
+   * Le navigateur de RÉSOTIK ne peut pas contacter api-web.nhle.com (CORS).
+   * Réutilise la récupération et le cache de SportsService, sans exposer de jeton,
+   * de son personnalisé ni de configuration membre/admin.
+   */
+  @Get('public/canadiens')
+  async publicCanadiens() {
+    const data: any = await this.sports.canadiens();
+    return {
+      enabled: data?.enabled === true,
+      available: data?.available === true,
+      stale: data?.stale === true,
+      live: data?.live ?? null,
+      featured: data?.featured ?? null,
+      last: Array.isArray(data?.last) ? data.last.slice(0, 5) : [],
+      next: Array.isArray(data?.next) ? data.next.slice(0, 3) : [],
+      updatedAt: data?.updatedAt ?? null,
+      serverNow: data?.serverNow ?? null,
+    };
+  }
+
   /** « Hockey » dans Seeduction TV : matchs à venir et passés, direct, rappels. */
   @UseGuards(JwtAuthGuard)
   @Get('app')
