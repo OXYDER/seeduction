@@ -52,7 +52,7 @@ async function bootstrap() {
   const configuredCorsOrigins = process.env.CORS_ORIGIN?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
   const corsOrigin = configuredCorsOrigins.length === 0 || configuredCorsOrigins.includes('*')
     ? '*'
-    : [...new Set([...configuredCorsOrigins, 'https://resotik.ca', 'https://www.resotik.ca'])];
+    : [...new Set([...configuredCorsOrigins, 'https://resotik.ca', 'https://www.resotik.ca', 'https://portail.resotik.ca'])];
   app.enableCors({ origin: corsOrigin });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.setGlobalPrefix('api', { exclude: ['tracker/(.*)'] }); // le tracker BitTorrent reste hors /api
