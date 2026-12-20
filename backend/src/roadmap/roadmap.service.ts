@@ -14,7 +14,7 @@ const MAJOR_MINOR = (() => {
 
 /**
  * Journal des modifications du site : rempli automatiquement à partir de l'historique des commits (changelog.txt écrit par
- * deploy.sh avant la construction de l'image ; en développement, git directement). Le numéro de version est
+ * deploy.sh après validation du déploiement ; en développement, git directement). Le numéro de version est
  * « majeur.mineur » de package.json suivi du nombre de commits : il augmente à chaque modification mise en ligne.
  */
 @Injectable()
@@ -23,18 +23,21 @@ export class RoadmapService {
 
   constructor(private settings: SettingsService, private prisma: PrismaService) {}
 
-  private fileRaw: { mtimeMs: number; value: { count: number; text: string } } | null = null;
+  private fileRaw: { file: string; mtimeMs: number; size: number; value: { count: number; text: string } } | null = null;
   private gitRaw: { at: number; value: { count: number; text: string } | null } | null = null;
 
   /** Le journal n'est relu que si le fichier a changé (sans fichier, l'historique git est relu au plus une fois par minute) : cette route est appelée par chaque visiteur toutes les quelques secondes. */
   private raw(): { count: number; text: string } | null {
-    const file = path.join(process.cwd(), 'changelog.txt');
+    // Le projet est monté en lecture seule par Compose : le journal est actualisable
+    // même si seul le frontend a été redéployé. Le fichier embarqué reste un repli.
+    const published = process.env.PROJECT_DIR && path.join(process.env.PROJECT_DIR, 'backend', 'changelog.txt');
+    const file = published && fs.existsSync(published) ? published : path.join(process.cwd(), 'changelog.txt');
     try {
       const stat = fs.statSync(file);
-      if (this.fileRaw?.mtimeMs === stat.mtimeMs) return this.fileRaw.value;
+      if (this.fileRaw?.file === file && this.fileRaw.mtimeMs === stat.mtimeMs && this.fileRaw.size === stat.size) return this.fileRaw.value;
       const text = fs.readFileSync(file, 'utf8');
       const value = { count: Number((/^COUNT=(\d+)/.exec(text) ?? [])[1] ?? 0), text: text.replace(/^COUNT=\d+\n/, '') + `\u0000${stat.mtimeMs}` };
-      this.fileRaw = { mtimeMs: stat.mtimeMs, value };
+      this.fileRaw = { file, mtimeMs: stat.mtimeMs, size: stat.size, value };
       return value;
     } catch { /* pas de fichier : développement ou déploiement sans changelog */ }
     if (this.gitRaw && Date.now() - this.gitRaw.at < 60_000) return this.gitRaw.value;

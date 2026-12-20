@@ -74,8 +74,18 @@ depuis une conversation avec Claude :
 4. **À chaque modification** qu'on fait ensemble dans une conversation :
    - Toi : tu récupères les fichiers, tu `git add -A && git commit && git push`
      depuis ta machine (10 secondes avec le credential helper déjà configuré)
-   - Le NAS : lance `./deploy.sh` — il fait `git pull`, reconstruit les images
-     Docker modifiées, et redémarre les conteneurs
+   - Le NAS : lance `./deploy.sh` — il récupère `main` et redéploie uniquement
+     les services modifiés depuis leur dernier déploiement réussi (cache Docker conservé).
+     Une exécution sans changement ne redémarre rien. Le premier passage sans
+     historique redéploie tous les services actifs. Pour adopter le nouveau script,
+     faire une fois `git pull --ff-only`, puis `./deploy.sh`.
+   - Options : `./deploy.sh --only frontend` (forcer le site seul),
+     `./deploy.sh --only backend` (API seule), `./deploy.sh --full --no-cache`
+     (reconstruction complète), `./deploy.sh --dry-run` (plan local sans modification),
+     `./deploy.sh --since COMMIT` (uniquement si ce commit est réellement déployé),
+     `--no-pull` et `--prune` (nettoyage facultatif des images). Coturn reste facultatif.
+     Les sauvegardes, fichiers, lecteurs et paramètres locaux sont conservés.
+     Le journal public est actualisé une fois tous les services concernés déployés.
    - Tu peux lancer `./deploy.sh` manuellement en SSH après chaque push, ou
      l'ajouter au **Planificateur de tâches** Synology pour qu'il tourne
      automatiquement (ex: toutes les 5 minutes, ou sur un trigger webhook).
