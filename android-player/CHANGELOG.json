@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.32.2",
+    "date": "2026-12-22",
+    "notes": [
+      "Quand tu appuies sur lecture après une pause de mémoire tampon, la lecture ne se remet plus en pause une seconde plus tard.",
+      "Quand la réserve est courte, les morceaux juste devant la position passent en tête du téléchargement.",
+      "Si un morceau du film manque devant la lecture et qu'aucun partageur connecté ne l'a, l'application en cherche d'autres au lieu d'attendre.",
+      "La ligne de statistiques du lecteur affiche l'avance (« avance 42 s ») et, au besoin, le morceau qui manque et qui l'a."
+    ]
+  },
+  {
     "version": "1.32.1",
     "date": "2026-12-14",
     "notes": [

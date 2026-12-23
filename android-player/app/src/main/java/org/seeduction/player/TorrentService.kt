@@ -337,6 +337,15 @@ class TorrentService : Service(), StreamSource {
 
     fun prebuffer(id: String): Float = entries[id]?.let { engine.prebuffer(it.handle, it.map) } ?: 0f
 
+    /** Remet en tête de file les morceaux juste devant la position de lecture (octets du fichier) : sert quand la lecture est en pause faute de réserve. */
+    fun prioritizeAt(id: String, pos: Long) { entries[id]?.let { try { engine.prioritize(it.handle, it.map, pos) } catch (_: Throwable) { /* torrent en cours de remplacement : au prochain tour */ } } }
+
+    /** Premier morceau manquant devant la position (voir TorrentEngine.holeAhead). */
+    fun holeAhead(id: String, pos: Long): TorrentEngine.Hole? = entries[id]?.let { try { engine.holeAhead(it.handle, it.map, pos) } catch (_: Throwable) { null } }
+
+    /** Relance pour un morceau qu'aucun partageur connecté n'a : reconnexion et nouvelle demande de partageurs au tracker. */
+    fun searchSeeders(id: String) { entries[id]?.let { engine.rescue(it.handle, it.map, Rescue.ANNOUNCE) } }
+
     /** Octets reçus d'affilée à partir de la position (voir TorrentEngine.aheadBytes). */
     fun aheadBytes(id: String, pos: Long): Long = entries[id]?.let { engine.aheadBytes(it.handle, it.map, pos) } ?: 0L
 

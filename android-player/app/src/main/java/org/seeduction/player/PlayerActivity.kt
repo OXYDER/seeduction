@@ -113,6 +113,13 @@ class PlayerActivity : AppCompatActivity() {
     /** Pause décidée par l'application (réserve épuisée) : reprise automatique quand la mémoire tampon est confortable. */
     private var smartPaused = false
     private var quickBuffer = true
+    /** Moment du dernier « lecture » du membre (la pause automatique lui laisse un délai) et dernière avance mesurée, en secondes, pour les statistiques. */
+    private var userPlayAt = 0L
+    private var aheadSecondsShown = Double.POSITIVE_INFINITY
+    private var lastFocusAt = 0L
+    private var lastHoleAt = 0L
+    /** Ce qui manque devant la lecture quand la réserve est courte (affiché sous les statistiques), sinon null. */
+    private var holeShown: String? = null
     private var lengthMs = 0L
     private var skip: SkipSegments? = null
     // Chapitres du fichier : traits sur la barre, bande « Chapitres », aperçu pendant qu'on cherche un moment
@@ -772,7 +779,7 @@ class PlayerActivity : AppCompatActivity() {
             shootChapter(pos)
             if (controls.visibility == View.VISIBLE) {
                 val st = withContext(Dispatchers.Default) { svc.stats(info.id) }
-                if (st != null) statsText.text = (if (st.peers == 0 && !st.finished) "Reconnexion aux partageurs…" else "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs") + " · " + (st.progress * 100).toInt() + " %"
+                if (st != null) statsText.text = (if (st.peers == 0 && !st.finished) "Reconnexion aux partageurs…" else "↓ " + formatSpeed(st.downRate) + " · ↑ " + formatSpeed(st.upRate) + " · " + st.peers + " pairs") + " · " + (st.progress * 100).toInt() + " %" + (SmartBuffer.aheadLabel(aheadSecondsShown)?.let { " · $it" } ?: "") + (holeShown?.let { "\n$it" } ?: "")
             }
             // Lecteur quitté (Accueil, autre application) : la lecture est en pause, plus rien à signaler au site.
             if (n % 3 == 0 && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -806,7 +813,29 @@ class PlayerActivity : AppCompatActivity() {
         val ahead = withContext(Dispatchers.Default) { svc.aheadBytes(info.id, filePos) }
         val aheadSeconds = if (ahead == Long.MAX_VALUE || st.finished) Double.POSITIVE_INFINITY else ahead / bytesPerSec
         val high = if (quickBuffer) SmartBuffer.QUICK_HIGH else SmartBuffer.high(st.downRate.toLong(), bytesPerSec, st.peers)
-        when (SmartBuffer.decide(mp.isPlaying, smartPaused, aheadSeconds, high)) {
+        aheadSecondsShown = aheadSeconds
+        // Réserve courte : les morceaux juste devant la position passent en tête (en pause, la lecture ne les réclame plus et le moteur pouvait les laisser derrière le reste du fichier).
+        val now = System.currentTimeMillis()
+        if (aheadSeconds < high && now - lastFocusAt >= 2500) {
+            lastFocusAt = now
+            withContext(Dispatchers.Default) { svc.prioritizeAt(info.id, filePos) }
+        }
+        // Pourquoi la réserve est courte alors que le fichier se télécharge : on cherche le morceau qui manque juste devant la lecture. Si aucun partageur connecté ne l'a,
+        // on relance la recherche de partageurs (la surveillance habituelle ne bouge que si plus rien n'arrive du tout, or le reste du fichier continue d'arriver).
+        if (aheadSeconds >= SmartBuffer.LOW) holeShown = null
+        else if (now - lastHoleAt >= 8000) {
+            lastHoleAt = now
+            val hole = withContext(Dispatchers.Default) { svc.holeAhead(info.id, filePos) }
+            holeShown = hole?.let { SmartBuffer.holeLabel(it.percent, it.peersWith, st.peers) }
+            if (hole != null) {
+                Journal.log("réserve courte (" + aheadSeconds.toInt() + " s) : morceau " + hole.piece + " manquant à " + hole.percent + " %, pairs qui l'ont : " + hole.peersWith + " sur " + st.peers + ", " + (st.progress * 100).toInt() + " % reçu, débit " + st.downRate / 1024 + " Ko/s")
+                if (hole.peersWith == 0) withContext(Dispatchers.Default) { svc.searchSeeders(info.id) }
+            }
+        }
+        var action = SmartBuffer.decide(mp.isPlaying, smartPaused, aheadSeconds, high)
+        // Le membre vient d'appuyer sur lecture : on le laisse regarder, la pause automatique ne repasse qu'après un délai.
+        if (action == BufferAction.PAUSE && now - userPlayAt < SmartBuffer.GRACE_MS) action = BufferAction.NONE
+        when (action) {
             BufferAction.PAUSE -> { smartPaused = true; mp.pause(); bufferSpinner.visibility = View.VISIBLE; flash("Mémoire tampon… la lecture reprend toute seule"); Journal.log("mémoire tampon : pause (avance " + aheadSeconds.toInt() + " s, débit " + st.downRate / 1024 + " Ko/s, pairs " + st.peers + ")") }
             BufferAction.RESUME -> { smartPaused = false; quickBuffer = false; mp.play(); Journal.log("mémoire tampon : reprise") }
             BufferAction.NONE -> if (smartPaused) bufferSpinner.visibility = View.VISIBLE else if (aheadSeconds > SmartBuffer.QUICK_HIGH) quickBuffer = false
@@ -954,7 +983,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun togglePause() {
         val mp = player ?: return
         smartPaused = false // un geste du membre l'emporte sur la reprise automatique
-        if (mp.isPlaying) mp.pause() else mp.play()
+        if (mp.isPlaying) mp.pause() else { userPlayAt = System.currentTimeMillis(); mp.play() }
         showControls()
     }
 

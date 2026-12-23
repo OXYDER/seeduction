@@ -32,6 +32,20 @@ class SmartBufferTest {
         assertEquals(45.0, SmartBuffer.high(500_000, 0.0), 0.0)
     }
 
+    @Test fun aheadIsShownInPlainWords() {
+        assertEquals("avance 42 s", SmartBuffer.aheadLabel(42.7))
+        assertEquals("avance 0 s", SmartBuffer.aheadLabel(0.0))
+        assertEquals("avance 3 min", SmartBuffer.aheadLabel(200.0))
+        assertEquals(null, SmartBuffer.aheadLabel(inf)) // tout est reçu : rien à signaler
+    }
+
+    @Test fun theMissingPieceIsExplained() {
+        assertEquals("il manque un morceau à 12 % du film, aucun des 3 pairs ne l'a", SmartBuffer.holeLabel(12, 0, 3))
+        assertEquals("il manque un morceau à 12 % du film, 1 pair l'a", SmartBuffer.holeLabel(12, 1, 3))
+        assertEquals("il manque un morceau à 12 % du film, 2 pairs l'ont", SmartBuffer.holeLabel(12, 2, 3))
+        assertEquals("il manque un morceau à 40 % du film", SmartBuffer.holeLabel(40, -1, 3))
+    }
+
     @Test fun aSingleSeederGetsABiggerReserve() {
         val video = 500_000.0
         assertEquals(75.0, SmartBuffer.high(900_000, video, peers = 1), 0.0) // débit confortable mais sans relève

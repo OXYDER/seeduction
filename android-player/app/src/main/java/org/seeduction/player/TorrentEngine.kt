@@ -536,6 +536,23 @@ class TorrentEngine(private val saveDir: File, private val resumeDir: File? = nu
         return (map.pieceStart(p) - pos).coerceAtLeast(0)
     }
 
+    /**
+     * Premier morceau manquant devant la position de lecture : où il se trouve dans le fichier (en %) et combien de partageurs connectés l'ont
+     * (`peersWith` 0 : personne ne peut nous l'envoyer pour l'instant ; -1 : inconnu). Null quand tout est reçu d'affilée.
+     */
+    class Hole(val piece: Int, val percent: Int, val peersWith: Int)
+
+    fun holeAhead(handle: TorrentHandle, map: FileMap, pos: Long): Hole? {
+        var p = map.pieceAt(pos)
+        val last = map.lastPiece
+        var scanned = 0
+        while (p <= last && scanned < 16_384 && handle.havePiece(p)) { p++; scanned++ }
+        if (p > last || scanned >= 16_384) return null
+        val with = try { handle.pieceAvailability().getOrNull(p) ?: -1 } catch (_: Throwable) { -1 }
+        val percent = if (map.size > 0) (map.pieceStart(p).coerceIn(0, map.size) * 100 / map.size).toInt() else 0
+        return Hole(p, percent, with)
+    }
+
     /** Morceau visé par une reprise (hash → numéro), pour que l'attente du début de lecture porte aussi sur l'endroit où l'on reprend. */
     private val aims = java.util.concurrent.ConcurrentHashMap<String, Int>()
 

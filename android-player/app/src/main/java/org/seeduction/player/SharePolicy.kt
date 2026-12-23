@@ -66,6 +66,23 @@ enum class BufferAction { NONE, PAUSE, RESUME }
 object SmartBuffer {
     const val LOW = 8.0
     const val QUICK_HIGH = 15.0 // début de lecture ou après un saut : on ne fait pas attendre longtemps
+    /** Après un « lecture » du membre, la pause automatique ne repasse pas avant ce délai : sinon la lecture repartait une seconde puis se remettait en pause. */
+    const val GRACE_MS = 20_000L
+
+    /** Ce qui manque devant la lecture, en mots simples : « il manque un morceau à 12 % du film, aucun des 3 pairs ne l'a ». */
+    fun holeLabel(percent: Int, peersWith: Int, peers: Int): String = when {
+        peersWith == 0 -> "il manque un morceau à $percent % du film, aucun des $peers pairs ne l'a"
+        peersWith == 1 -> "il manque un morceau à $percent % du film, 1 pair l'a"
+        peersWith > 1 -> "il manque un morceau à $percent % du film, $peersWith pairs l'ont"
+        else -> "il manque un morceau à $percent % du film"
+    }
+
+    /** L'avance affichée dans les statistiques : « avance 42 s », « avance 3 min » ; rien quand tout est reçu jusqu'à la fin. */
+    fun aheadLabel(aheadSeconds: Double): String? = when {
+        aheadSeconds.isNaN() || aheadSeconds.isInfinite() -> null
+        aheadSeconds < 90 -> "avance " + aheadSeconds.toInt() + " s"
+        else -> "avance " + (aheadSeconds / 60).toInt() + " min"
+    }
 
     /** Réserve à atteindre avant de repartir : plus grande quand la vitesse de téléchargement ne suffit pas au débit de la vidéo (moins de pauses, mais plus longues). */
     fun high(downBytesPerSec: Long, videoBytesPerSec: Double, peers: Int = 2): Double {
