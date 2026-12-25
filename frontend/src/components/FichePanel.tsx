@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import { cleanTitleForSearch } from '../lib/searchParser';
 import { resolveContentKind } from '../lib/categoryKind';
 
-const KIND_LABEL: Record<string, string> = { FILM: 'Film (TMDB)', SERIE: 'Série (TMDB)', MUSIQUE: 'Musique (Deezer)', LIVRE: 'Livre', JEU: 'Jeu (RAWG)', XXX: 'XXX (ThePornDB)' };
+const KIND_LABEL: Record<string, string> = { FILM: 'Film (TMDB)', SERIE: 'Série (TMDB)', MUSIQUE: 'Musique (Deezer)', LIVRE: 'Livre', JEU: 'Jeu (RAWG)', XXX: 'XXX (ThePornDB)', SPORT: 'Événement sportif' };
 
 /** Type de fiche d'un torrent d'après sa source (TMDB : film ou série selon la fiche). */
 function ficheKind(t: any): string | null {
@@ -11,6 +11,7 @@ function ficheKind(t: any): string | null {
   if (t.metaSource === 'deezer') return 'MUSIQUE';
   if (t.metaSource === 'google-books' || t.metaSource === 'openlibrary') return 'LIVRE';
   if (t.metaSource === 'rawg') return 'JEU';
+  if (t.metaSource === 'thesportsdb') return 'SPORT';
   return null;
 }
 
@@ -32,6 +33,7 @@ function guessTitle(name: string): { title: string; year: string } {
 /** Type de fiche à chercher quand le torrent n'en a pas : celui de sa catégorie, sinon série si le nom porte une saison / un épisode, sinon film. */
 function guessKind(t: any): string {
   const ck = String(resolveContentKind(t.category, t.category?.parent) ?? '').toUpperCase();
+  if (/\bsports?\b/i.test(`${t.category?.name ?? ''} ${t.category?.parent?.name ?? ''}`)) return 'SPORT';
   if (KIND_LABEL[ck]) return ck;
   if (t.season || /\bS\d{1,2}(E\d{1,3})?\b/i.test(t.name ?? '')) return 'SERIE';
   return 'FILM';
@@ -48,8 +50,10 @@ export default function FichePanel({ torrent, onChanged, base = '/admin/torrents
   const guess = { title: cleaned.title || guessTitle(torrent.name).title, year: cleaned.year ?? guessTitle(torrent.name).year };
   const [kinds, setKinds] = useState<string[]>([]);
   const [kind, setKind] = useState<string>(current ?? guessKind(torrent));
-  const [q, setQ] = useState<string>(guess.title);
-  const [year, setYear] = useState(guess.year);
+  // Un événement sportif se cherche avec le nom complet : la date, la ligue et les équipes en font partie.
+  const startsAsSport = (current ?? guessKind(torrent)) === 'SPORT';
+  const [q, setQ] = useState<string>(startsAsSport ? torrent.name : guess.title);
+  const [year, setYear] = useState(startsAsSport ? '' : guess.year);
   const [results, setResults] = useState<{ id: string; title: string; subtitle: string; thumbnail: string | null }[]>([]);
   const [searched, setSearched] = useState(false);
   const [searchedFor, setSearchedFor] = useState('');
@@ -91,7 +95,11 @@ export default function FichePanel({ torrent, onChanged, base = '/admin/torrents
   const auto = useRef(false);
   useEffect(() => { if (auto.current) return; auto.current = true; void search(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   // Changer de type de fiche (film, série, musique...) relance la recherche.
-  function changeKind(k: string) { setKind(k); setPick(null); void search({ kind: k }); }
+  function changeKind(k: string) {
+    const next = k === 'SPORT' ? { q: torrent.name as string, year: '' } : kind === 'SPORT' ? { q: guess.title, year: guess.year } : null;
+    if (next) { setQ(next.q); setYear(next.year); }
+    setKind(k); setPick(null); void search({ kind: k, ...next });
+  }
   function useLink(v: string) {
     setLink(v);
     const m = v.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);

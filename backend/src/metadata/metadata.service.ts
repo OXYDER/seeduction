@@ -11,6 +11,7 @@ import { cleanTitle } from '../importer/category-guess';
 import { ficheGenres } from '../common/utils/genres';
 import { KID_GENRE_WRITINGS, minAgeFromTmdb } from '../common/utils/kids';
 import { releaseDateOf } from './release-date';
+import { eventThumb, mapSportsEvent, parseSportName, pickSportsEvent, SportsClient, SportsEvent, SportsRateLimit, sportsQueries, sportsSubtitle, weekendQueries } from './sports';
 import { looseKey, searchVariants, similarity, withoutSubtitle } from './title-search';
 import { AutoMatch, ImdbHit, pickImdbHit, pickJikan, pickTvmaze, tvmazeGenreIds } from './auto-match';
 import { adultQueries, collectStudios, parseAdultName, parseStudioId, pickPorndbMatch, PorndbHit, porndbCovers } from './porndb-match';
@@ -54,12 +55,14 @@ interface RichMetadata {
   searchTitles?: string;
   /** Vrai si le synopsis affiché est bien en français (traduit, ou déjà français). */
   overviewOk?: boolean;
+  /** Identifiant à enregistrer quand il diffère de celui choisi (fiche TMDB trouvée par la recherche « Sport »). */
+  externalId?: string;
 }
 
 const TMDB_IMG = (process.env.TMDB_IMAGE_BASE_URL || 'https://image.tmdb.org/t/p').replace(/\/$/, ''); // modifiable pour les essais en local
 const TMDB_API = (process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3').replace(/\/$/, ''); // modifiable pour les essais en local
 const PORNDB_API = (process.env.THEPORNDB_BASE_URL || 'https://api.theporndb.net').replace(/\/$/, ''); // modifiable pour les essais en local
-const SEARCHABLE_KINDS = ['FILM', 'SERIE', 'MUSIQUE', 'LIVRE', 'JEU', 'LOGICIEL', 'XXX'] as const;
+const SEARCHABLE_KINDS = ['FILM', 'SERIE', 'MUSIQUE', 'LIVRE', 'JEU', 'LOGICIEL', 'XXX', 'SPORT'] as const;
 
 /** Retire les accents : « Amélie » devient « Amelie » (pour retrouver un titre saisi sans accents). */
 export const deaccent = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -98,6 +101,8 @@ export class MetadataService {
   private tmdbKey = process.env.TMDB_API_KEY || null;
   private rawgKey = process.env.RAWG_API_KEY || null;
   private porndbKey = process.env.THEPORNDB_API_KEY || null;
+  private sports = new SportsClient();
+  private sportsBackfilling = false;
 
   constructor(private coversService: CoversService, private prisma: PrismaService, private translate: TranslateService) {}
 
@@ -121,7 +126,7 @@ export class MetadataService {
 
   get supportedKinds(): string[] {
     // Les fournisseurs en arrière-plan (extra-providers.ts, sans clé) assurent déjà les séries, les jeux, la musique, les livres et les logiciels ; les films et le XXX demandent leur clé.
-    const kinds: string[] = ['MUSIQUE', 'LIVRE', 'SERIE', 'JEU', 'LOGICIEL'];
+    const kinds: string[] = ['MUSIQUE', 'LIVRE', 'SERIE', 'JEU', 'LOGICIEL', 'SPORT'];
     if (this.tmdbKey) kinds.push('FILM');
     if (this.porndbKey) kinds.push('XXX');
     return kinds;
@@ -191,6 +196,8 @@ export class MetadataService {
         return this.rawgKey ? this.searchRawg(query) : [];
       case 'XXX':
         return this.searchPorndb(query, !background);
+      case 'SPORT':
+        return this.searchSports(query, year);
       default:
         return [];
     }
@@ -266,6 +273,111 @@ export class MetadataService {
         thumbnail: r.poster_path ? `${TMDB_IMG}/w342${r.poster_path}` : null,
       };
     });
+  }
+
+  /**
+   * Événements sportifs : TheSportsDB (identifiants « sdb: »), et pour la lutte et les combats aussi TMDB, qui classe les galas comme des films (« tm: »)
+   * et les émissions hebdomadaires comme des séries (« tv: »). La requête est le nom de la release ou un titre tapé à la main.
+   */
+  private async searchSports(query: string, year?: string): Promise<SearchResult[]> {
+    const parsed = parseSportName(query);
+    if (year && /^\d{4}$/.test(year) && !parsed.year) parsed.year = Number(year);
+    const events = new Map<string, SportsEvent>();
+    let failure: unknown = null;
+    try {
+      // Peu de requêtes : la clé gratuite est limitée. Sans résultat avec la date ou la saison, on essaie le titre seul.
+      const queries = sportsQueries(parsed).slice(0, 3);
+      for (const q of queries) {
+        for (const e of await this.sports.search(q)) events.set(e.idEvent, e);
+        if (events.size >= 3) break;
+      }
+      if (!events.size && queries[0]) for (const e of await this.sports.search({ e: queries[0].e })) events.set(e.idEvent, e);
+      for (const q of weekendQueries(parsed, [...events.values()])) for (const e of await this.sports.search(q)) events.set(e.idEvent, e);
+    } catch (e) { failure = e; }
+    const results: SearchResult[] = [...events.values()].slice(0, 10).map((e) => ({ id: `sdb:${e.idEvent}`, title: e.strEvent, subtitle: sportsSubtitle(e), thumbnail: eventThumb(e) }));
+    const fighting = parsed.league === 'WWE' || parsed.league === 'UFC' || parsed.league === 'All Elite Wrestling';
+    if (this.tmdbKey && (fighting || !results.length) && parsed.title) {
+      const promotion = parsed.league === 'All Elite Wrestling' ? 'AEW' : parsed.league === 'WWE' ? 'WWE' : '';
+      const title = [promotion, parsed.title].filter(Boolean).join(' ');
+      const [movies, shows] = await Promise.all([
+        this.searchTmdb('movie', title, parsed.year ? String(parsed.year) : undefined).catch(() => [] as SearchResult[]),
+        fighting ? this.searchTmdb('tv', title).catch(() => [] as SearchResult[]) : Promise.resolve([] as SearchResult[]),
+      ]);
+      results.push(...movies.slice(0, 5).map((r) => ({ ...r, id: `tm:${r.id}` })), ...shows.slice(0, 3).map((r) => ({ ...r, id: `tv:${r.id}` })));
+    }
+    if (!results.length && failure) throw new ServiceUnavailableException(failure instanceof SportsRateLimit ? failure.message : 'Impossible de joindre TheSportsDB.');
+    return results;
+  }
+
+  private async richSport(id: string, background = false): Promise<RichMetadata> {
+    const tmdb = id.match(/^(tm|tv):(\d{1,10})$/);
+    if (tmdb) return { ...(await this.richTmdb(tmdb[1] === 'tv' ? 'tv' : 'movie', tmdb[2])), externalId: tmdb[2] };
+    const event = id.match(/^sdb:(\d{1,12})$/);
+    if (!event) throw new BadRequestException('Identifiant de fiche sportive invalide');
+    let found: SportsEvent | null;
+    try { found = await this.sports.lookup(event[1], background); } catch (e: any) {
+      throw new ServiceUnavailableException(e instanceof SportsRateLimit ? e.message : 'Impossible de joindre TheSportsDB.');
+    }
+    if (!found) throw new NotFoundException('Événement introuvable');
+    return { ...mapSportsEvent(found), entities: [] };
+  }
+
+  /** La fiche sûre d'une release sportive (voir pickSportsEvent), sinon null. Lutte et combats : à défaut, le titre exact chez TMDB. */
+  private async matchSport(name: string): Promise<string | null> {
+    const parsed = parseSportName(name);
+    const seen: SportsEvent[] = [];
+    for (const q of sportsQueries(parsed)) {
+      seen.push(...(await this.sports.search(q, true)));
+      const hit = pickSportsEvent(parsed, seen);
+      if (hit) return `sdb:${hit.idEvent}`;
+    }
+    for (const q of weekendQueries(parsed, seen)) {
+      const hit = pickSportsEvent(parsed, await this.sports.search(q, true));
+      if (hit) return `sdb:${hit.idEvent}`;
+    }
+    const promotion = parsed.league === 'All Elite Wrestling' ? 'AEW' : parsed.league === 'WWE' ? 'WWE' : parsed.league === 'UFC' ? 'UFC' : null;
+    if (!promotion || !this.tmdbKey || !parsed.title) return null;
+    const title = parsed.title.toUpperCase().startsWith(promotion) ? parsed.title : `${promotion} ${parsed.title}`;
+    // Une émission hebdomadaire datée (« WWE Raw 2025.03.03 ») est une série ; un gala est un film de son année.
+    if (/\b(raw|smackdown|nxt|dynamite|collision|rampage)\b/i.test(title)) {
+      const show = await this.autoMatch('tv', title);
+      return show ? `tv:${show.id}` : null;
+    }
+    if (!parsed.year && !/\d/.test(title)) return null; // « Royal Rumble » sans année : il y en a un par an
+    const movie = await this.autoMatch('movie', title, parsed.year ?? undefined);
+    return movie ? `tm:${movie.id}` : null;
+  }
+
+  /**
+   * Les torrents des catégories sportives sans fiche : quelques-uns toutes les 10 minutes (les nouveaux d'abord), ce qui couvre aussi les envois et les imports.
+   * Un torrent sans correspondance sûre est marqué et n'est plus redemandé ; un service indisponible ne marque rien.
+   */
+  @Cron('*/10 * * * *')
+  async backfillSportFiches() {
+    if (this.sportsBackfilling) return;
+    this.sportsBackfilling = true;
+    try {
+      const rows = await this.prisma.$queryRaw<{ id: string; name: string; metadata: any }[]>`
+        SELECT t.id, t.name, t.metadata FROM "Torrent" t
+        JOIN "Category" c ON c.id = t."categoryId" LEFT JOIN "Category" p ON p.id = c."parentId"
+        WHERE t."metaSource" IS NULL AND t.status::text = 'APPROVED' AND (t.metadata->>'sportTried') IS NULL
+          AND (c.name ~* '\\msports?\\M' OR p.name ~* '\\msports?\\M')
+        ORDER BY t."createdAt" DESC LIMIT 5`;
+      for (const t of rows) {
+        const before = (t.metadata ?? {}) as Record<string, any>;
+        try {
+          const id = await this.matchSport(t.name);
+          if (id) {
+            await this.attach(t.id, 'SPORT', id, { background: true });
+            continue;
+          }
+        } catch (e: any) {
+          this.logger.warn(`Fiches sportives : ${e?.message ?? e}`);
+          if (!(e instanceof NotFoundException)) break; // limite atteinte ou service indisponible : au prochain passage
+        }
+        await this.prisma.torrent.update({ where: { id: t.id }, data: { metadata: { ...before, sportTried: new Date().toISOString() } } });
+      }
+    } finally { this.sportsBackfilling = false; }
   }
 
   private async searchDeezer(query: string): Promise<SearchResult[]> {
@@ -369,8 +481,8 @@ export class MetadataService {
   }
 
   /** Fiche complète, avec le synopsis traduit en français s'il ne l'est pas déjà. */
-  private async rich(kind: string, id: string): Promise<RichMetadata> {
-    const rich = await this.richRaw(kind, id);
+  private async rich(kind: string, id: string, background = false): Promise<RichMetadata> {
+    const rich = await this.richRaw(kind, id, background);
     let ok = true;
 
     // Synopsis de la présentation générée.
@@ -429,7 +541,7 @@ export class MetadataService {
     }
   }
 
-  private richRaw(kind: string, id: string): Promise<RichMetadata> {
+  private richRaw(kind: string, id: string, background = false): Promise<RichMetadata> {
     // Une fiche d'un fournisseur en arrière-plan (identifiant à préfixe : « steam:… », « tvm:… »).
     if (isExtraId(id)) return richExtra(kind, id, (u, n, h) => this.fetchJson(u, n, h)) as Promise<RichMetadata>;
     switch (kind) {
@@ -445,6 +557,8 @@ export class MetadataService {
         return this.richRawg(id);
       case 'XXX':
         return this.richPorndb(id);
+      case 'SPORT':
+        return this.richSport(id, background);
       default:
         throw new BadRequestException(`Recherche non disponible pour la catégorie ${kind}`);
     }
@@ -987,19 +1101,19 @@ export class MetadataService {
    * entre tous les torrents, donc navigables. Les photos sont ensuite
    * téléchargées sur Seeduction en arrière-plan.
    */
-  async attach(torrentId: string, kind: string, id: string, opts: { replaceCover?: boolean; replaceGenres?: boolean } = {}) {
+  async attach(torrentId: string, kind: string, id: string, opts: { replaceCover?: boolean; replaceGenres?: boolean; background?: boolean } = {}) {
     this.assertSearchable(kind);
-    const rich = await this.rich(kind, id);
+    const rich = await this.rich(kind, id, opts.background);
 
     await this.prisma.torrent.update({
       where: { id: torrentId },
       data: {
-        metaSource: rich.source, metaExternalId: id, metadata: rich.info as any,
+        metaSource: rich.source, metaExternalId: rich.externalId ?? id, metadata: rich.info as any,
         overviewTranslatedAt: rich.overviewOk ? new Date() : null,
         ...(rich.searchTitles !== undefined ? { searchTitles: rich.searchTitles } : {}),
       },
     });
-    await this.storeReleaseDate(torrentId, id, rich.info).catch((e) => this.logger.warn(`Date de sortie : ${e?.message ?? e}`));
+    await this.storeReleaseDate(torrentId, rich.externalId ?? id, rich.info).catch((e) => this.logger.warn(`Date de sortie : ${e?.message ?? e}`));
 
     // Les genres choisis à l'envoi priment ; sans eux, ceux de la fiche (les catégories du catalogue lisent le torrent).
     const genres = ficheGenres(rich.entities);
@@ -1105,7 +1219,7 @@ export class MetadataService {
     const t = await this.prisma.torrent.findUnique({ where: { id: torrentId }, select: { id: true, metadata: true } });
     if (!t) throw new NotFoundException('Torrent introuvable');
     await this.prisma.torrentEntity.deleteMany({ where: { torrentId } });
-    await this.prisma.torrent.update({ where: { id: torrentId }, data: { metaSource: null, metaExternalId: null, metadata: Prisma.DbNull, searchTitles: null, overviewTranslatedAt: null, releaseDate: null } });
+    await this.prisma.torrent.update({ where: { id: torrentId }, data: { metaSource: null, metaExternalId: null, metadata: { sportTried: new Date().toISOString() }, searchTitles: null, overviewTranslatedAt: null, releaseDate: null } });
     await this.releaseImages(torrentImages({ metadata: t.metadata }));
     return { cleared: true };
   }
